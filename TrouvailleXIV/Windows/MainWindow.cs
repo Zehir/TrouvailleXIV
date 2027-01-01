@@ -1643,20 +1643,31 @@ public sealed class MainWindow : Window
         if (item.ItemId != 0 && ImGui.MenuItem(Loc.LinkInChat))
             Plugin.ChatGui.Print(SeString.CreateItemLink(item.ItemId, false));
 
-        // One entry per aetheryte: several places often share theirs.
-        var aetherytes = new HashSet<uint>();
-        foreach (var place in item.Places)
+        // The places grouped by aetheryte, several often sharing theirs: the teleport, then the
+        // NPCs reached from it. Those without an aetheryte come last, in a group of their own.
+        var groups = item.Places
+            .Select((place, index) => (Place: place, Index: index))
+            .Where(entry => entry.Place.AetheryteId != 0 || entry.Place.Spot is not null)
+            .GroupBy(entry => entry.Place.AetheryteId)
+            .OrderBy(group => group.Key == 0);
+        foreach (var group in groups)
         {
-            if (place.AetheryteId != 0 && aetherytes.Add(place.AetheryteId) && ImGui.MenuItem($"{Loc.TeleportTo(place.AetheryteName)}###teleport{place.AetheryteId}"))
-                Teleport(place);
-        }
+            ImGui.Separator();
 
-        // One entry per NPC: the flag of the map goes where it stands, and the map opens on it.
-        for (var i = 0; i < item.Places.Count; i++)
-        {
-            var place = item.Places[i];
-            if (place.Spot is { } spot && ImGui.MenuItem($"{Loc.ShowOnMap(place.Detail.Length > 0 ? place.Detail : place.Name)}###map{i}"))
-                Plugin.GameGui.OpenMapWithMapLink(new MapLinkPayload(spot.TerritoryId, spot.MapId, spot.X, spot.Y));
+            if (group.Key != 0 && ImGui.MenuItem($"{Loc.TeleportTo(group.First().Place.AetheryteName)}###teleport{group.Key}"))
+                Teleport(group.First().Place);
+
+            // One entry per NPC: the flag of the map goes where it stands, and the map opens on it.
+            foreach (var (place, index) in group)
+            {
+                if (place.Spot is not { } spot)
+                    continue;
+
+                // The zone tells apart NPCs of the same name: "Mist - Housing Merchant (11.4, 11.3)".
+                var label = place.Detail.Length > 0 ? $"{place.Name} - {place.Detail}" : place.Name;
+                if (ImGui.MenuItem($"{Loc.ShowOnMap(label)}###map{index}"))
+                    Plugin.GameGui.OpenMapWithMapLink(new MapLinkPayload(spot.TerritoryId, spot.MapId, spot.X, spot.Y));
+            }
         }
 
         ImGui.EndPopup();
