@@ -18,9 +18,11 @@ Collections are named by their `CollectionKind`. Headers are the `Loc.Column*` s
 | 8 | Patch | `ColumnPatch` | collections with a known patch, **except** `HuntingLog` (see below) | `Patch` as "6.4", empty when unknown | `Patch` | fixed, auto |
 | 9 | Source | `ColumnSource` | all | Badge of the `SourceType`, then a "time limited" badge when `TimeLimited` | `Source` (the badge's text) | fixed, auto |
 | 10 | Tradeable | `ColumnTradeable` | collections with a tradeable entry (see below) | A check when `Tradeable` | `Tradeable` | fixed, auto |
-| 11 | Where | `ColumnWhere` | all | Progress, teleport button, then `SourceDetail` and `SourceSubDetail` | `Where` (`SourceDetail` as text) | stretch, the only one |
+| 11 | Progress | `Progress` | **only** `HuntingLog` | Kill progress: a small bar, then "2/3" | `Progress` (the share done) | fixed, auto |
+| 12 | Location | `ColumnLocation` | **only** `HuntingLog` | Every place of `Places`, side by side: teleport button (the aetheryte symbol, when the place has an aetheryte), then the zone with the place in the zone on a second line | `Location` (first place: zone, then place) | stretch |
+| 13 | Where | `ColumnWhere` | all **except** `HuntingLog`, whose progress and place have their own columns | `SourceDetail` | `Where` (`SourceDetail` as text) | stretch |
 
-Only the last column stretches: see the comment in `DrawTable` before moving it.
+Only the last column stretches, Location for `HuntingLog` and Where for the others: see the comment in `DrawTable` before moving it.
 
 ## Columns left out when they would be empty
 
@@ -38,7 +40,7 @@ A collection that starts setting `Patch` or `Tradeable` gets the column without 
 
 ## What the shared columns hold per collection
 
-Source and Where are shown everywhere, with a content that depends on the collection.
+Source is shown everywhere and Where everywhere but for `HuntingLog`, with a content that depends on the collection.
 
 | Collection | Source | Where |
 |---|---|---|
@@ -50,9 +52,9 @@ Source and Where are shown everywhere, with a content that depends on the collec
 | `FishingLog` | Always Other | Zone and gathering level |
 | `FishGuide` | Always Other | How and where the fish is caught |
 | `SightseeingLog` | Always Other | Zone and emote |
-| `HuntingLog` | Always Monsters | Kill progress, teleport button, zone, then the place in the zone on a second line |
+| `HuntingLog` | Always Monsters | No Where column: the kill progress is in Progress, its places (up to three) in Location |
 | `BeastmasterBestiary` | Unknown | Nothing |
 
 ## Other views
 
-The "By source" view (`DrawBySource`) has no columns: icon, name, `LogEntry` in a faint colour when there is one, and the Where detail on the right. The grid view shows icons only.
+The "By source" view (`DrawBySource`) has no columns: icon, name, `LogEntry` in a faint colour when there is one, and the Where detail on the right. There the hunting log still has everything together: kill progress, then every place with its teleport button. The grid view shows icons only.

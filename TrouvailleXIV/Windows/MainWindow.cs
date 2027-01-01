@@ -26,7 +26,7 @@ public sealed class MainWindow : Window
 
     private enum Trade { Any, Tradeable, Untradeable }
 
-    private enum SortKey { Name, Owned, CardType, CardStars, LogEntry, Patch, Source, Tradeable, Where, DutyLoot }
+    private enum SortKey { Name, Owned, CardType, CardStars, LogEntry, Patch, Source, Tradeable, Where, DutyLoot, Location, Progress }
 
     /// <summary>What the lists show for one collection, under the current search and filters.</summary>
     private sealed class Slice
@@ -357,6 +357,8 @@ public sealed class MainWindow : Window
             SortKey.Tradeable => (a, b) => b.Tradeable.CompareTo(a.Tradeable),
             SortKey.Where => (a, b) => Loc.Comparer.Compare(a.SourceDetail, b.SourceDetail),
             SortKey.DutyLoot => (a, b) => a.DutyLoot.Count.CompareTo(b.DutyLoot.Count),
+            SortKey.Location => (a, b) => Loc.Comparer.Compare(PlaceSortText(a), PlaceSortText(b)),
+            SortKey.Progress => (a, b) => ProgressFraction(a).CompareTo(ProgressFraction(b)),
             _ => (a, b) => Loc.Comparer.Compare(a.Name, b.Name),
         };
 
@@ -965,7 +967,7 @@ public sealed class MainWindow : Window
         // knows its patches, but they are only the two of A Realm Reborn: not worth a column.
         var hasPatch = !huntingLog && kindsWithPatch.Contains(kind);
         var hasTradeable = kindsWithTradeable.Contains(kind);
-        var columns = 4 + (cards ? 2 : 0) + (duties ? 2 : 0) + (huntingLog ? 1 : 0) + (hasPatch ? 1 : 0) + (hasTradeable ? 1 : 0);
+        var columns = 4 + (cards ? 2 : 0) + (duties ? 2 : 0) + (huntingLog ? 2 : 0) + (hasPatch ? 1 : 0) + (hasTradeable ? 1 : 0);
 
         // One table per collection: they do not have the same columns.
         if (!ImGui.BeginTable($"##items{kind}", columns, flags))
@@ -1001,7 +1003,18 @@ public sealed class MainWindow : Window
         if (hasTradeable)
             ImGui.TableSetupColumn($"{Loc.ColumnTradeable}###tradeable", ImGuiTableColumnFlags.WidthFixed, 0f, (uint)SortKey.Tradeable);
 
-        ImGui.TableSetupColumn($"{Loc.ColumnWhere}###where", ImGuiTableColumnFlags.WidthStretch, 3f, (uint)SortKey.Where);
+        // The hunting log has its progress and its places in columns of their own, which leaves
+        // nothing for Where: the places are its last column, the one that stretches.
+        if (huntingLog)
+        {
+            ImGui.TableSetupColumn($"{Loc.Progress}###progress", ImGuiTableColumnFlags.WidthFixed, 0f, (uint)SortKey.Progress);
+            ImGui.TableSetupColumn($"{Loc.ColumnLocation}###location", ImGuiTableColumnFlags.WidthStretch, 3f, (uint)SortKey.Location);
+        }
+        else
+        {
+            ImGui.TableSetupColumn($"{Loc.ColumnWhere}###where", ImGuiTableColumnFlags.WidthStretch, 3f, (uint)SortKey.Where);
+        }
+
         ImGui.TableHeadersRow();
 
         var specs = ImGui.TableGetSortSpecs();
@@ -1103,6 +1116,25 @@ public sealed class MainWindow : Window
                     CentredOnIcon(textOffset);
                     if (item.Tradeable)
                         Theme.Icon(FontAwesomeIcon.Check, Theme.TextMuted);
+                }
+
+                if (huntingLog)
+                {
+                    ImGui.TableNextColumn();
+                    if (item.Progress != null)
+                    {
+                        CentredOnIcon(textOffset);
+                        DrawProgress(item);
+                    }
+
+                    ImGui.TableNextColumn();
+                    if (item.Places.Count > 0)
+                    {
+                        CentredOnIcon(MathF.Round((content - PlacesHeight(item, interactive: true)) / 2));
+                        DrawPlaces(item, interactive: true);
+                    }
+
+                    continue;
                 }
 
                 ImGui.TableNextColumn();
@@ -1277,89 +1309,124 @@ public sealed class MainWindow : Window
 
     private static float DetailGap => 4 * Scale;
 
+    /// <summary>The aetheryte a click teleports to, drawn before a place: half as high again as a line of text.</summary>
+    private static float PlaceIconSize => MathF.Round(ImGui.GetTextLineHeight() * 1.5f);
+
+    /// <summary>The room between two places drawn side by side.</summary>
+    private static float PlaceGap => ImGui.GetStyle().ItemSpacing.X * 2;
+
+    /// <summary>What the Location column sorts on: the first place, its zone then the place inside it.</summary>
+    private static string PlaceSortText(Collectable item)
+        => item.Places.Count > 0 ? $"{item.Places[0].Name}\n{item.Places[0].Detail}" : string.Empty;
+
+    private static bool HasTeleport(Place place, bool interactive) => interactive && place.AetheryteId != 0;
+
+    private static float PlaceTextHeight(Place place)
+        => ImGui.GetTextLineHeight() * (place.Detail.Length > 0 ? 2 : 1);
+
+    private static float PlaceHeight(Place place, bool interactive)
+        => Math.Max(PlaceTextHeight(place), HasTeleport(place, interactive) ? PlaceIconSize : 0f);
+
+    private static float PlaceWidth(Place place, bool interactive)
+    {
+        var width = ImGui.CalcTextSize(place.Name).X;
+        if (place.Detail.Length > 0)
+            width = Math.Max(width, ImGui.CalcTextSize(place.Detail).X);
+        return width + (HasTeleport(place, interactive) ? PlaceIconSize + DetailGap : 0f);
+    }
+
+    /// <summary>The height <see cref="DrawPlaces"/> takes: that of its tallest place, text or aetheryte.</summary>
+    private static float PlacesHeight(Collectable item, bool interactive)
+        => item.Places.Count > 0 ? item.Places.Max(place => PlaceHeight(place, interactive)) : 0f;
+
+    private static float PlacesWidth(Collectable item, bool interactive)
+        => item.Places.Sum(place => PlaceWidth(place, interactive)) + (Math.Max(0, item.Places.Count - 1) * PlaceGap);
+
     /// <summary>The room <see cref="DrawSourceDetail"/> takes, 0 when it has nothing to show.</summary>
     private static float SourceDetailWidth(Collectable item, bool interactive)
     {
-        var width = item.SourceDetail.Length > 0 ? ImGui.CalcTextSize(item.SourceDetail).X : 0f;
-        if (item.SourceSubDetail.Length > 0)
-            width = Math.Max(width, ImGui.CalcTextSize(item.SourceSubDetail).X);
-        if (item.SourceIsPlace)
-            width += Theme.IconWidth(FontAwesomeIcon.MapMarkerAlt) + DetailGap;
-        if (interactive && item.AetheryteId != 0)
-            width += ImGui.GetTextLineHeight() + DetailGap;
+        var width = item.Places.Count > 0 ? PlacesWidth(item, interactive)
+            : item.SourceDetail.Length > 0 ? ImGui.CalcTextSize(item.SourceDetail).X : 0f;
         if (item.Progress != null)
             width += ProgressWidth(item) + (width > 0 ? ImGui.GetStyle().ItemSpacing.X : 0f);
         return width;
     }
 
-    /// <summary>The height <see cref="DrawSourceDetail"/> takes: one line of text, two with a place inside the zone.</summary>
-    private static float SourceDetailHeight(Collectable item)
-        => ImGui.GetTextLineHeight() * (item.SourceSubDetail.Length > 0 ? 2 : 1);
+    /// <summary>The height <see cref="DrawSourceDetail"/> takes: one line of text, more for places (see <see cref="PlacesHeight"/>).</summary>
+    private static float SourceDetailHeight(Collectable item, bool interactive = true)
+        => item.Places.Count > 0 ? PlacesHeight(item, interactive) : ImGui.GetTextLineHeight();
 
     /// <summary>The tallest source of a collection: the lists draw only the rows on screen, which have to be as tall as each other.</summary>
     private static float SourceDetailHeight(CollectionKind kind)
         => ImGui.GetTextLineHeight() * (kind == CollectionKind.HuntingLog ? 2 : 1);
 
     /// <summary>
-    /// Where an item comes from: its progress when it is earned little by little, a shortcut to
-    /// the closest aetheryte, then the place or the text of the source, with the place inside
-    /// the zone on a second line. The shortcut is left out where it cannot be clicked (tooltips).
+    /// Where an item comes from: its progress when it is earned little by little, then its places
+    /// (see <see cref="DrawPlaces"/>) or the text of the source.
     /// </summary>
     private static void DrawSourceDetail(Collectable item, bool interactive)
     {
-        var first = true;
-        void Next(float spacing)
-        {
-            if (!first)
-                ImGui.SameLine(0, spacing);
-            first = false;
-        }
-
+        var top = ImGui.GetCursorPosY();
+        var hasText = item.Places.Count > 0 || item.SourceDetail.Length > 0;
         if (item.Progress != null)
         {
-            Next(0);
+            // One line of text, in the middle of places that are taller.
+            ImGui.SetCursorPosY(top + MathF.Round((SourceDetailHeight(item, interactive) - ImGui.GetTextLineHeight()) / 2));
             DrawProgress(item);
+            if (!hasText)
+                return;
+
+            ImGui.SameLine(0, ImGui.GetStyle().ItemSpacing.X);
+            ImGui.SetCursorPosY(top);
         }
 
-        if (interactive && item.AetheryteId != 0)
-        {
-            Next(ImGui.GetStyle().ItemSpacing.X);
-            TeleportButton(item);
-            ImGui.SameLine(0, DetailGap);
-        }
-        else if (item.SourceIsPlace || item.SourceDetail.Length > 0)
-        {
-            Next(ImGui.GetStyle().ItemSpacing.X);
-        }
-
-        if (item.SourceIsPlace)
-        {
-            Theme.Icon(FontAwesomeIcon.MapMarkerAlt, Theme.TextFaint);
-            ImGui.SameLine(0, DetailGap);
-        }
-
-        if (item.SourceSubDetail.Length == 0)
-        {
-            if (item.SourceDetail.Length > 0)
-                ImGui.TextColored(Theme.TextMuted, item.SourceDetail);
-            return;
-        }
-
-        // Two lines with nothing between them, so the pair is exactly two lines of text high.
-        ImGui.BeginGroup();
-        ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, Vector2.Zero);
-        ImGui.TextColored(Theme.TextMuted, item.SourceDetail);
-        ImGui.TextColored(Theme.TextFaint, item.SourceSubDetail);
-        ImGui.PopStyleVar();
-        ImGui.EndGroup();
+        if (item.Places.Count > 0)
+            DrawPlaces(item, interactive);
+        else if (hasText)
+            ImGui.TextColored(Theme.TextMuted, item.SourceDetail);
     }
 
-    /// <summary>The aetheryte symbol of the map, as high as a line of text: a click teleports to the item's aetheryte.</summary>
-    private static void TeleportButton(Collectable item)
+    /// <summary>
+    /// The places of an item, side by side so that the row stays as high as the others. Each is
+    /// the aetheryte closest to it, which a click teleports to, then the zone with the place
+    /// inside it on a second line, all centred on the tallest. The aetherytes are left out where
+    /// they cannot be clicked (tooltips).
+    /// </summary>
+    private static void DrawPlaces(Collectable item, bool interactive)
     {
-        var size = new Vector2(ImGui.GetTextLineHeight());
+        var top = ImGui.GetCursorPosY();
+        var height = PlacesHeight(item, interactive);
+        for (var index = 0; index < item.Places.Count; index++)
+        {
+            var place = item.Places[index];
+            if (index > 0)
+                ImGui.SameLine(0, PlaceGap);
+
+            if (HasTeleport(place, interactive))
+            {
+                ImGui.SetCursorPosY(top + MathF.Round((height - PlaceIconSize) / 2));
+                TeleportButton(place, $"teleport{item.Kind}{item.Id}.{index}");
+                ImGui.SameLine(0, DetailGap);
+            }
+
+            // Two lines with nothing between them, so the pair is exactly two lines of text high.
+            ImGui.SetCursorPosY(top + MathF.Round((height - PlaceTextHeight(place)) / 2));
+            ImGui.BeginGroup();
+            ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, Vector2.Zero);
+            ImGui.TextColored(Theme.TextMuted, place.Name);
+            if (place.Detail.Length > 0)
+                ImGui.TextColored(Theme.TextFaint, place.Detail);
+            ImGui.PopStyleVar();
+            ImGui.EndGroup();
+        }
+    }
+
+    /// <summary>The aetheryte symbol of the map: a click teleports to the aetheryte of the place.</summary>
+    private static void TeleportButton(Place place, string id)
+    {
+        var size = new Vector2(PlaceIconSize);
         var pos = ImGui.GetCursorScreenPos();
-        ImGui.PushID($"teleport{item.Kind}{item.Id}");
+        ImGui.PushID(id);
         var clicked = ImGui.InvisibleButton("##teleport", size);
         ImGui.PopID();
 
@@ -1370,10 +1437,10 @@ public sealed class MainWindow : Window
         if (hovered)
         {
             ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
-            ImGui.SetTooltip(Loc.TeleportTo(item.AetheryteName));
+            ImGui.SetTooltip(Loc.TeleportTo(place.AetheryteName));
         }
 
-        if (clicked && !Teleporter.TryTeleport(item.AetheryteId))
+        if (clicked && !Teleporter.TryTeleport(place.AetheryteId))
             Plugin.Notifications.AddNotification(new Notification { Content = Loc.TeleporterNeeded, Type = NotificationType.Warning });
     }
 
@@ -1399,6 +1466,10 @@ public sealed class MainWindow : Window
 
         return (done, $"{done}/{item.ProgressGoal}");
     }
+
+    /// <summary>The share done of an item earned little by little, 0 for the others: what the Progress column sorts on.</summary>
+    private static float ProgressFraction(Collectable item)
+        => item.Progress == null ? 0f : Fraction(ProgressOf(item).Done, item.ProgressGoal);
 
     private static float ProgressWidth(Collectable item)
         => ProgressBarWidth + ProgressGap + ImGui.CalcTextSize(ProgressOf(item).Label).X;

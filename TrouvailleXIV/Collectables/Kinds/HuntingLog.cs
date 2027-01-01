@@ -57,23 +57,27 @@ public sealed partial class CollectableCatalog
                 collectable.Progress = () => HuntingLogState.Kills(index, rank, position, slot, kills);
                 collectable.ProgressGoal = kills;
 
-                // The zone, then the place inside it as the log of the game gives them. The monsters
-                // that have no zone (those of a dungeon) only have the place.
-                var places = target.PlaceNameZone.Take(1).Concat(target.PlaceNameLocation.Take(1))
-                    .Select(place => place.ValueNullable?.Name.ExtractText() ?? string.Empty)
-                    .Where(place => place.Length > 0).Distinct().ToList();
-                collectable.SourceType = SourceType.Monsters;
-                collectable.SourceDetail = places.ElementAtOrDefault(0) ?? string.Empty;
-                collectable.SourceSubDetail = places.ElementAtOrDefault(1) ?? string.Empty;
-                collectable.SourceIsPlace = places.Count > 0;
-
-                var zone = target.PlaceNameZone.FirstOrDefault(place => place.RowId != 0).RowId;
-                var location = target.PlaceNameLocation.FirstOrDefault(place => place.RowId != 0).RowId;
-                if (aetherytes.Nearest(zone, location) is { } aetheryte)
+                // Up to three places, each a zone then a place inside it as the log of the game gives
+                // them. The first ones are often empty, and the monsters that have no zone (those of
+                // a dungeon) only have the place.
+                var places = new List<Place>();
+                for (var p = 0; p < Math.Min(target.PlaceNameZone.Count, target.PlaceNameLocation.Count); p++)
                 {
-                    collectable.AetheryteId = aetheryte.RowId;
-                    collectable.AetheryteName = aetheryte.PlaceName.ValueNullable?.Name.ExtractText() ?? string.Empty;
+                    var (zone, location) = (target.PlaceNameZone[p], target.PlaceNameLocation[p]);
+                    var names = new[] { zone, location }
+                        .Select(place => place.ValueNullable?.Name.ExtractText() ?? string.Empty)
+                        .Where(name => name.Length > 0).Distinct().ToList();
+                    if (names.Count == 0 || places.Any(place => place.Name == names[0] && place.Detail == (names.ElementAtOrDefault(1) ?? string.Empty)))
+                        continue;
+
+                    var aetheryte = aetherytes.Nearest(zone.RowId, location.RowId);
+                    places.Add(new Place(
+                        names[0], names.ElementAtOrDefault(1) ?? string.Empty,
+                        aetheryte?.RowId ?? 0, aetheryte?.PlaceName.ValueNullable?.Name.ExtractText() ?? string.Empty));
                 }
+
+                collectable.SourceType = SourceType.Monsters;
+                collectable.Places = places;
 
                 // The log came with A Realm Reborn, the rogue's with the class.
                 collectable.Patch = !company && owner == Rogue ? 2.4m : 2.0m;
