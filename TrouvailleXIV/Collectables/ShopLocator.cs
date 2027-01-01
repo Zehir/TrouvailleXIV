@@ -160,6 +160,21 @@ public sealed partial class CollectableCatalog
 
             foreach (var row in Load<ENpcShop>(CsvLoader.ENpcShopResourceName))
                 Link(row.ShopId, row.ENpcResidentId);
+
+            // The shops neither ties to an NPC, whose currency names the one that keeps them.
+            foreach (var shop in specialShops)
+            {
+                if (npcsByShop.ContainsKey(shop.RowId))
+                    continue;
+
+                var keeper = shop.Item
+                    .SelectMany(entry => entry.ItemCosts)
+                    .Where(cost => cost.CurrencyCost != 0)
+                    .Select(cost => ManualData.CurrencyKeepers.GetValueOrDefault(cost.ItemCost.RowId))
+                    .FirstOrDefault(npc => npc != 0);
+                if (keeper != 0)
+                    Link(shop.RowId, keeper);
+            }
         }
 
         private void Link(uint shop, uint npc)

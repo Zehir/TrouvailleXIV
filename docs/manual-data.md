@@ -15,6 +15,7 @@ The constants that name a row or a value of a sheet once and for all (an `ItemAc
 | `ClientPatches` | The patch of the custom deliveries clients (`SatisfactionNpc` row) the data set dates wrong | A new client shows a wrong patch | The patch of the first thing the client asks for is shown |
 | `CurrencySources` | The currencies (`Item` rows) that say more about a shop than "Purchase": the `SourceType` a shop that takes one gets (PvP, hunts...) | A patch adds a currency of one of those kinds | The shop is a plain purchase |
 | `NumberedCurrencies` | The currencies the shops of `NumberedCurrencyShop` name by a number, with the item each is (poetics, scrips) | A patch changes the scrips or adds a number | The price has its amount alone, without the currency |
+| `CurrencyKeepers` | For a currency (`Item` row), the NPC (`ENpcResident` row) that keeps the shops paid in it, for the shops neither the sheets nor the data set tie to an NPC: the horrendous hoarder of the Island Sanctuary for both cowries | An entry sold for a currency of its own has an empty Location, its shop being opened by a script | The entry has its shop and its price in Where, without a place |
 
 ## Texts that follow the data set
 

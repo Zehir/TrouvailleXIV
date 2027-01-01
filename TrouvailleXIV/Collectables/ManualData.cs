@@ -81,6 +81,18 @@ internal static class ManualData
     };
 
     /// <summary>
+    /// The NPC (ENpcResident row) that keeps the shops paid in a currency (Item row), for the
+    /// shops neither the sheets nor the data set tie to an NPC: the shops of the Island Sanctuary
+    /// are opened by a script the sheets do not describe. The seeds the produce producer sells
+    /// for the same cowries are placed at the hoarder as well: no entry comes from them.
+    /// </summary>
+    public static readonly Dictionary<uint, uint> CurrencyKeepers = new()
+    {
+        [37549] = 1043463, // Seafarer's Cowrie: the horrendous hoarder
+        [37550] = 1043463, // Islander's Cowrie: the same
+    };
+
+    /// <summary>
     /// The currencies the shops that count their costs in numbers (SpecialShop.UseCurrencyType 16)
     /// name by a number, with the item (Item row) each is. The game has no sheet for these.
     /// </summary>
