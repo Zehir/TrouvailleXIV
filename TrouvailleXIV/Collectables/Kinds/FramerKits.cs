@@ -100,6 +100,7 @@ public sealed partial class CollectableCatalog
             entry.SourceType = type;
             entry.SourceDetail = detail.Length > 0 ? $"{element} - {detail}" : element;
             entry.SourceQuestId = quest;
+            entry.SourceQuestAt = quest != 0 ? entry.SourceDetail.Length - detail.Length : 0;
             if (duty != 0)
                 entry.SourceDuties = [duty];
         }
