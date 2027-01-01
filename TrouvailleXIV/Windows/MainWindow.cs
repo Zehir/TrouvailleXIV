@@ -1067,11 +1067,18 @@ public sealed class MainWindow : Window
         ImGui.EndChild();
     }
 
+    // The least the last column of the table, the one that stretches, is worth, before scaling.
+    private const float MinLastColumnWidth = 280;
+
+    /// <summary>Where the last column of each table starts, from the left of the table: the width of the columns before it.</summary>
+    private readonly Dictionary<CollectionKind, float> lastColumnStart = [];
+
     private void DrawTable(CollectionKind kind, List<Collectable> items)
     {
         var cards = kind == CollectionKind.TripleTriadCards;
         var duties = kind == CollectionKind.Duties;
-        var flags = ImGuiTableFlags.Sortable | ImGuiTableFlags.RowBg | ImGuiTableFlags.ScrollY | ImGuiTableFlags.BordersInnerH | ImGuiTableFlags.Resizable;
+        // The sizing policy is named: the default one changes with ScrollX, which would reset the widths.
+        var flags = ImGuiTableFlags.Sortable | ImGuiTableFlags.RowBg | ImGuiTableFlags.ScrollY | ImGuiTableFlags.BordersInnerH | ImGuiTableFlags.Resizable | ImGuiTableFlags.SizingFixedFit;
         var huntingLog = kind == CollectionKind.HuntingLog;
 
         // The allied societies name their rank in a column of its own, right after the patch.
@@ -1098,11 +1105,25 @@ public sealed class MainWindow : Window
         var columns = 5 + (alliedSocieties ? 1 : 0) + (hasAllowance ? 1 : 0) + (hasSource ? 1 : 0) + (cards ? 2 : 0) + (duties ? 1 : 0) + (huntingLog ? 1 : 0) + (hasTradeable ? 1 : 0) + (hasProgress ? 1 : 0) + (hasCurrency ? 1 : 0) + (hasLocation ? 1 : 0) + (hasVendors ? 1 : 0);
 
         // One table per collection: they do not have the same columns.
-        if (!ImGui.BeginTable($"##items{kind}", columns, flags))
+        // When the window is too narrow for the columns, the table scrolls sideways rather than squeeze
+        // them: it is then as wide as the columns before the last, measured on the frame before, plus
+        // the least its last column, the one that stretches, is worth. The icon and the name stay in place.
+        var innerWidth = 0f;
+        if (lastColumnStart.TryGetValue(kind, out var fixedWidth))
+        {
+            var needed = fixedWidth + Theme.Px(MinLastColumnWidth) + ImGui.GetStyle().CellPadding.X;
+            if (needed > ImGui.GetContentRegionAvail().X - ImGui.GetStyle().ScrollbarSize)
+            {
+                flags |= ImGuiTableFlags.ScrollX;
+                innerWidth = needed;
+            }
+        }
+
+        if (!ImGui.BeginTable($"##items{kind}", columns, flags, Vector2.Zero, innerWidth))
             return;
 
         var iconSize = 28 * IconScale;
-        ImGui.TableSetupScrollFreeze(0, 1);
+        ImGui.TableSetupScrollFreeze(innerWidth > 0 ? 2 : 0, 1);
         // The icon column sorts on the internal number of the entry, the order of the game's own lists: the default sort.
         ImGui.TableSetupColumn("#", ImGuiTableColumnFlags.WidthFixed | ImGuiTableColumnFlags.NoResize | ImGuiTableColumnFlags.DefaultSort, iconSize, (uint)SortKey.Id);
         // Only the last column stretches: ImGui then gives a resized column its new width and pushes the ones
@@ -1356,6 +1377,7 @@ public sealed class MainWindow : Window
                 }
 
                 ImGui.TableNextColumn();
+                lastColumnStart[kind] = ImGui.GetCursorPosX();
                 if (item.QuestSteps.Count > 0)
                 {
                     // The quests to complete rank by rank stand for the text of the source. The box

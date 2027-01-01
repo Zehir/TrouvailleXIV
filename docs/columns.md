@@ -28,6 +28,8 @@ Collections are named by their `CollectionKind`. Headers are the `Loc.Column*` s
 
 Only the last column stretches, Location for `HuntingLog` and Where for the others: see the comment in `DrawTable` before moving it.
 
+When the window is too narrow for the columns, the table scrolls sideways rather than squeeze them: it is as wide as the columns before the last plus 280 px for the last one (`MinLastColumnWidth`), and the icon and the name stay in place while the others scroll under them. A window wide enough has no horizontal scroll bar, and the last column takes the room left.
+
 ## Columns left out when they would be empty
 
 Tradeable, Progress and Location are not tied to a list of collections. The catalog works out, once loaded, which collections have at least one tradeable entry (`KindsWithTradeable`), one entry with a `Progress` (`KindsWithProgress`) or one entry with places (`KindsWithPlaces`), and `DrawTable` shows the column for those only. Source follows the same rule, turned around: a source that is the same on every entry of the collection says nothing, so the column is shown only for the collections with at least two different `SourceType` (`KindsWithSources`). No collection is named in the code for it. The filters do not change this: the column stays when the rows on screen happen to be empty.
