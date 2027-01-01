@@ -1165,6 +1165,14 @@ public sealed class MainWindow : Window
                 ImGui.TableNextColumn();
                 CentredOnIcon(textOffset);
                 ImGui.TextUnformatted(item.Name);
+                if (item.TimeLimited)
+                {
+                    // An hourglass after the name of an entry that is time limited.
+                    ImGui.SameLine(0, 6 * Scale);
+                    Theme.Icon(FontAwesomeIcon.HourglassHalf, Theme.Warn);
+                    if (ImGui.IsItemHovered())
+                        ImGui.SetTooltip(Loc.TimeLimited);
+                }
 
                 ImGui.TableNextColumn();
                 if (duties)
@@ -1211,13 +1219,8 @@ public sealed class MainWindow : Window
                 }
 
                 ImGui.TableNextColumn();
-                CentredOnIcon(badgeOffset);
-                SourceBadge(item.SourceType);
-                if (item.TimeLimited)
-                {
-                    ImGui.SameLine(0, 4 * Scale);
-                    Theme.Badge(Loc.TimeLimited, Theme.Warn);
-                }
+                CentredOnIcon(iconOffset);
+                SourceIcon(item.SourceType, iconSize);
 
                 if (hasTradeable)
                 {
@@ -1290,6 +1293,14 @@ public sealed class MainWindow : Window
     /// <summary>The badge of a source: its game icon, then its name, in its colour.</summary>
     private static void SourceBadge(SourceType source)
         => Theme.Badge(Loc.Source(source), Theme.SourceColor(source), Theme.SourceIcon(source));
+
+    /// <summary>The source in the table: its game icon alone, as big as the icon of the entry. Its name is in its tooltip.</summary>
+    private static void SourceIcon(SourceType source, float size)
+    {
+        Icon(Theme.SourceIcon(source), size, Vector4.One);
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip(Loc.Source(source));
+    }
 
     /// <summary>Locked, unlocked or completed: the three states of a duty.</summary>
     private static void DutyStateBadge(Collectable duty)
