@@ -36,21 +36,28 @@ internal static class SourceFinder
         var rank = new Dictionary<Collectable, int>();
         var items = data.GetExcelSheet<Item>();
 
-        void Set(Collectable c, int priority, SourceType type, string detail, bool timeLimited = false)
+        // The duty is the ContentFinderCondition row of a source that is a duty, 0 for any other source.
+        void Set(Collectable c, int priority, SourceType type, string detail, bool timeLimited = false, uint duty = 0)
         {
             if (rank.TryGetValue(c, out var current) && current <= priority)
+            {
+                // Dropped in another duty as well: the first one stays the source shown, and it belongs to both.
+                if (current == priority && duty != 0 && c.SourceDuties.Count > 0 && !c.SourceDuties.Contains(duty))
+                    c.SourceDuties = [.. c.SourceDuties, duty];
                 return;
+            }
 
             rank[c] = priority;
             c.SourceType = type;
             c.SourceDetail = detail;
             c.TimeLimited = timeLimited;
+            c.SourceDuties = duty != 0 ? [duty] : [];
         }
 
-        void SetItem(uint itemId, int priority, SourceType type, string detail, bool timeLimited = false)
+        void SetItem(uint itemId, int priority, SourceType type, string detail, bool timeLimited = false, uint duty = 0)
         {
             foreach (var c in byItem[itemId])
-                Set(c, priority, type, detail, timeLimited);
+                Set(c, priority, type, detail, timeLimited, duty);
         }
 
         CollectableCatalog.Section(log, "achievement sources", () =>
@@ -170,6 +177,27 @@ internal static class SourceFinder
                 var hint = Clean(residents.GetRowOrDefault(card.Id)?.AcquisitionType.ValueNullable?.Text.ValueNullable?.Text.ExtractText() ?? string.Empty).TrimEnd(':');
                 if (hint.Length > 0)
                     Set(card, 90, SourceType.Other, hint);
+            }
+        });
+
+        CollectableCatalog.Section(log, "duty loot", () =>
+        {
+            // Each duty gets the collectables whose source it is, by its row id, in the order of the collections.
+            var loot = new Dictionary<uint, List<Collectable>>();
+            foreach (var c in catalog.All)
+            {
+                foreach (var duty in c.SourceDuties)
+                {
+                    if (!loot.TryGetValue(duty, out var list))
+                        loot[duty] = list = [];
+                    list.Add(c);
+                }
+            }
+
+            foreach (var duty in catalog.Of(CollectionKind.Duties))
+            {
+                if (loot.TryGetValue(duty.Id, out var list))
+                    duty.DutyLoot = list;
             }
         });
     }

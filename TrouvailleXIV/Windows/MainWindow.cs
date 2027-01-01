@@ -28,7 +28,7 @@ public sealed class MainWindow : Window
 
     private enum Trade { Any, Tradeable, Untradeable }
 
-    private enum SortKey { Name, Owned, CardType, CardStars, LogEntry, Patch, Source, Tradeable, Where }
+    private enum SortKey { Name, Owned, CardType, CardStars, LogEntry, Patch, Source, Tradeable, Where, DutyLoot }
 
     /// <summary>What the lists show for one collection, under the current search and filters.</summary>
     private sealed class Slice
@@ -37,12 +37,24 @@ public sealed class MainWindow : Window
         public int Total;
         public int Owned;
 
+        /// <summary>Duties only: those of the total the character can enter, completed or not.</summary>
+        public int Unlocked;
+
         /// <summary>Items passing every filter, in display order.</summary>
         public List<Collectable> Visible = [];
     }
 
+    /// <summary>One source of the "By source" view: the visible items of the collection that come from it.</summary>
+    private sealed class SourceGroup
+    {
+        public SourceType Type;
+        public int Owned;
+        public List<Collectable> Items = [];
+    }
+
     private static readonly TimeSpan OwnedRefreshInterval = TimeSpan.FromSeconds(2);
     private static readonly Vector4 MissingTint = new(0.30f, 0.30f, 0.30f, 1f);
+    private static readonly Vector4 LockedTint = new(0.16f, 0.16f, 0.16f, 1f);
 
     private const uint OverviewIcon = 85;
 
@@ -58,14 +70,22 @@ public sealed class MainWindow : Window
         [CollectionKind.Glasses] = 92,
         [CollectionKind.Bardings] = 49, // Companion
         [CollectionKind.FramerKits] = 88, // Portraits
+        [CollectionKind.SightseeingLog] = 61,
+        [CollectionKind.CraftingLog] = 22,
+        [CollectionKind.GatheringLog] = 23,
+        [CollectionKind.FishingLog] = 24,
+        [CollectionKind.FishGuide] = 50,
         [CollectionKind.HuntingLog] = 21,
         [CollectionKind.BeastmasterBestiary] = 96,
+        [CollectionKind.Duties] = 46, // Duty Finder
     };
 
     private readonly Task<CollectableCatalog> loading;
     private readonly Dictionary<CollectionKind, uint> kindIcons = [];
     private float gameUiScale = 1f;
     private readonly Dictionary<CollectionKind, Slice> slices = [];
+    private readonly List<SourceGroup> sourceGroups = [];
+    private IReadOnlyList<CollectionKind> kinds = [];
     private readonly HashSet<SourceType> collapsedSources = [];
     private string[]? showLabels;
     private IDisposable? themeScope;
@@ -209,6 +229,29 @@ public sealed class MainWindow : Window
                 c.Owned = owned;
                 dirty = true;
             }
+
+            if (c.IsDutyUnlocked is { } isDutyUnlocked)
+            {
+                // A completed duty is unlocked, whatever the client answers.
+                var unlocked = owned;
+                if (loggedIn && !owned)
+                {
+                    try
+                    {
+                        unlocked = isDutyUnlocked(Plugin.UnlockState);
+                    }
+                    catch (Exception)
+                    {
+                        // Same as above: count it as locked.
+                    }
+                }
+
+                if (unlocked != c.DutyUnlocked)
+                {
+                    c.DutyUnlocked = unlocked;
+                    dirty = true;
+                }
+            }
         }
     }
 
@@ -270,19 +313,24 @@ public sealed class MainWindow : Window
     private void Recompute(CollectableCatalog catalog)
     {
         dirty = false;
-        foreach (var kind in CollectableCatalog.Kinds)
+
+        // A kind with no entry at all has no slice: nothing in the window shows it.
+        kinds = catalog.KindsPresent;
+        foreach (var kind in kinds)
         {
             var scope = catalog.Of(kind).Where(InScope).ToList();
             var slice = new Slice
             {
                 Total = scope.Count,
                 Owned = scope.Count(c => c.Owned),
+                Unlocked = kind == CollectionKind.Duties ? scope.Count(c => c.DutyUnlocked) : 0,
                 Visible = show == Show.All ? scope : scope.Where(c => c.Owned == (show == Show.Owned)).ToList(),
             };
             slices[kind] = slice;
         }
 
         SortSelected();
+        GroupSelected();
     }
 
     private void SortSelected()
@@ -292,7 +340,7 @@ public sealed class MainWindow : Window
 
         Comparison<Collectable> compare = sortKey switch
         {
-            SortKey.Owned => (a, b) => b.Owned.CompareTo(a.Owned),
+            SortKey.Owned => (a, b) => OwnedRank(b).CompareTo(OwnedRank(a)),
             SortKey.CardType => (a, b) => Loc.Comparer.Compare(a.CardType, b.CardType),
             SortKey.CardStars => (a, b) => a.CardStars.CompareTo(b.CardStars),
             SortKey.LogEntry => (a, b) => a.Id.CompareTo(b.Id), // ids follow the logs, then their entries
@@ -300,12 +348,42 @@ public sealed class MainWindow : Window
             SortKey.Source => (a, b) => Loc.Comparer.Compare(Loc.Source(a.SourceType), Loc.Source(b.SourceType)),
             SortKey.Tradeable => (a, b) => b.Tradeable.CompareTo(a.Tradeable),
             SortKey.Where => (a, b) => Loc.Comparer.Compare(a.SourceDetail, b.SourceDetail),
+            SortKey.DutyLoot => (a, b) => a.DutyLoot.Count.CompareTo(b.DutyLoot.Count),
             _ => (a, b) => Loc.Comparer.Compare(a.Name, b.Name),
         };
 
         var list = slices[kind].Visible;
         var sorted = sortAscending ? list.OrderBy(c => c, Comparer<Collectable>.Create(compare)) : list.OrderByDescending(c => c, Comparer<Collectable>.Create(compare));
         slices[kind].Visible = sorted.ToList();
+    }
+
+    /// <summary>Owned first, then, for duties, unlocked before locked.</summary>
+    private static int OwnedRank(Collectable c) => c.Owned ? 2 : c.DutyUnlocked ? 1 : 0;
+
+    /// <summary>Groups the selected collection by source for the "By source" view, the largest source first.</summary>
+    private void GroupSelected()
+    {
+        sourceGroups.Clear();
+        if (selected is not { } kind || view != View.BySource)
+            return;
+
+        var groups = new List<SourceGroup>();
+        var byType = new Dictionary<SourceType, SourceGroup>();
+        foreach (var item in slices[kind].Visible)
+        {
+            if (!byType.TryGetValue(item.SourceType, out var group))
+            {
+                group = new SourceGroup { Type = item.SourceType };
+                byType[item.SourceType] = group;
+                groups.Add(group);
+            }
+
+            group.Items.Add(item);
+            if (item.Owned)
+                group.Owned++;
+        }
+
+        sourceGroups.AddRange(groups.OrderByDescending(g => g.Items.Count));
     }
 
     private void ResetFilters()
@@ -520,7 +598,7 @@ public sealed class MainWindow : Window
         var total = slices.Values.Sum(s => s.Total);
         var entries = new List<(CollectionKind? Kind, string Label, string Count)> { (null, Loc.Overview, $"{Percent(owned, total)}%") };
 
-        foreach (var kind in CollectableCatalog.Kinds)
+        foreach (var kind in kinds)
         {
             var slice = slices[kind];
             var count = show switch
@@ -568,6 +646,7 @@ public sealed class MainWindow : Window
     {
         selected = kind;
         dirty = true;
+        GroupSelected(); // the lists are drawn once more before the next Recompute
     }
 
     private static bool SidebarEntry(uint icon, string label, string count, string id, float fraction, bool active, bool dimmed)
@@ -631,12 +710,12 @@ public sealed class MainWindow : Window
         ImGui.SameLine();
         Theme.StatCard(Loc.ShowMissing, (total - owned).ToString(), Loc.OutOf(total), Theme.Bad, cardWidth);
         ImGui.SameLine();
-        Theme.StatCard(Loc.CompleteCollections, $"{complete} / {CollectableCatalog.Kinds.Length}", Loc.CollectionsWord, Theme.Accent, cardWidth);
+        Theme.StatCard(Loc.CompleteCollections, $"{complete} / {kinds.Count}", Loc.CollectionsWord, Theme.Accent, cardWidth);
 
         ImGui.PushStyleColor(ImGuiCol.Text, Theme.TextMuted);
         ImGui.TextWrapped(HasActiveFilters
             ? Loc.ItemsMatchingFilters(total)
-            : Loc.ItemsInCollections(total, CollectableCatalog.Kinds.Length));
+            : Loc.ItemsInCollections(total, kinds.Count));
         ImGui.PopStyleColor();
 
         var pad = 10 * Scale;
@@ -647,13 +726,13 @@ public sealed class MainWindow : Window
         var tileIcon = tileHeight - (pad * 2);
 
         // A tile must hold its icon, then the longest collection name and its percentage on one line.
-        var widestName = CollectableCatalog.Kinds.Max(kind => ImGui.CalcTextSize(Loc.Collection(kind)).X);
+        var widestName = kinds.Count == 0 ? 0f : kinds.Max(kind => ImGui.CalcTextSize(Loc.Collection(kind)).X);
         var minTileWidth = Math.Max(250 * Scale, tileIcon + widestName + ImGui.CalcTextSize("100%").X + (pad * 3) + (spacing * 2));
         var columns = Math.Max(1, (int)((available + spacing) / (minTileWidth + spacing)));
         var tileSize = new Vector2(MathF.Floor((available - (spacing * (columns - 1))) / columns), tileHeight);
 
         var index = 0;
-        foreach (var kind in CollectableCatalog.Kinds)
+        foreach (var kind in kinds)
         {
             var slice = slices[kind];
             if (index++ % columns != 0)
@@ -748,6 +827,13 @@ public sealed class MainWindow : Window
         ImGui.SameLine();
         Place(badgeHeight);
         Theme.Badge(collected, Theme.ProgressColor(fraction));
+        if (kind == CollectionKind.Duties)
+        {
+            ImGui.SameLine();
+            Place(badgeHeight);
+            Theme.Badge(Loc.DutiesUnlockedCount(slice.Unlocked, slice.Total), Theme.Secondary);
+        }
+
         if (shown != slice.Total)
         {
             ImGui.SameLine();
@@ -801,7 +887,7 @@ public sealed class MainWindow : Window
                 DrawTable(kind, slice.Visible);
                 break;
             case View.BySource:
-                DrawBySource(slice.Visible);
+                DrawBySource();
                 break;
         }
     }
@@ -810,6 +896,7 @@ public sealed class MainWindow : Window
     {
         view = value;
         dirty = true;
+        GroupSelected(); // the lists are drawn once more before the next Recompute
     }
 
     private void DrawIcons(List<Collectable> items)
@@ -856,12 +943,15 @@ public sealed class MainWindow : Window
     private void DrawTable(CollectionKind kind, List<Collectable> items)
     {
         var cards = kind == CollectionKind.TripleTriadCards;
+        var duties = kind == CollectionKind.Duties;
         var flags = ImGuiTableFlags.Sortable | ImGuiTableFlags.RowBg | ImGuiTableFlags.ScrollY | ImGuiTableFlags.BordersInnerH | ImGuiTableFlags.Resizable;
         var huntingLog = kind == CollectionKind.HuntingLog;
 
         // The two bestiaries have no item: nothing to trade, and no patch worth a column.
         var hasItems = kind is not (CollectionKind.HuntingLog or CollectionKind.BeastmasterBestiary);
-        var columns = 4 + (cards ? 2 : 0) + (huntingLog ? 1 : 0) + (hasItems ? 2 : 0);
+        var columns = 4 + (cards ? 2 : 0) + (duties ? 2 : 0) + (huntingLog ? 1 : 0) + (hasItems ? 2 : 0);
+
+        // One table per collection: they do not have the same columns.
         if (!ImGui.BeginTable($"##items{kind}", columns, flags))
             return;
 
@@ -869,7 +959,16 @@ public sealed class MainWindow : Window
         ImGui.TableSetupScrollFreeze(0, 1);
         // The icon tells whether the item is owned (it is dimmed when missing): its column sorts on that.
         ImGui.TableSetupColumn("##icon", ImGuiTableColumnFlags.WidthFixed | ImGuiTableColumnFlags.NoResize, iconSize, (uint)SortKey.Owned);
-        ImGui.TableSetupColumn($"{Loc.ColumnName}###name", ImGuiTableColumnFlags.WidthStretch | ImGuiTableColumnFlags.DefaultSort, 2f, (uint)SortKey.Name);
+        // Only the last column stretches: ImGui then gives a resized column its new width and pushes the ones
+        // to its right, the last one taking up the difference. A stretch column further left would make every
+        // column after it trade its width with its neighbour instead.
+        ImGui.TableSetupColumn($"{Loc.ColumnName}###name", ImGuiTableColumnFlags.WidthFixed | ImGuiTableColumnFlags.DefaultSort, Theme.Px(240), (uint)SortKey.Name);
+        if (duties)
+        {
+            ImGui.TableSetupColumn($"{Loc.ColumnDutyState}###owned", ImGuiTableColumnFlags.WidthFixed, 0f, (uint)SortKey.Owned);
+            ImGui.TableSetupColumn($"{Loc.ColumnDutyLoot}###dutyLoot", ImGuiTableColumnFlags.WidthFixed, 0f, (uint)SortKey.DutyLoot);
+        }
+
         if (cards)
         {
             ImGui.TableSetupColumn($"{Loc.ColumnCardType}###cardType", ImGuiTableColumnFlags.WidthFixed, 0f, (uint)SortKey.CardType);
@@ -898,85 +997,110 @@ public sealed class MainWindow : Window
             dirty = true; // re-sorted on the next frame
         }
 
+        // A row is as tall as its icon, or as the source where that takes two lines (the hunting
+        // log). Everything in it is centred on that height.
+        var detailHeight = SourceDetailHeight(kind);
+        var content = Math.Max(iconSize, detailHeight);
+        var iconOffset = (content - iconSize) / 2;
+        var textOffset = Math.Max(0f, (content - ImGui.GetTextLineHeight()) / 2);
+        var badgeOffset = Math.Max(0f, (content - Theme.BadgeSize(string.Empty).Y) / 2);
+
+        // Every row of a collection is as tall as the others: enough to know which one is under the mouse.
         var cellPadding = ImGui.GetStyle().CellPadding.Y;
-        var badgeHeight = Theme.BadgeSize(string.Empty).Y;
+        var rowHeight = content + (cellPadding * 2);
         var mouseY = ImGui.IsWindowHovered() ? ImGui.GetMousePos().Y : float.MinValue;
 
-        foreach (var item in items)
+        // Only the rows on screen are drawn. The clipper measures the first row and takes the others to be as tall.
+        var clipper = ImGui.ImGuiListClipper();
+        clipper.Begin(items.Count);
+        while (clipper.Step())
         {
-            // A row is as tall as its icon, or as its source when that takes two lines. Everything
-            // in it is centred on that height, which also tells which row is under the mouse.
-            var detailHeight = SourceDetailHeight(item);
-            var content = Math.Max(iconSize, detailHeight);
-            var textOffset = Math.Max(0f, (content - ImGui.GetTextLineHeight()) / 2);
-            var badgeOffset = Math.Max(0f, (content - badgeHeight) / 2);
-            var rowHeight = content + (cellPadding * 2);
-
-            ImGui.TableNextRow();
-            ImGui.TableNextColumn();
-            var rowTop = ImGui.GetCursorScreenPos().Y - cellPadding;
-            if (mouseY >= rowTop && mouseY < rowTop + rowHeight)
-                ImGui.TableSetBgColor(ImGuiTableBgTarget.RowBg1, Theme.U32(Theme.Secondary, 0.12f));
-
-            CentredOnIcon((content - iconSize) / 2);
-            Icon(item, iconSize, dimIfMissing: true);
-            if (ImGui.IsItemHovered())
-                Tooltip(item);
-
-            ImGui.TableNextColumn();
-            CentredOnIcon(textOffset);
-            ImGui.TextUnformatted(item.Name);
-
-            if (cards)
+            for (var index = clipper.DisplayStart; index < clipper.DisplayEnd; index++)
             {
+                var item = items[index];
+                ImGui.TableNextRow();
+                ImGui.TableNextColumn();
+                var rowTop = ImGui.GetCursorScreenPos().Y - cellPadding;
+                if (mouseY >= rowTop && mouseY < rowTop + rowHeight)
+                    ImGui.TableSetBgColor(ImGuiTableBgTarget.RowBg1, Theme.U32(Theme.Secondary, 0.12f));
+
+                CentredOnIcon(iconOffset);
+                Icon(item, iconSize, dimIfMissing: true);
+                if (ImGui.IsItemHovered())
+                    Tooltip(item);
+
                 ImGui.TableNextColumn();
                 CentredOnIcon(textOffset);
-                ImGui.TextUnformatted(item.CardType);
+                ImGui.TextUnformatted(item.Name);
+
+                if (duties)
+                {
+                    // The state of the duty, then what it holds: "owned / total".
+                    ImGui.TableNextColumn();
+                    CentredOnIcon(badgeOffset);
+                    DutyStateBadge(item);
+                    ImGui.TableNextColumn();
+                    CentredOnIcon(textOffset);
+                    if (item.DutyLoot.Count > 0)
+                    {
+                        var lootOwned = item.DutyLoot.Count(c => c.Owned);
+                        ImGui.TextColored(lootOwned == item.DutyLoot.Count ? Theme.Good : Theme.TextMuted, $"{lootOwned} / {item.DutyLoot.Count}");
+                    }
+                }
+
+                if (cards)
+                {
+                    ImGui.TableNextColumn();
+                    CentredOnIcon(textOffset);
+                    ImGui.TextUnformatted(item.CardType);
+                    ImGui.TableNextColumn();
+                    CentredOnIcon(textOffset);
+                    ImGui.TextUnformatted(item.CardStars.ToString());
+                }
+
+                if (huntingLog)
+                {
+                    ImGui.TableNextColumn();
+                    CentredOnIcon(textOffset);
+                    ImGui.TextUnformatted(item.LogEntry);
+                }
+
+                if (hasItems)
+                {
+                    ImGui.TableNextColumn();
+                    CentredOnIcon(textOffset);
+                    ImGui.TextUnformatted(PatchLabel(item.Patch));
+                }
+
                 ImGui.TableNextColumn();
-                CentredOnIcon(textOffset);
-                ImGui.TextUnformatted(item.CardStars.ToString());
-            }
+                CentredOnIcon(badgeOffset);
+                Theme.Badge(Loc.Source(item.SourceType), Theme.SourceColor(item.SourceType));
+                if (item.TimeLimited)
+                {
+                    ImGui.SameLine(0, 4 * Scale);
+                    Theme.Badge(Loc.TimeLimited, Theme.Warn);
+                }
 
-            if (huntingLog)
-            {
+                if (hasItems)
+                {
+                    ImGui.TableNextColumn();
+                    CentredOnIcon(textOffset);
+                    if (item.Tradeable)
+                        Theme.Icon(FontAwesomeIcon.Check, Theme.TextMuted);
+                }
+
                 ImGui.TableNextColumn();
-                CentredOnIcon(textOffset);
-                ImGui.TextUnformatted(item.LogEntry);
+                CentredOnIcon((content - SourceDetailHeight(item)) / 2);
+                DrawSourceDetail(item, interactive: true);
             }
-
-            if (hasItems)
-            {
-                ImGui.TableNextColumn();
-                CentredOnIcon(textOffset);
-                ImGui.TextUnformatted(PatchLabel(item.Patch));
-            }
-
-            ImGui.TableNextColumn();
-            CentredOnIcon(badgeOffset);
-            Theme.Badge(Loc.Source(item.SourceType), Theme.SourceColor(item.SourceType));
-            if (item.TimeLimited)
-            {
-                ImGui.SameLine(0, 4 * Scale);
-                Theme.Badge(Loc.TimeLimited, Theme.Warn);
-            }
-
-            if (hasItems)
-            {
-                ImGui.TableNextColumn();
-                CentredOnIcon(textOffset);
-                if (item.Tradeable)
-                    Theme.Icon(FontAwesomeIcon.Check, Theme.TextMuted);
-            }
-
-            ImGui.TableNextColumn();
-            CentredOnIcon((content - detailHeight) / 2);
-            DrawSourceDetail(item, interactive: true);
         }
 
+        clipper.End();
+        clipper.Destroy();
         ImGui.EndTable();
     }
 
-    private void DrawBySource(List<Collectable> items)
+    private void DrawBySource()
     {
         if (!ImGui.BeginChild("##bysource", Vector2.Zero))
         {
@@ -984,32 +1108,47 @@ public sealed class MainWindow : Window
             return;
         }
 
+        // A row is as tall as its icon, or as the source where that takes two lines (the hunting log).
         var iconSize = 28 * IconScale;
-        var groups = items.GroupBy(c => c.SourceType).OrderByDescending(g => g.Count());
-        foreach (var group in groups)
+        var content = Math.Max(iconSize, selected is { } kind ? SourceDetailHeight(kind) : 0f);
+        var textOffset = (content - ImGui.GetTextLineHeight()) / 2;
+        var spacing = ImGui.GetStyle().ItemSpacing.Y;
+        var headerHeight = ImGui.GetFrameHeight() + spacing;
+        var rowHeight = content + spacing;
+        var groupGap = (4 * Scale) + spacing;
+
+        // Only the rows on screen are drawn. Every row is as tall as the others, so the place of
+        // each header and each row follows from the groups before it, folded or not.
+        var origin = ImGui.GetCursorPos();
+        var top = ImGui.GetScrollY() - origin.Y;
+        var bottom = top + ImGui.GetWindowHeight();
+        var y = 0f;
+        foreach (var group in sourceGroups)
         {
-            if (!SourceHeader(group.Key, group.Count(c => c.Owned), group.Count()))
+            ImGui.SetCursorPos(new Vector2(origin.X, origin.Y + y));
+            var open = SourceHeader(group.Type, group.Owned, group.Items.Count);
+            y += headerHeight;
+            if (!open)
                 continue;
 
-            foreach (var item in group)
+            var first = Math.Max(0, (int)((top - y) / rowHeight));
+            var last = Math.Min(group.Items.Count, (int)((bottom - y) / rowHeight) + 1);
+            for (var index = first; index < last; index++)
             {
-                // A line is as tall as its icon, or as its source when that takes two lines;
-                // each part is centred on that height.
-                var detailHeight = SourceDetailHeight(item);
-                var content = Math.Max(iconSize, detailHeight);
-                var top = ImGui.GetCursorPosY();
-
-                ImGui.SetCursorPosY(top + ((content - iconSize) / 2));
+                var item = group.Items[index];
+                // Each part is placed from the top of the row, centred on its height.
+                var rowTop = origin.Y + y + (index * rowHeight);
+                ImGui.SetCursorPos(new Vector2(origin.X, rowTop + ((content - iconSize) / 2)));
                 Icon(item, iconSize, dimIfMissing: true);
                 if (ImGui.IsItemHovered())
                     Tooltip(item);
                 ImGui.SameLine();
-                ImGui.SetCursorPosY(top + ((content - ImGui.GetTextLineHeight()) / 2));
+                ImGui.SetCursorPosY(rowTop + textOffset);
                 ImGui.TextUnformatted(item.Name);
                 if (item.LogEntry.Length > 0)
                 {
                     ImGui.SameLine();
-                    ImGui.SetCursorPosY(top + ((content - ImGui.GetTextLineHeight()) / 2));
+                    ImGui.SetCursorPosY(rowTop + textOffset);
                     ImGui.TextColored(Theme.TextFaint, item.LogEntry);
                 }
 
@@ -1018,14 +1157,16 @@ public sealed class MainWindow : Window
                 if (detailWidth > 0)
                 {
                     ImGui.SameLine(ImGui.GetWindowContentRegionMax().X - detailWidth);
-                    ImGui.SetCursorPosY(top + ((content - detailHeight) / 2));
+                    ImGui.SetCursorPosY(rowTop + ((content - SourceDetailHeight(item)) / 2));
                     DrawSourceDetail(item, interactive: true);
                 }
             }
 
-            ImGui.Dummy(new Vector2(0, 4 * Scale));
+            y += (group.Items.Count * rowHeight) + groupGap;
         }
 
+        ImGui.SetCursorPos(new Vector2(origin.X, origin.Y + y));
+        ImGui.Dummy(Vector2.One);
         ImGui.EndChild();
     }
 
@@ -1079,7 +1220,29 @@ public sealed class MainWindow : Window
     // ---------------------------------------------------------------- shared pieces
 
     private static void Icon(Collectable item, float size, bool dimIfMissing)
-        => Icon(item.IconId, size, dimIfMissing && !item.Owned ? MissingTint : Vector4.One);
+    {
+        // A locked duty is darker than one that is only left to complete, and carries a padlock.
+        var locked = dimIfMissing && item.Kind == CollectionKind.Duties && !item.Owned && !item.DutyUnlocked;
+        Icon(item.IconId, size, locked ? LockedTint : dimIfMissing && !item.Owned ? MissingTint : Vector4.One);
+        if (!locked)
+            return;
+
+        var min = ImGui.GetItemRectMin();
+        var max = ImGui.GetItemRectMax();
+        var glyph = ImGui.GetTextLineHeight();
+        Theme.DrawIcon(ImGui.GetWindowDrawList(), new Vector2(MathF.Round(max.X - glyph), MathF.Round(max.Y - glyph)), FontAwesomeIcon.Lock, Theme.TextMuted);
+    }
+
+    /// <summary>Locked, unlocked or completed: the three states of a duty.</summary>
+    private static void DutyStateBadge(Collectable duty)
+    {
+        if (duty.Owned)
+            Theme.Badge(Loc.DutyCompleted, Theme.Good);
+        else if (duty.DutyUnlocked)
+            Theme.Badge(Loc.DutyUnlocked, Theme.Secondary);
+        else
+            Theme.Badge(Loc.DutyLocked, Theme.Bad);
+    }
 
     private static void Icon(uint iconId, float size, Vector4 tint)
     {
@@ -1116,6 +1279,10 @@ public sealed class MainWindow : Window
     /// <summary>The height <see cref="DrawSourceDetail"/> takes: one line of text, two with a place inside the zone.</summary>
     private static float SourceDetailHeight(Collectable item)
         => ImGui.GetTextLineHeight() * (item.SourceSubDetail.Length > 0 ? 2 : 1);
+
+    /// <summary>The tallest source of a collection: the lists draw only the rows on screen, which have to be as tall as each other.</summary>
+    private static float SourceDetailHeight(CollectionKind kind)
+        => ImGui.GetTextLineHeight() * (kind == CollectionKind.HuntingLog ? 2 : 1);
 
     /// <summary>
     /// Where an item comes from: its progress when it is earned little by little, a shortcut to
@@ -1247,7 +1414,10 @@ public sealed class MainWindow : Window
         ImGui.SameLine();
         ImGui.BeginGroup();
         ImGui.TextUnformatted(item.Name);
-        Theme.Badge(item.Owned ? Loc.Owned : Loc.NotOwned, item.Owned ? Theme.Good : Theme.Bad);
+        if (item.Kind == CollectionKind.Duties)
+            DutyStateBadge(item);
+        else
+            Theme.Badge(item.Owned ? Loc.Owned : Loc.NotOwned, item.Owned ? Theme.Good : Theme.Bad);
         ImGui.EndGroup();
 
         ImGui.Separator();
@@ -1271,6 +1441,8 @@ public sealed class MainWindow : Window
 
         if (item.Patch != null)
             Attribute(Loc.PatchNumber(PatchLabel(item.Patch)), Theme.Secondary);
+        else if (item.Expansion != 0)
+            Attribute(Loc.Expansion(item.Expansion), Theme.Secondary);
         if (item.CardStars > 0)
             Attribute($"{item.CardType}, {Loc.Stars(item.CardStars)}", Theme.TextMuted);
         if (item.LogEntry.Length > 0)
@@ -1282,7 +1454,33 @@ public sealed class MainWindow : Window
         if (item.Unobtainable)
             Attribute(Loc.NoLongerObtainable, Theme.Bad);
 
+        if (item.DutyLoot.Count > 0)
+            DutyLootList(item.DutyLoot);
+
         ImGui.EndTooltip();
+    }
+
+    /// <summary>In the tooltip of a duty: the collectables it holds, each with its icon and whether it is owned.</summary>
+    private static void DutyLootList(IReadOnlyList<Collectable> loot)
+    {
+        ImGui.Separator();
+        ImGui.TextColored(Theme.TextMuted, Loc.DutyLoot(loot.Count(c => c.Owned), loot.Count));
+
+        var iconSize = ImGui.GetTextLineHeight() + (4 * Scale);
+        var textOffset = (iconSize - ImGui.GetTextLineHeight()) / 2;
+        foreach (var c in loot)
+        {
+            Icon(c.IconId, iconSize, c.Owned ? Vector4.One : MissingTint);
+            ImGui.SameLine();
+            CentredOnIcon(textOffset);
+            Theme.Icon(c.Owned ? FontAwesomeIcon.Check : FontAwesomeIcon.Times, c.Owned ? Theme.Good : Theme.Bad);
+            ImGui.SameLine();
+            CentredOnIcon(textOffset);
+            ImGui.TextColored(c.Owned ? Theme.Text : Theme.TextMuted, c.Name);
+            ImGui.SameLine();
+            CentredOnIcon(textOffset);
+            ImGui.TextColored(Theme.TextFaint, Loc.Collection(c.Kind));
+        }
     }
 
     private static float Fraction(int owned, int total) => total == 0 ? 0f : (float)owned / total;

@@ -165,9 +165,6 @@ public static partial class Loc
 
     public static string ColumnRarity => T("Rarity", "Rareté", "Seltenheit", "レアリティ");
 
-    /// <summary>The entry of the hunting log a monster belongs to.</summary>
-    public static string ColumnLogEntry => T("Entry", "Entrée", "Eintrag", "項目");
-
     public static string ColumnPatch => T("Patch", "Patch", "Patch", "パッチ");
 
     public static string ColumnSource => T("Source", "Source", "Quelle", "入手方法");
@@ -175,20 +172,6 @@ public static partial class Loc
     public static string ColumnTradeable => T("Tradeable", "Échangeable", "Handelbar", "取引可");
 
     public static string ColumnWhere => T("Where", "Obtention", "Bezugsquelle", "入手先");
-
-    // Teleporting to the aetheryte closest to a place.
-
-    public static string TeleportTo(string aetheryte) => T(
-        $"Teleport to {aetheryte}",
-        $"Se téléporter : {aetheryte}",
-        $"Teleport: {aetheryte}",
-        $"{aetheryte}へテレポ");
-
-    public static string TeleporterNeeded => T(
-        "Teleporting needs the Teleporter plugin, installed and enabled.",
-        "La téléportation demande le plugin Teleporter, installé et activé.",
-        "Zum Teleportieren muss das Plugin Teleporter installiert und aktiviert sein.",
-        "テレポにはTeleporterプラグインの導入と有効化が必要です。");
 
     // Tooltip.
 
@@ -216,8 +199,15 @@ public static partial class Loc
         CollectionKind.Glasses => T("Glasses", "Accessoires de visage", "Gesichtsaccessoires", "フェイスアクセサリー"),
         CollectionKind.Bardings => T("Bardings", "Bardes", "Rossharnische", "バード"),
         CollectionKind.FramerKits => T("Framer's Kits", "L'Art du portrait", "Portraitmaterialien", "ポートレート教材"),
+        CollectionKind.TripleTriadNpcs => T("Triple Triad NPCs", "PNJ de Triple Triade", "Triple Triad-NPCs", "トリプルトライアドNPC"),
+        CollectionKind.SightseeingLog => T("Sightseeing Log", "Carnet d'exploration", "Eorzea Incognita", "探検手帳"),
+        CollectionKind.CraftingLog => T("Crafting Log", "Carnet d'artisanat", "Handwerker-Notizbuch", "製作手帳"),
+        CollectionKind.GatheringLog => T("Gathering Log", "Carnet de récolte", "Sammler-Notizbuch", "採集手帳"),
+        CollectionKind.FishingLog => T("Fishing Log", "Carnet de pêche", "Fischer-Notizbuch", "釣り手帳"),
+        CollectionKind.FishGuide => T("Fish Guide", "Nomenclature", "Fischverzeichnis", "魚類図鑑"),
         CollectionKind.HuntingLog => T("Hunting Log", "Bestiaire", "Bestiarium", "討伐手帳"),
         CollectionKind.BeastmasterBestiary => T("Master's Bestiary", "Bestiaire de dresseur", "Bestienbuch des Bändigers", "魔獣図鑑"),
+        CollectionKind.Duties => T("Duties", "Missions", "Inhalte", "コンテンツ"),
         _ => kind.ToString(),
     };
 
