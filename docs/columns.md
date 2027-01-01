@@ -55,6 +55,21 @@ Source is shown everywhere and Where everywhere but for `HuntingLog`, with a con
 | `SightseeingLog` | Always Other | Zone and emote |
 | `HuntingLog` | Always Monsters | No Where column: the kill progress is in Progress, its places (up to three) in Location |
 | `BeastmasterBestiary` | Unknown | Nothing |
+| `BlueMagic` | Not implemented yet | Not implemented yet |
+| `AetherCurrents` | Not implemented yet | Not implemented yet |
+| `Quests` | Not implemented yet | Not implemented yet |
+| `MasterRecipeBooks` | Not implemented yet | Not implemented yet |
+| `FolkloreBooks` | Not implemented yet | Not implemented yet |
+| `Aetherytes` | Not implemented yet | Not implemented yet |
+| `BozjaFieldNotes` | Not implemented yet | Not implemented yet |
+| `EurekaLogosActions` | Not implemented yet | Not implemented yet |
+| `PhantomJobs` | Not implemented yet | Not implemented yet |
+| `VariantDungeonRecords` | Not implemented yet | Not implemented yet |
+| `AlliedSocieties` | Not implemented yet | Not implemented yet |
+| `CustomDeliveries` | Not implemented yet | Not implemented yet |
+| `IslandSanctuary` | Not implemented yet | Not implemented yet |
+
+The collections marked "Not implemented yet" have a kind and an empty loader only: with no entry, they are not shown anywhere, and the lists of the section above do not name them.
 
 ## Duty Finder button
 

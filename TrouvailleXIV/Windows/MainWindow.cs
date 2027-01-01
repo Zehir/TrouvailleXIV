@@ -70,6 +70,10 @@ public sealed class MainWindow : Window
         [CollectionKind.HuntingLog] = 21,
         [CollectionKind.BeastmasterBestiary] = 96,
         [CollectionKind.Duties] = 46, // Duty Finder
+        [CollectionKind.BlueMagic] = 78,
+        [CollectionKind.AetherCurrents] = 64,
+        [CollectionKind.Quests] = 5, // Journal
+        [CollectionKind.VariantDungeonRecords] = 91, // V&C Dungeon Finder
     };
 
     // Static, as the pieces shared by the views are: there is one window.

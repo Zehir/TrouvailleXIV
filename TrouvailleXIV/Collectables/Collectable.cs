@@ -25,6 +25,19 @@ public enum CollectionKind
     HuntingLog,
     BeastmasterBestiary,
     Duties,
+    BlueMagic,
+    AetherCurrents,
+    Quests,
+    MasterRecipeBooks,
+    FolkloreBooks,
+    Aetherytes,
+    BozjaFieldNotes,
+    EurekaLogosActions,
+    PhantomJobs,
+    VariantDungeonRecords,
+    AlliedSocieties,
+    CustomDeliveries,
+    IslandSanctuary,
 }
 
 /// <summary>

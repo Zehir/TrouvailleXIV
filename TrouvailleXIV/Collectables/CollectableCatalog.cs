@@ -420,6 +420,19 @@ public sealed partial class CollectableCatalog
         Section(log, "hunting log", LoadHuntingLog);
         Section(log, "Master's Bestiary", LoadBeastmasterBestiary);
         Section(log, "duties", LoadDuties);
+        Section(log, "blue magic", LoadBlueMagic);
+        Section(log, "aether currents", LoadAetherCurrents);
+        Section(log, "quests", LoadQuests);
+        Section(log, "master recipe books", LoadMasterRecipeBooks);
+        Section(log, "folklore books", LoadFolkloreBooks);
+        Section(log, "aetherytes", LoadAetherytes);
+        Section(log, "Bozjan field notes", LoadBozjaFieldNotes);
+        Section(log, "Eureka logos actions", LoadEurekaLogosActions);
+        Section(log, "phantom jobs", LoadPhantomJobs);
+        Section(log, "variant dungeon records", LoadVariantDungeonRecords);
+        Section(log, "allied societies", LoadAlliedSocieties);
+        Section(log, "custom deliveries", LoadCustomDeliveries);
+        Section(log, "island sanctuary", LoadIslandSanctuary);
 
         unlockItems.Clear();
         unlockItems.TrimExcess();
