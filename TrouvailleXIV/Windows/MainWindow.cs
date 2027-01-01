@@ -28,7 +28,7 @@ public sealed class MainWindow : Window
 
     private enum Trade { Any, Tradeable, Untradeable }
 
-    private enum SortKey { Name, Owned, CardType, CardStars, LogEntry, Patch, Source, Tradeable, Where, DutyLoot, Location, Progress, Currency, Vendor, Id }
+    private enum SortKey { Name, Owned, CardType, CardStars, LogEntry, Patch, Source, Tradeable, Where, DutyLoot, Location, Progress, Currency, Vendor, Quests, Rank, Id }
 
     /// <summary>What the lists show for one collection, under the current search and filters.</summary>
     private sealed class Slice
@@ -96,6 +96,7 @@ public sealed class MainWindow : Window
     // The kinds whose entries earn a currency of their own, and those with vendors: a column each.
     private IReadOnlySet<CollectionKind> kindsWithCurrency = new HashSet<CollectionKind>();
     private IReadOnlySet<CollectionKind> kindsWithVendors = new HashSet<CollectionKind>();
+    private IReadOnlySet<CollectionKind> kindsWithQuestSteps = new HashSet<CollectionKind>();
     private IReadOnlyList<CollectionKind> kinds = [];
     private IDisposable? themeScope;
     private DateTime nextOwnedRefresh = DateTime.MinValue;
@@ -343,6 +344,7 @@ public sealed class MainWindow : Window
         kindsWithProgress = catalog.KindsWithProgress;
         kindsWithCurrency = catalog.KindsWithCurrency;
         kindsWithVendors = catalog.KindsWithVendors;
+        kindsWithQuestSteps = catalog.KindsWithQuestSteps;
         foreach (var kind in kinds)
         {
             var scope = catalog.Of(kind).Where(InScope).ToList();
@@ -380,6 +382,8 @@ public sealed class MainWindow : Window
             SortKey.Progress => (a, b) => ProgressFraction(a).CompareTo(ProgressFraction(b)),
             SortKey.Currency => (a, b) => a.CurrencyHeld.CompareTo(b.CurrencyHeld),
             SortKey.Vendor => (a, b) => Loc.Comparer.Compare(PlaceSortText(a.Vendors), PlaceSortText(b.Vendors)),
+            SortKey.Quests => (a, b) => QuestsLeft(a).CompareTo(QuestsLeft(b)),
+            SortKey.Rank => (a, b) => ProgressOf(a).Done.CompareTo(ProgressOf(b).Done),
             _ => (a, b) => Loc.Comparer.Compare(a.Name, b.Name),
         };
 
@@ -512,10 +516,6 @@ public sealed class MainWindow : Window
             ImGui.EndCombo();
         }
 
-        if (!Plugin.ClientState.IsLoggedIn)
-        {
-            NextFilter(ImGui.CalcTextSize(Loc.LogInHint).X);
-            ImGui.AlignTextToFramePadding();
         // The reset button closes the row of the filters it clears.
         if (HasActiveFilters)
         {
@@ -524,6 +524,10 @@ public sealed class MainWindow : Window
                 ResetFilters();
         }
 
+        if (!Plugin.ClientState.IsLoggedIn)
+        {
+            NextFilter(ImGui.CalcTextSize(Loc.LogInHint).X);
+            ImGui.AlignTextToFramePadding();
             ImGui.TextColored(Theme.Warn, Loc.LogInHint);
         }
     }
@@ -1054,6 +1058,11 @@ public sealed class MainWindow : Window
         var flags = ImGuiTableFlags.Sortable | ImGuiTableFlags.RowBg | ImGuiTableFlags.ScrollY | ImGuiTableFlags.BordersInnerH | ImGuiTableFlags.Resizable;
         var huntingLog = kind == CollectionKind.HuntingLog;
 
+        // The allied societies name their rank in a column of its own, right after the name, and
+        // have their quests in another: nothing is left for Where, which they trade for Rank.
+        // Their quests are their last column, the one that stretches.
+        var alliedSocieties = kind == CollectionKind.AlliedSocieties;
+
         // A column that would be empty on every row of the collection is left out. The hunting log
         // knows its patches, but they are only the two of A Realm Reborn: not worth a column.
         var hasPatch = !huntingLog && kindsWithPatch.Contains(kind);
@@ -1063,10 +1072,11 @@ public sealed class MainWindow : Window
 
         // The vendors go before Where, which the hunting log does not have.
         var hasVendors = !huntingLog && kindsWithVendors.Contains(kind);
+        var hasQuestSteps = !huntingLog && kindsWithQuestSteps.Contains(kind);
 
         // The hunting log always has its Location column, as its last one. The others have it before Where.
         var hasLocation = !huntingLog && kindsWithPlaces.Contains(kind);
-        var columns = 5 + (cards ? 2 : 0) + (duties ? 1 : 0) + (huntingLog ? 1 : 0) + (hasPatch ? 1 : 0) + (hasTradeable ? 1 : 0) + (hasProgress ? 1 : 0) + (hasCurrency ? 1 : 0) + (hasLocation ? 1 : 0) + (hasVendors ? 1 : 0);
+        var columns = 5 + (cards ? 2 : 0) + (duties ? 1 : 0) + (huntingLog ? 1 : 0) + (hasPatch ? 1 : 0) + (hasTradeable ? 1 : 0) + (hasProgress ? 1 : 0) + (hasCurrency ? 1 : 0) + (hasLocation ? 1 : 0) + (hasVendors ? 1 : 0) + (hasQuestSteps ? 1 : 0) + (alliedSocieties && !hasQuestSteps ? 1 : 0) - (alliedSocieties ? 1 : 0);
 
         // One table per collection: they do not have the same columns.
         if (!ImGui.BeginTable($"##items{kind}", columns, flags))
@@ -1080,6 +1090,8 @@ public sealed class MainWindow : Window
         // to its right, the last one taking up the difference. A stretch column further left would make every
         // column after it trade its width with its neighbour instead.
         ImGui.TableSetupColumn($"{Loc.ColumnName}###name", ImGuiTableColumnFlags.WidthFixed, Theme.Px(240), (uint)SortKey.Name);
+        if (alliedSocieties)
+            ImGui.TableSetupColumn($"{Loc.ColumnRank}###rank", ImGuiTableColumnFlags.WidthFixed, 0f, (uint)SortKey.Rank);
 
         // How far the entry is comes right before whether it is done.
         if (hasProgress)
@@ -1105,7 +1117,9 @@ public sealed class MainWindow : Window
         if (hasPatch)
             ImGui.TableSetupColumn($"{Loc.ColumnPatch}###patch", ImGuiTableColumnFlags.WidthFixed, 0f, (uint)SortKey.Patch);
 
-        ImGui.TableSetupColumn($"{Loc.ColumnSource}###source", ImGuiTableColumnFlags.WidthFixed, 0f, (uint)SortKey.Source);
+        // Every allied society has the same source, a quest: not worth a column.
+        if (!alliedSocieties)
+            ImGui.TableSetupColumn($"{Loc.ColumnSource}###source", ImGuiTableColumnFlags.WidthFixed, 0f, (uint)SortKey.Source);
         if (hasTradeable)
             ImGui.TableSetupColumn($"{Loc.ColumnTradeable}###tradeable", ImGuiTableColumnFlags.WidthFixed, 0f, (uint)SortKey.Tradeable);
 
@@ -1124,7 +1138,13 @@ public sealed class MainWindow : Window
                 ImGui.TableSetupColumn($"{Loc.ColumnLocation}###location", ImGuiTableColumnFlags.WidthFixed, 0f, (uint)SortKey.Location);
             if (hasVendors)
                 ImGui.TableSetupColumn($"{Loc.ColumnVendor}###vendor", ImGuiTableColumnFlags.WidthFixed, 0f, (uint)SortKey.Vendor);
-            ImGui.TableSetupColumn($"{Loc.ColumnWhere}###where", ImGuiTableColumnFlags.WidthStretch, 3f, (uint)SortKey.Where);
+            if (hasQuestSteps)
+                ImGui.TableSetupColumn($"{Loc.ColumnQuests}###quests", alliedSocieties ? ImGuiTableColumnFlags.WidthStretch : ImGuiTableColumnFlags.WidthFixed, alliedSocieties ? 3f : 0f, (uint)SortKey.Quests);
+
+            // The allied societies trade Where for Rank: the count of columns is the same. Without
+            // their quests, Where stays, as the column that stretches.
+            if (!alliedSocieties || !hasQuestSteps)
+                ImGui.TableSetupColumn($"{Loc.ColumnWhere}###where", ImGuiTableColumnFlags.WidthStretch, 3f, (uint)SortKey.Where);
         }
 
         ImGui.TableHeadersRow();
@@ -1149,11 +1169,13 @@ public sealed class MainWindow : Window
         // Every row of a collection is as tall as the others: enough to know which one is under the mouse.
         var cellPadding = ImGui.GetStyle().CellPadding.Y;
         var rowHeight = content + (cellPadding * 2);
-        var mouseY = ImGui.IsWindowHovered() ? ImGui.GetMousePos().Y : float.MinValue;
+        var mouseY = ImGui.IsWindowHovered(ImGuiHoveredFlags.ChildWindows) ? ImGui.GetMousePos().Y : float.MinValue;
 
         // The header stays in place over the rows that scroll under it: the mouse is on it, not on them.
         if (mouseY < ImGui.GetWindowPos().Y + ImGui.GetTextLineHeight() + (cellPadding * 2))
             mouseY = float.MinValue;
+
+        var questStepsWidth = hasQuestSteps ? QuestStepsWidth(items) : 0f;
 
         // Only the rows on screen are drawn. The clipper measures the first row and takes the others to be as tall.
         var clipper = ImGui.ImGuiListClipper();
@@ -1179,7 +1201,10 @@ public sealed class MainWindow : Window
 
                 ImGui.TableNextColumn();
                 CentredOnIcon(textOffset);
-                ImGui.TextUnformatted(item.Name);
+                if (item.QuestId != 0)
+                    QuestName(item, item.Name, interactive: true);
+                else
+                    ImGui.TextUnformatted(item.Name);
                 if (item.TimeLimited)
                 {
                     // An hourglass after the name of an entry that is time limited.
@@ -1187,6 +1212,13 @@ public sealed class MainWindow : Window
                     Theme.Icon(FontAwesomeIcon.HourglassHalf, Theme.Warn);
                     if (ImGui.IsItemHovered())
                         ImGui.SetTooltip(Loc.TimeLimited);
+                }
+
+                if (alliedSocieties)
+                {
+                    ImGui.TableNextColumn();
+                    CentredOnIcon(textOffset);
+                    ImGui.TextUnformatted(item.RankName);
                 }
 
                 if (hasProgress)
@@ -1243,9 +1275,12 @@ public sealed class MainWindow : Window
                     ImGui.TextUnformatted(PatchCell(item));
                 }
 
-                ImGui.TableNextColumn();
-                CentredOnIcon(iconOffset);
-                SourceIcon(item.SourceType, iconSize);
+                if (!alliedSocieties)
+                {
+                    ImGui.TableNextColumn();
+                    CentredOnIcon(iconOffset);
+                    SourceIcon(item.SourceType, iconSize);
+                }
 
                 if (hasTradeable)
                 {
@@ -1296,6 +1331,20 @@ public sealed class MainWindow : Window
                         DrawPlaces(item.Vendors, $"vendor{item.Kind}{item.Id}", interactive: true);
                     }
                 }
+
+                if (hasQuestSteps)
+                {
+                    ImGui.TableNextColumn();
+                    if (item.QuestSteps.Count > 0)
+                    {
+                        // In the column that stretches, the box takes the whole width, no more: its scroll
+                        // bar follows the edge, and the names too long for it are cut.
+                        DrawQuestSteps(item, alliedSocieties ? Math.Max(1f, ImGui.GetContentRegionAvail().X) : questStepsWidth, content);
+                    }
+                }
+
+                if (alliedSocieties && hasQuestSteps)
+                    continue;
 
                 // The places have their own column: only the text of the source is left here.
                 ImGui.TableNextColumn();
@@ -1443,6 +1492,9 @@ public sealed class MainWindow : Window
     private static float QuestIconWidth(Collectable item)
         => item.SourceQuest is { } quest && QuestIcon(quest) != 0 ? CurrencyIconSize + (DetailGap * (item.SourceQuestAt > 0 ? 2 : 1)) : 0f;
 
+    /// <summary>Whether the quest is in the journal of the character: accepted, not completed yet.</summary>
+    private static bool QuestInProgress(Collectable quest) => !quest.Owned && QuestJournal.Accepted(quest.QuestIds) != 0;
+
     /// <summary>The icon of the kind of a quest, or the game's marker of a completed quest once the character has completed it.</summary>
     private static uint QuestIcon(Collectable quest)
         => quest.Owned && quest.CompletedIconId != 0 ? quest.CompletedIconId : quest.IconId;
@@ -1451,7 +1503,8 @@ public sealed class MainWindow : Window
     /// A detail that names a quest the quests collection holds: the icon of the kind of quest
     /// right before its name, or the game's marker of a completed quest once the character has
     /// completed it. Hovering the icon or the name opens the tooltip of the quest, with what the
-    /// journal says of it and where its NPC stands: a tooltip cannot open another.
+    /// journal says of it and where its NPC stands: a tooltip cannot open another. The name is
+    /// drawn by <see cref="QuestName"/>: a click on it opens the journal.
     /// </summary>
     private static void DrawQuestDetail(Collectable item, Collectable quest, bool interactive)
     {
@@ -1471,11 +1524,163 @@ public sealed class MainWindow : Window
             ImGui.SameLine(0, DetailGap);
         }
 
-        ImGui.TextColored(Theme.TextMuted, detail[at..]);
-        hovered |= ImGui.IsItemHovered();
+        hovered |= QuestName(quest, detail[at..], interactive);
         if (interactive && hovered)
+        {
             Tooltip(quest);
+            QuestContextMenuOnRightClick(quest);
+        }
     }
+
+    /// <summary>
+    /// The name of a quest, in the color of its state: green once completed, light blue while it is in the
+    /// journal of the character, red when it is not started.
+    /// Where it can be clicked, a click opens the journal of the game on the quest. True when the
+    /// mouse is over it.
+    /// </summary>
+    private static bool QuestName(Collectable quest, string text, bool interactive)
+    {
+        var color = quest.Owned ? Theme.QuestCompleted : QuestInProgress(quest) ? Theme.QuestInProgress : Theme.QuestNotStarted;
+
+        // In a cell, a name too long for the room left is cut, with "..." at its end. A tooltip is as wide as it needs.
+        ImGui.TextColored(color, interactive ? Truncated(text, ImGui.GetContentRegionAvail().X) : text);
+        var hovered = ImGui.IsItemHovered();
+        if (interactive && hovered && quest.QuestId != 0)
+        {
+            // Underlined under the mouse, as a link: the name can be clicked.
+            var min = ImGui.GetItemRectMin();
+            var max = ImGui.GetItemRectMax();
+            ImGui.GetWindowDrawList().AddLine(new Vector2(min.X, max.Y), max, Theme.U32(color));
+            ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+            if (ImGui.IsItemClicked())
+                QuestJournal.Open(QuestToOpen(quest));
+        }
+
+        return hovered;
+    }
+
+    /// <summary>How many of the quests on the way to the highest rank the character has yet to complete.</summary>
+    private static int QuestsLeft(Collectable item) => item.QuestSteps.Sum(step => step.Quests.Count(quest => !quest.Owned));
+
+    /// <summary>The room the widest rank number of an entry takes.</summary>
+    private static float QuestRankWidth(Collectable item)
+        => item.QuestSteps.Count == 0 ? 0f : item.QuestSteps.Max(step => ImGui.CalcTextSize(step.Rank.ToString()).X);
+
+    /// <summary>
+    /// The width of the boxes of quests of a table: that of the widest line of any of its rows,
+    /// then the scroll bar. Every box is as wide as the others, so their scroll bars line up on
+    /// the right of the column.
+    /// </summary>
+    private static float QuestStepsWidth(IReadOnlyList<Collectable> items)
+    {
+        var widest = 0f;
+        foreach (var item in items)
+        {
+            if (item.QuestSteps.Count == 0)
+                continue;
+
+            var nameWidth = item.QuestSteps.Max(step => step.Quests.Max(quest => ImGui.CalcTextSize(quest.Name).X));
+            widest = Math.Max(widest, QuestRankWidth(item) + DetailGap + CurrencyIconSize + DetailGap + nameWidth);
+        }
+
+        return widest + DetailGap + ImGui.GetStyle().ScrollbarSize;
+    }
+
+    /// <summary>
+    /// The quests to complete on the way to the highest rank, one per line, in a box as tall as
+    /// the row that scrolls on its own: the number of the rank a quest leads to, its icon (the
+    /// game's marker of a completed quest once completed), then its name, drawn as any quest name
+    /// is. The box opens on the first quest left to do. Hovering a number names its rank;
+    /// hovering a quest opens its tooltip.
+    /// </summary>
+    /// <param name="width">The width of the box, the same for every row: see <see cref="QuestStepsWidth"/>.</param>
+    private static void DrawQuestSteps(Collectable item, float width, float height)
+    {
+        var line = ImGui.GetTextLineHeight();
+        var numberWidth = QuestRankWidth(item);
+        var nameAt = numberWidth + DetailGap + CurrencyIconSize + DetailGap;
+
+        // The lines touch: the box holds a whole number of them.
+        ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, new Vector2(ImGui.GetStyle().ItemSpacing.X, 0));
+        if (ImGui.BeginChild($"##questSteps{item.Kind}{item.Id}", new Vector2(width, height)))
+        {
+            var index = 0;
+            var firstLeft = -1;
+            foreach (var step in item.QuestSteps)
+            {
+                var numbered = false;
+                foreach (var quest in step.Quests)
+                {
+                    if (firstLeft < 0 && !quest.Owned)
+                        firstLeft = index;
+                    index++;
+
+                    // The number of the rank, before the first of its quests only, its digits lined up on the right.
+                    var left = ImGui.GetCursorPosX();
+                    if (!numbered)
+                    {
+                        numbered = true;
+                        var number = step.Rank.ToString();
+                        ImGui.SetCursorPosX(left + numberWidth - ImGui.CalcTextSize(number).X);
+                        ImGui.TextColored(Theme.TextFaint, number);
+                        if (ImGui.IsItemHovered())
+                            ImGui.SetTooltip(Loc.RankNamed(step.Rank, step.RankName));
+                        ImGui.SameLine(0, 0);
+                    }
+
+                    ImGui.SetCursorPosX(left + numberWidth + DetailGap);
+                    var hovered = false;
+                    if (QuestIcon(quest) is var icon and not 0)
+                    {
+                        Icon(icon, CurrencyIconSize, Vector4.One);
+                        hovered = ImGui.IsItemHovered();
+                        ImGui.SameLine(0, 0);
+                    }
+
+                    ImGui.SetCursorPosX(left + nameAt);
+                    hovered |= QuestName(quest, quest.Name, interactive: true);
+                    if (hovered)
+                    {
+                        Tooltip(quest);
+                        QuestContextMenuOnRightClick(quest);
+                    }
+                }
+            }
+
+            // Opened on the first quest left to do, the last line when none is.
+            if (ImGui.IsWindowAppearing())
+                ImGui.SetScrollY(Math.Max(0f, Math.Min(firstLeft < 0 ? index : firstLeft, index - MathF.Floor(height / line)) * line));
+        }
+
+        ImGui.EndChild();
+        ImGui.PopStyleVar();
+    }
+
+    private const string Ellipsis = "...";
+
+    /// <summary>The text when it fits in the width, else its start, as much of it as fits, followed by "...".</summary>
+    private static string Truncated(string text, float width)
+    {
+        if (width <= 0 || ImGui.CalcTextSize(text).X <= width)
+            return text;
+
+        // The longest start that fits with its "...", found by halving.
+        var (fits, tooLong) = (0, text.Length);
+        while (tooLong - fits > 1)
+        {
+            var middle = (fits + tooLong) / 2;
+            if (ImGui.CalcTextSize(text[..middle].TrimEnd() + Ellipsis).X <= width)
+                fits = middle;
+            else
+                tooLong = middle;
+        }
+
+        return text[..fits].TrimEnd() + Ellipsis;
+    }
+
+    /// <summary>The quest the journal opens on: of the quests an entry stands for, the one the character has accepted, else the first.</summary>
+    private static uint QuestToOpen(Collectable quest)
+        => QuestJournal.Accepted(quest.QuestIds) is var accepted and not 0 ? accepted : quest.QuestId;
 
     /// <summary>
     /// The tallest source of a collection: the lists draw only the rows on screen, which have to
@@ -1693,9 +1898,19 @@ public sealed class MainWindow : Window
     }
 
     /// <summary>
-    /// The menu a right click on an item opens: what can be done with it. Drawn once, by the
-    /// window: the lists draw only the rows on screen, and the menu outlives a scroll.
+    /// A right click on a quest a row shows, its icon or its name, opens the context menu of that
+    /// quest in place of the one of the row: its name to copy, the journal, the link in the chat
+    /// and where its NPC stands. The quest is kept until the menu is drawn, after the rows: the
+    /// row under the mouse has asked for its own menu by then.
     /// </summary>
+    private static void QuestContextMenuOnRightClick(Collectable quest)
+    {
+        if (ImGui.IsMouseReleased(ImGuiMouseButton.Right))
+            questRightClicked = quest;
+    }
+
+    private static Collectable? questRightClicked;
+
     /// <summary>
     /// The places of a row in its context menu, grouped by aetheryte, several often sharing
     /// theirs: the teleport, then the NPCs reached from it. Those without an aetheryte come last,
@@ -1740,8 +1955,19 @@ public sealed class MainWindow : Window
         }
     }
 
+    /// <summary>
+    /// The menu a right click on an item opens: what can be done with it. Drawn once, by the
+    /// window: the lists draw only the rows on screen, and the menu outlives a scroll.
+    /// </summary>
     private void DrawContextMenu()
     {
+        if (questRightClicked is { } clicked)
+        {
+            contextItem = clicked;
+            openContextMenu = true;
+            questRightClicked = null;
+        }
+
         if (openContextMenu)
         {
             ImGui.OpenPopup("##itemContext");
@@ -1772,6 +1998,16 @@ public sealed class MainWindow : Window
         // Only what an item unlocks can be linked: the game links items, not mounts or emotes.
         if (item.ItemId != 0 && ImGui.MenuItem(Loc.LinkInChat))
             Plugin.ChatGui.Print(SeString.CreateItemLink(item.ItemId, false));
+
+        // The quest of the row: the entry itself in the quests collection, else the quest its source names.
+        if ((item.QuestId != 0 ? item : item.SourceQuest) is { QuestId: not 0 } linked)
+        {
+            if (ImGui.MenuItem(Loc.OpenInJournal))
+                QuestJournal.Open(QuestToOpen(linked));
+
+            if (ImGui.MenuItem(Loc.LinkQuestInChat))
+                QuestJournal.Link(linked.QuestId, linked.Name);
+        }
 
         // Every place of the row: its own, then its vendors and the NPC of the quest its source
         // names, each under a line that says what they are.
@@ -1835,6 +2071,17 @@ public sealed class MainWindow : Window
     /// <summary>How tall the large picture may be in the tooltip, before scaling.</summary>
     private const float TooltipImageHeight = 256;
 
+    /// <summary>The state of a quest, in its own words: completed, in progress while it is in the journal of the character, or not started.</summary>
+    private static void QuestStateBadge(Collectable quest)
+    {
+        if (quest.Owned)
+            Theme.Badge(Loc.QuestCompleted, Theme.QuestCompleted);
+        else if (QuestInProgress(quest))
+            Theme.Badge(Loc.QuestInProgress, Theme.QuestInProgress);
+        else
+            Theme.Badge(Loc.QuestNotStarted, Theme.QuestNotStarted);
+    }
+
     private static void Tooltip(Collectable item)
     {
         ImGui.BeginTooltip();
@@ -1846,8 +2093,20 @@ public sealed class MainWindow : Window
         ImGui.TextUnformatted(item.Name);
         if (item.Kind == CollectionKind.Duties)
             DutyStateBadge(item);
+        else if (item.QuestId != 0)
+            QuestStateBadge(item);
         else
             Theme.Badge(item.Owned ? Loc.Owned : Loc.NotOwned, item.Owned ? Theme.Good : Theme.Bad);
+
+        // The patch next to the state, or the expansion when the patch is not known.
+        var patch = item.Patch != null ? Loc.PatchNumber(PatchLabel(item.Patch))
+            : item.Expansion != 0 ? Loc.Expansion(item.Expansion) : string.Empty;
+        if (patch.Length > 0)
+        {
+            ImGui.SameLine(0, 4 * Scale);
+            Theme.Badge(patch, Theme.Secondary);
+        }
+
         ImGui.EndGroup();
 
         // What the game says of it, wrapped: the tooltip would otherwise be as wide as its longest sentence.
@@ -1998,13 +2257,3 @@ public sealed class MainWindow : Window
 
     private static int Percent(int owned, int total) => total == 0 ? 0 : (int)Math.Round(100.0 * owned / total);
 }
-
-        // The patch next to the state, or the expansion when the patch is not known.
-        var patch = item.Patch != null ? Loc.PatchNumber(PatchLabel(item.Patch))
-            : item.Expansion != 0 ? Loc.Expansion(item.Expansion) : string.Empty;
-        if (patch.Length > 0)
-        {
-            ImGui.SameLine(0, 4 * Scale);
-            Theme.Badge(patch, Theme.Secondary);
-        }
-

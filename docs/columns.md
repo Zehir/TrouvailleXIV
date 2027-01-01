@@ -9,22 +9,24 @@ Collections are named by their `CollectionKind`. Headers are the `Loc.Column*` s
 | # | Header | `Loc` string | Shown for | Cell | Sort (`SortKey`) | Width |
 |---|---|---|---|---|---|---|
 | 1 | # | — | all | Icon, dimmed when not owned. Hovering it opens the tooltip. | `Id` (the internal number of the entry; for `BlueMagic`, the number of the spell in the spellbook; for `Quests`, the rank of the quest in the journal), the default sort | fixed (icon size), not resizable |
-| 2 | Name | `ColumnName` | all | `Name`, then an hourglass when `TimeLimited` ("time limited" in its tooltip) | `Name` | fixed, 240 px |
-| 3 | Progress | `Progress` | collections with an entry earned little by little (see below) | How far the character is, out of `ProgressGoal`: a bar with "2/3" written on it. Kills for `HuntingLog`, ranks for `AlliedSocieties` and `CustomDeliveries` | `Progress` (the share done) | fixed, auto |
-| 4 | Owned, Completed for the collections with a Progress column, State for `Duties` | `Owned`, `Completed`, `ColumnDutyState` for `Duties` | all | A check when `Owned`. For `Duties`, a badge: completed, unlocked or locked | `Owned` (owned first, then for duties unlocked before locked) | fixed, auto |
-| 5 | Collectables | `ColumnDutyLoot` | **only** `Duties` | "owned / total" of `DutyLoot`, empty when the duty holds none | `DutyLoot` (the total) | fixed, auto |
-| 6 | Type | `ColumnCardType` | **only** `TripleTriadCards` | `CardType` | `CardType` | fixed, auto |
-| 7 | Rarity | `ColumnRarity` | **only** `TripleTriadCards` | `CardStars` | `CardStars` | fixed, auto |
-| 8 | Entry | `ColumnLogEntry` | **only** `HuntingLog` | `LogEntry`: "Gladiator 01" | `LogEntry` (by id) | fixed, auto |
-| 9 | Patch | `ColumnPatch` | collections with a known patch, **except** `HuntingLog` (see below) | `Patch` as "6.4"; "3.x" when only the expansion is known (`ExpansionWithoutPatch`: a mount given by a quest, without an item); empty when unknown | `Patch`, or the expansion when there is no patch: "3.x" sorts with 3.0 | fixed, auto |
-| 10 | Source | `ColumnSource` | all | The game icon of the `SourceType` alone (`Theme.SourceIcon`), as big as the icon of the entry. Its name is in its tooltip | `Source` (the name of the source) | fixed, auto |
-| 11 | Tradeable | `ColumnTradeable` | collections with a tradeable entry (see below) | A check when `Tradeable` | `Tradeable` | fixed, auto |
-| 12 | Currency | `ColumnCurrency` | collections with an entry that earns a currency of its own (see below): `AlliedSocieties` | How much of `Currency` the character holds: the amount, then the currency as its icon, its name or both, by the Currencies setting | `Currency` (`CurrencyHeld`, the amount) | fixed, auto |
-| 13 | Location | `ColumnLocation` | collections with an entry that has places (see below) | Every place of `Places`, side by side: teleport button (the aetheryte symbol, when the place has an aetheryte), then the zone with, on a second line, the place in the zone (`HuntingLog`), the NPC and its coordinates (shops, the quest giver of an allied society, the client of custom deliveries, the NPC that gives a quest) or the coordinates of the current (`AetherCurrents`); the zone alone for `BlueMagic` and `Aetherytes` | `Location` (first place: zone, then second line) | stretch for `HuntingLog`, fixed, auto for the others |
-| 14 | Vendor | `ColumnVendor` | collections with an entry that has vendors (see below), **except** `HuntingLog`: `AlliedSocieties` | Every place of `Vendors`, drawn as the places of Location are: teleport button, the zone, then the NPC and its coordinates | `Vendor` (first vendor: zone, then second line) | fixed, auto |
-| 15 | Where | `ColumnWhere` | all **except** `HuntingLog`, whose place is its last column | When the entry has a duty the Duty Finder lists (`FinderDuty`: see below), a button that opens the Duty Finder on it. Then `SourceDetail`, then the `Price` when the source is a shop (see below). Never the places: they are in Location. When the detail names a quest the `Quests` collection holds (`SourceQuest`), the icon of the kind of quest is drawn right before its name (the game's marker of a completed quest instead, the quest marker with a green check, once the quest is completed), and hovering either opens the tooltip of that quest: the icon of its kind, whether it is completed, what the journal says of it and where its NPC stands | `Where` (`SourceText`: the detail and the price as text) | stretch |
+| 2 | Name | `ColumnName` | all | `Name`, then an hourglass when `TimeLimited` ("time limited" in its tooltip). For `Quests`, the name is a quest name: colored and clickable, see "Quest names" below | `Name` | fixed, 240 px |
+| 3 | Rank | `ColumnRank` | **only** `AlliedSocieties` | `RankName`: the name of the rank the character has reached, "Friendly"; empty before the society is met | `Rank` (the rank reached, as Progress counts it) | fixed, auto |
+| 4 | Progress | `Progress` | collections with an entry earned little by little (see below) | How far the character is, out of `ProgressGoal`: a bar with "2/3" written on it. Kills for `HuntingLog`, ranks for `AlliedSocieties` and `CustomDeliveries` | `Progress` (the share done) | fixed, auto |
+| 5 | Owned, Completed for the collections with a Progress column, State for `Duties` | `Owned`, `Completed`, `ColumnDutyState` for `Duties` | all | A check when `Owned`. For `Duties`, a badge: completed, unlocked or locked | `Owned` (owned first, then for duties unlocked before locked) | fixed, auto |
+| 6 | Collectables | `ColumnDutyLoot` | **only** `Duties` | "owned / total" of `DutyLoot`, empty when the duty holds none | `DutyLoot` (the total) | fixed, auto |
+| 7 | Type | `ColumnCardType` | **only** `TripleTriadCards` | `CardType` | `CardType` | fixed, auto |
+| 8 | Rarity | `ColumnRarity` | **only** `TripleTriadCards` | `CardStars` | `CardStars` | fixed, auto |
+| 9 | Entry | `ColumnLogEntry` | **only** `HuntingLog` | `LogEntry`: "Gladiator 01" | `LogEntry` (by id) | fixed, auto |
+| 10 | Patch | `ColumnPatch` | collections with a known patch, **except** `HuntingLog` (see below) | `Patch` as "6.4"; "3.x" when only the expansion is known (`ExpansionWithoutPatch`: a mount given by a quest, without an item); empty when unknown | `Patch`, or the expansion when there is no patch: "3.x" sorts with 3.0 | fixed, auto |
+| 11 | Source | `ColumnSource` | all **except** `AlliedSocieties`, whose source is always a quest | The game icon of the `SourceType` alone (`Theme.SourceIcon`), as big as the icon of the entry. Its name is in its tooltip | `Source` (the name of the source) | fixed, auto |
+| 12 | Tradeable | `ColumnTradeable` | collections with a tradeable entry (see below) | A check when `Tradeable` | `Tradeable` | fixed, auto |
+| 13 | Currency | `ColumnCurrency` | collections with an entry that earns a currency of its own (see below): `AlliedSocieties` | How much of `Currency` the character holds: the amount, then the currency as its icon, its name or both, by the Currencies setting | `Currency` (`CurrencyHeld`, the amount) | fixed, auto |
+| 14 | Location | `ColumnLocation` | collections with an entry that has places (see below) | Every place of `Places`, side by side: teleport button (the aetheryte symbol, when the place has an aetheryte), then the zone with, on a second line, the place in the zone (`HuntingLog`), the NPC and its coordinates (shops, the quest giver of an allied society, the client of custom deliveries, the NPC that gives a quest) or the coordinates of the current (`AetherCurrents`); the zone alone for `BlueMagic` and `Aetherytes` | `Location` (first place: zone, then second line) | stretch for `HuntingLog`, fixed, auto for the others |
+| 15 | Vendor | `ColumnVendor` | collections with an entry that has vendors (see below), **except** `HuntingLog`: `AlliedSocieties` | Every place of `Vendors`, drawn as the places of Location are: teleport button, the zone, then the NPC and its coordinates | `Vendor` (first vendor: zone, then second line) | fixed, auto |
+| 16 | Quests | `ColumnQuests` | collections with an entry that has quests to complete rank by rank (see below): `AlliedSocieties` | Every quest of `QuestSteps`, one per line, in a box as tall as the row that scrolls on its own: the number of the rank, the icon of the quest (the game's marker of a completed quest once completed), then its name. See "Quests of an allied society" below | `Quests` (how many of these quests are left to complete) | stretch |
+| 17 | Where | `ColumnWhere` | all **except** `HuntingLog`, whose place is its last column, and `AlliedSocieties`, which have Rank and Quests instead | When the entry has a duty the Duty Finder lists (`FinderDuty`: see below), a button that opens the Duty Finder on it. Then `SourceDetail`, then the `Price` when the source is a shop (see below). Never the places: they are in Location. When the detail names a quest the `Quests` collection holds (`SourceQuest`), the icon of the kind of quest is drawn right before its name (the game's marker of a completed quest instead, the quest marker with a green check, once the quest is completed), and hovering either opens the tooltip of that quest: the icon of its kind, whether it is completed, what the journal says of it and where its NPC stands. The name of the quest is colored and clickable: see "Quest names" below | `Where` (`SourceText`: the detail and the price as text) | stretch |
 
-Only the last column stretches, Location for `HuntingLog` and Where for the others: see the comment in `DrawTable` before moving it.
+Only the last column stretches, Location for `HuntingLog`, Quests for `AlliedSocieties` and Where for the others: see the comment in `DrawTable` before moving it.
 
 ## Columns left out when they would be empty
 
@@ -41,12 +43,13 @@ With the current data, that leaves out:
 | Tradeable | `MasterRecipeBooks`, `FolkloreBooks` | Every book is an item that cannot be traded. |
 | Progress | all **except** `HuntingLog`, `AlliedSocieties`, `CustomDeliveries` | Nothing sets `Progress`: their entries are simply owned or not. |
 | Currency, Vendor | all **except** `AlliedSocieties` | Nothing sets `Currency` or `Vendors`: only an allied society has a currency of its own, and a vendor that takes it. |
+| Quests | all **except** `AlliedSocieties` | Nothing sets `QuestSteps`: only an allied society has quests to complete between its ranks. The catalog works it out as for the others (`KindsWithQuestSteps`). |
 
-A collection that starts setting `Patch`, `Tradeable`, `Progress` (with its `ProgressGoal`) or `Places` gets the column without a change to the table: update the lists above. An entry with a `Progress` is owned once it reaches its `ProgressGoal`: its `IsUnlocked` says so. Only `HuntingLog` trades Where for its Location: the other collections with a Progress column keep Where as their last column. The rows of a collection with a Location column are two lines of text high.
+A collection that starts setting `Patch`, `Tradeable`, `Progress` (with its `ProgressGoal`) or `Places` gets the column without a change to the table: update the lists above. An entry with a `Progress` is owned once it reaches its `ProgressGoal`: its `IsUnlocked` says so. `HuntingLog` trades Where for its Location and `AlliedSocieties` for their Rank and Quests: the other collections with a Progress column keep Where as their last column. The rows of a collection with a Location column are two lines of text high.
 
 ## What the shared columns hold per collection
 
-Source is shown everywhere and Where everywhere but for `HuntingLog`, with a content that depends on the collection.
+Source is shown everywhere but for `AlliedSocieties` and Where everywhere but for `HuntingLog` and `AlliedSocieties`, with a content that depends on the collection.
 
 | Collection | Source | Where |
 |---|---|---|
@@ -71,7 +74,7 @@ Source is shown everywhere and Where everywhere but for `HuntingLog`, with a con
 | `EurekaLogosActions` | Not loaded: the logos log cannot be read (see below) | — |
 | `PhantomJobs` | Not loaded: the job levels can only be read inside the Occult Crescent (see below) | — |
 | `VariantDungeonRecords` | Always Dungeon | The variant dungeon and the number of the record in its survey record: "The Sil'dihn Subterrane - No. 03". No Duty Finder button: the Duty Finder does not list the variant dungeons |
-| `AlliedSocieties` | Always Quest | The name of the rank reached, empty before the society is met. At the highest rank of reputation, when a quest still makes the society an ally, then the quest to do next: "Bloodsworn - Quest: Hero's Day Off". The rank out of the highest is in Progress, the quest giver in Location, the currency held in Currency and the vendor that takes it in Vendor |
+| `AlliedSocieties` | No Source column: always Quest, which the tooltip still shows | No Where column: the name of the rank reached is in Rank, the rank out of the highest in Progress, the quest giver in Location, the currency held in Currency, the vendor that takes it in Vendor and every quest on the way in Quests. `SourceDetail` still holds the name of the rank and, at the highest rank of reputation when a quest still makes the society an ally, the quest to do next ("Bloodsworn - Quest: Hero's Day Off"): the tooltip shows it |
 | `CustomDeliveries` | Always Quest | The quest that opens the deliveries. The satisfaction rank out of the highest is in Progress, the client in Location |
 | `IslandSanctuary` | Always Other | Kind of thing, then the permit that unlocks it: "Landmark - Water Otter Fountain Permit". Only the landmarks a permit unlocks are loaded |
 
@@ -95,6 +98,12 @@ Every entry of `AetherCurrents` has one place in `Places`. For a current of the 
 
 `Places` holds where the NPC that gives the quest stands (the `IssuerLocation` of the `Quest` sheet), as for a shop: the zone, then the NPC and its map coordinates, with the closest aetheryte for the teleport button. The quests a character can only complete one of (one per starting class or city, per grand company, per choice) are a single entry, with the NPC of each, up to three. It is empty for the few quests whose NPC is not on a map.
 
+## Quests of an allied society
+
+`QuestSteps` holds, for each rank a quest leads to, the quests to complete to reach it, as the entries the `Quests` collection has of them. They are the quests of the `Quest` sheet filed under the society (`BeastTribe`) that are done once: a quest asks for a rank (`BeastReputationRank`) and leads to the next, so the quest that meets the society leads to rank 1. From Heavensward on, the reputation alone takes a society from rank 1 to 3, which have no quest. The quests the societies of an expansion share, the ones left once the reputation is at its highest, lead to the last step. The ranks the first four societies of A Realm Reborn gain past Trusted have no quest here: their quests are not filed under a society.
+
+The cell is a box as tall as the row and as wide as the column, which stretches: the scroll bars line up on the right of the column, and a name too long for the box is cut (see "Quest names"). It scrolls on its own (`DrawQuestSteps`), with one quest per line: the number of the rank the quest leads to, before the first quest of that rank only, the icon of the quest, then its name, colored and clickable as any quest name is (see "Quest names"). The box opens scrolled to the first quest left to do. Hovering a number names the rank; hovering the icon or the name opens the tooltip of the quest.
+
 ## Place of an aetheryte
 
 An entry of `Aetherytes` has one place: its zone, with the aetheryte to teleport to, which is itself, or for an aethernet shard the aetheryte of its city. The teleport button is there only while the character is attuned to that aetheryte (`AttunedPlace` in `Kinds/Aetherytes.cs`): the Teleporter plugin silently ignores a request for an aetheryte the Teleport window does not list. The entries are numbered, and so sorted by default, in the order of the Teleport window, each city followed by its shards.
@@ -110,6 +119,14 @@ A shop source keeps its price apart from `SourceDetail`, in `Price`: the amount,
 | Both (default) | "Shop - 30,000", the icon, then the name |
 
 A currency without an icon is written as its name. In the tooltip of an item, which cannot be hovered, Icon is shown as Both. A special shop cost below `FirstRealCostItem` is not an item but a currency number: `SourceFinder` turns it into its item for tomestone shops (the `TomestonesItem` sheet) and for the shops of `NumberedCurrencies` (poetics and scrips). A number it does not know has no `Price`: its amount alone stays in `SourceDetail`. The online store price, in USD, is plain text as well.
+
+## Quest names
+
+The name of a quest, wherever the table shows one (Name for `Quests`, the quest Where names for the others: `SourceQuest`, the quests of Quests), is drawn by `QuestName`: green (`Theme.QuestCompleted`) once the character has completed the quest, light blue (`Theme.QuestInProgress`) while it is in the journal of the character, accepted and not completed yet (`QuestJournal.Accepted`, on the `QuestIds` of the entry), red (`Theme.QuestNotStarted`) when it is not started. The state badge of the tooltip of the quest is in the words of a quest and in the same colors (`QuestStateBadge`): "Completed", "In progress" or "Not started", in place of "Owned" and "Not owned". Under the mouse it is underlined, and a click opens the journal of the game on the quest (`QuestJournal.Open`, on the variant the character has accepted, else on the `QuestId` of the entry). The journal only holds the quests the character has accepted or completed. In a cell, a name too long for the room left is cut, with "..." at its end (`Truncated`); the tooltip of the quest has it whole. The tooltip, which cannot be clicked, keeps the colors alone.
+
+The context menu of a row with a quest, its own or the one its source names, has "Open in the journal" and "Link the quest in chat", which writes a link to the quest in the chat log, where only the player sees it. The grid view relies on them.
+
+A right click on a quest a row shows, its icon or its name (the quest Where names, a quest of Quests), opens the context menu of that quest in place of the one of the row (`QuestContextMenuOnRightClick`): the menu the quest has as an entry of `Quests`, with its name to copy, the journal, the link in the chat and where its NPC stands.
 
 ## Places in the context menu
 

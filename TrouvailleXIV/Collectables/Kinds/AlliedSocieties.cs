@@ -17,7 +17,7 @@ public sealed partial class CollectableCatalog
 
     /// <summary>
     /// The allied societies, one entry each. The progress is the rank reached out of the highest
-    /// the society has, and Where names that rank.
+    /// the society has, and Rank names that rank.
     /// </summary>
     private void LoadAlliedSocieties()
     {
@@ -43,6 +43,12 @@ public sealed partial class CollectableCatalog
                 }
             }
         }
+
+        // The quests of each society that are done once: the one that meets it, then one or a few
+        // at each rank, which the reputation does not go past until they are completed.
+        var storyQuests = data.GetExcelSheet<Quest>()
+            .Where(q => q.BeastTribe.RowId != 0 && !q.IsRepeatable && q.RepeatIntervalType == 0 && q.Name.ExtractText().Length > 0)
+            .ToLookup(q => q.BeastTribe.RowId);
 
         foreach (var row in data.GetExcelSheet<BeastTribe>())
         {
@@ -98,7 +104,9 @@ public sealed partial class CollectableCatalog
                     var standing = AlliedSocietyState.Standing(id, highestRank, alliedQuest);
                     if (society != null)
                     {
-                        // At the highest rank without being an ally yet, Where also names the quest to do next.
+                        society.RankName = names[standing];
+
+                        // At the highest rank without being an ally yet, the detail also names the quest to do next.
                         var quest = standing == highestRank ? AlliedSocietyState.FirstIncomplete(lastQuests) : default;
                         society.SourceDetail = quest.Id != 0 ? $"{names[standing]} - {Loc.QuestToDo(quest.Name)}" : names[standing];
                         society.SourceQuest = quest.Id != 0 ? QuestEntry(quest.Id) : null;
@@ -118,6 +126,25 @@ public sealed partial class CollectableCatalog
                 continue;
 
             society.Progress = () => AlliedSocietyState.Standing(id, highestRank, alliedQuest);
+
+            // The quests on the way, by the rank they lead to: a quest asks for the rank before.
+            // The quests the societies of an expansion share lead to the last step. Within a rank,
+            // a quest comes after the ones of that rank it asks for.
+            var stepQuests = storyQuests[id]
+                .Where(q => q.BeastReputationRank.RowId < (uint)highestRank)
+                .GroupBy(q => (int)q.BeastReputationRank.RowId + 1)
+                .ToDictionary(
+                    g => g.Key,
+                    g => g.OrderBy(q => q.PreviousQuest.Any(p => g.Any(other => other.RowId == p.RowId))).ThenBy(q => q.RowId).Select(q => q.RowId).ToList());
+            if (lastQuests.Count > 0)
+                stepQuests[goal] = lastQuests.Select(q => q.Id).ToList();
+
+            // The entries of the quests are only known once the quests collection is loaded.
+            afterKinds.Add(() => society.QuestSteps = stepQuests
+                .OrderBy(step => step.Key)
+                .Select(step => new QuestStep(step.Key, names[step.Key], step.Value.Select(QuestEntry).OfType<Collectable>().Distinct().ToList()))
+                .Where(step => step.Quests.Count > 0)
+                .ToList());
             society.ProgressGoal = goal;
             society.SourceType = SourceType.Quest;
 

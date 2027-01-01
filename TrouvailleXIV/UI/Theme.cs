@@ -26,6 +26,14 @@ public static class Theme
     public static readonly Vector4 Warn = Hex(0xE9C46A);
     public static readonly Vector4 Bad = Hex(0xE07A7A);
 
+    /// <summary>
+    /// The state of a quest, as the color of its name and of its badge: green once the character
+    /// has completed it, light blue while it is in the journal, red when it is not started.
+    /// </summary>
+    public static readonly Vector4 QuestCompleted = Good;
+    public static readonly Vector4 QuestInProgress = Secondary;
+    public static readonly Vector4 QuestNotStarted = Bad;
+
     // Shades derived from the colors above.
     public static readonly Vector4 Panel = Mix(Background, Surface, 0.45f);
     public static readonly Vector4 SurfaceHover = Lighten(Surface, 0.07f);

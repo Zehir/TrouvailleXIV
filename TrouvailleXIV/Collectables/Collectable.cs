@@ -176,6 +176,19 @@ public sealed class Collectable
     public IReadOnlyList<Place> Vendors { get; set; } = [];
 
     /// <summary>
+    /// The name of the rank the character has reached, for what is earned rank by rank (an allied
+    /// society): "Friendly". It is brought up to date with the rest of the state. Empty before the
+    /// first rank, and for the others.
+    /// </summary>
+    public string RankName { get; set; } = string.Empty;
+
+    /// <summary>
+    /// The quests to complete on the way to the highest rank, rank by rank, for what is earned
+    /// rank by rank with quests in between (an allied society). Empty when there is none.
+    /// </summary>
+    public IReadOnlyList<QuestStep> QuestSteps { get; set; } = [];
+
+    /// <summary>
     /// The currency earned with this, and how much of it the character holds: the amount is
     /// brought up to date with the rest of the state. Null for what earns no currency of its own.
     /// </summary>
@@ -183,6 +196,18 @@ public sealed class Collectable
 
     /// <summary>The amount of <see cref="Currency"/> as a number: what the Currency column sorts on.</summary>
     public int CurrencyHeld { get; set; }
+
+    /// <summary>
+    /// For an entry of the quests collection, the Quest row of its quest, the first in the journal
+    /// when the entry stands for several: what the journal opens on and the chat links. 0 for the others.
+    /// </summary>
+    public uint QuestId { get; set; }
+
+    /// <summary>
+    /// Every Quest row the entry stands for: one, or the variants a character can only complete
+    /// one of. The entry is in progress when the character has accepted any of them.
+    /// </summary>
+    public IReadOnlyList<uint> QuestIds { get; set; } = [];
 
     /// <summary>The quest <see cref="SourceDetail"/> names (Quest row), 0 when it names none.</summary>
     public uint SourceQuestId { get; set; }
@@ -290,3 +315,9 @@ public sealed record MapSpot(uint TerritoryId, uint MapId, float X, float Y);
 /// <param name="IconId">The icon of the currency, 0 if there is none.</param>
 /// <param name="Text">The price written out, amount and currency: "30,000 MGP".</param>
 public sealed record Price(string Amount, string Currency, uint IconId, string Text);
+
+/// <summary>The quests to complete to reach a rank, as the entries the quests collection has of them.</summary>
+/// <param name="Rank">The rank the quests lead to, from 1.</param>
+/// <param name="RankName">The name of that rank: "Friendly".</param>
+/// <param name="Quests">The quests, in the order they are done.</param>
+public sealed record QuestStep(int Rank, string RankName, IReadOnlyList<Collectable> Quests);
