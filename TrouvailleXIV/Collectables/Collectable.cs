@@ -155,6 +155,21 @@ public sealed class Collectable
     /// <summary>What it costs, when the source is a shop that names its currency. Shown after <see cref="SourceDetail"/>.</summary>
     public Price? Price { get; set; }
 
+    /// <summary>
+    /// Where the entry itself stands on the map, when it is its own place (an aetheryte): shown
+    /// after <see cref="SourceDetail"/>, as <see cref="SourceSpotText"/>, and opens the map there.
+    /// </summary>
+    public MapSpot? SourceSpot { get; set; }
+
+    /// <summary>The coordinates of <see cref="SourceSpot"/> as the map shows them: "(11.9, 11.8)".</summary>
+    public string SourceSpotText { get; set; } = string.Empty;
+
+    /// <summary>What the link to <see cref="SourceSpot"/> reads: the detail, then the coordinates, "Aetheryte (11.9, 11.8)".</summary>
+    public string SourceSpotLabel
+        => sourceSpotLabel ??= SourceDetail.Length == 0 ? SourceSpotText : $"{SourceDetail} {SourceSpotText}";
+
+    private string? sourceSpotLabel;
+
     /// <summary>The source as one text, the detail then the price: what the Where column sorts on.</summary>
     public string SourceText
         => Price == null ? SourceDetail : SourceDetail.Length == 0 ? Price.Text : $"{SourceDetail} - {Price.Text}";

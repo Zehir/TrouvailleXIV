@@ -122,22 +122,7 @@ internal static class PlaceBlock
         var detailHovered = false;
         if (HasFlag(place, interactive))
         {
-            // The line and its flag are one link: the room of the flag is laid out first, so the
-            // line knows whether the mouse is over it, and the flag is drawn once both are known.
-            var lineStart = ImGui.GetCursorPos();
-            ImGui.SetCursorPosX(lineStart.X + ImGui.CalcTextSize(place.Detail).X + IconGap);
-            var flagPos = ImGui.GetCursorScreenPos();
-            ImGui.PushID(id);
-            showOnMap = ImGui.InvisibleButton("##flag", new Vector2(FlagSize));
-            ImGui.PopID();
-            var flagHovered = ImGui.IsItemHovered();
-
-            ImGui.SetCursorPos(lineStart);
-            var (lineHovered, lineClicked) = Link(place.Detail, Theme.TextFaint, clickable: true, lit: flagHovered);
-            detailHovered = lineHovered || flagHovered;
-            showOnMap |= lineClicked;
-            if (Icon(FlagIcon) is { } flag)
-                ImGui.GetWindowDrawList().AddImage(flag, flagPos, flagPos + new Vector2(FlagSize), Vector2.Zero, Vector2.One, Theme.U32(Vector4.One, detailHovered ? 1f : 0.75f));
+            (detailHovered, showOnMap) = FlaggedLine(place.Detail, id, Theme.TextFaint);
         }
         else if (place.Detail.Length > 0)
         {
@@ -168,6 +153,58 @@ internal static class PlaceBlock
         if (teleport)
             Teleport(place);
         else if (showOnMap && place.Spot is { } spot)
+            ShowOnMap(spot);
+    }
+
+    /// <summary>
+    /// A line of text and the flag of the map after it, as one link. Says whether the mouse is
+    /// over either and whether either was clicked.
+    /// </summary>
+    private static (bool Hovered, bool Clicked) FlaggedLine(string text, string id, Vector4 color)
+    {
+        // The room of the flag is laid out first, so the line knows whether the mouse is over it,
+        // and the flag is drawn once both are known.
+        var lineStart = ImGui.GetCursorPos();
+        ImGui.SetCursorPosX(lineStart.X + ImGui.CalcTextSize(text).X + IconGap);
+        var flagPos = ImGui.GetCursorScreenPos();
+        ImGui.PushID(id);
+        var clicked = ImGui.InvisibleButton("##flag", new Vector2(FlagSize));
+        ImGui.PopID();
+        var flagHovered = ImGui.IsItemHovered();
+
+        ImGui.SetCursorPos(lineStart);
+        var (lineHovered, lineClicked) = Link(text, color, clickable: true, lit: flagHovered);
+        var hovered = lineHovered || flagHovered;
+        if (Icon(FlagIcon) is { } flag)
+            ImGui.GetWindowDrawList().AddImage(flag, flagPos, flagPos + new Vector2(FlagSize), Vector2.Zero, Vector2.One, Theme.U32(Vector4.One, hovered ? 1f : 0.75f));
+
+        return (hovered, clicked || lineClicked);
+    }
+
+    /// <summary>The room <see cref="DrawSpot"/> takes.</summary>
+    public static float SpotWidth(string text, bool interactive)
+        => ImGui.CalcTextSize(text).X + (interactive ? IconGap + FlagSize : 0f);
+
+    /// <summary>
+    /// A spot of the map on its own, outside a place: its coordinates, and where they can be
+    /// clicked the flag of the map after them, both one link that puts the flag there and opens the map.
+    /// </summary>
+    public static void DrawSpot(MapSpot spot, string text, string id, bool interactive)
+    {
+        if (!interactive)
+        {
+            ImGui.TextColored(Theme.TextMuted, text);
+            return;
+        }
+
+        var (hovered, clicked) = FlaggedLine(text, id, Theme.TextMuted);
+        if (hovered)
+        {
+            ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+            ImGui.SetTooltip(Loc.ShowOnMap(text));
+        }
+
+        if (clicked)
             ShowOnMap(spot);
     }
 

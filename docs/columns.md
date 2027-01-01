@@ -81,7 +81,7 @@ Where is shown everywhere but for `HuntingLog`, with a content that depends on t
 | `Quests` | Always Quest. The quests of a seasonal event are `TimeLimited` | Where the journal files the quest, then who can take it: the category, the genre unless the category already names it, the class unless every job can take it or the genre already names it, and the level. "Amalj'aa Quests - Daily Quests - Lv. 41". The NPC that gives it is in Location: see below |
 | `MasterRecipeBooks` | Varies per item: the source of the item that is the book, a shop for every book so far | Detail of the source, found by `SourceFinder`: the shop, then the price. The class the book is for, with Other as source, when the item has no source |
 | `FolkloreBooks` | Varies per item: the source of the item that is the tome, a shop for every tome so far | Detail of the source, found by `SourceFinder`: the shop, then the price. The class the tome is for, with Other as source, when the item has no source |
-| `Aetherytes` | Always Other | The sort, in the game's own words: "Aetheryte" or "Aethernet Shard" |
+| `Aetherytes` | Always Other | The sort, in the game's own words, then where it stands on the map: "Aetheryte (11.9, 11.8)". The whole text, with the flag of the map after it, is a link that puts the flag there and opens the map: see "Place of an aetheryte" below |
 | `BozjaFieldNotes` | Not loaded: the notes obtained cannot be read (see below) | — |
 | `EurekaLogosActions` | Not loaded: the logos log cannot be read (see below) | — |
 | `PhantomJobs` | Not loaded: the job levels can only be read inside the Occult Crescent (see below) | — |
@@ -134,6 +134,8 @@ Neither the game sheets nor the data set date a society, a client or a quest: a 
 ## Place of an aetheryte
 
 An entry of `Aetherytes` has one place: its zone, with the aetheryte to teleport to, which is itself, or for an aethernet shard the aetheryte of its city. The teleport button is there only while the character is attuned to that aetheryte (`AttunedPlace` in `Kinds/Aetherytes.cs`): the Teleporter plugin silently ignores a request for an aetheryte the Teleport window does not list. The entries are numbered, and so sorted by default, in the order of the Teleport window, each city followed by its shards.
+
+Where the aetheryte or the shard itself stands is not in Location but in Where, after its sort (`SourceSpot`, written as `SourceSpotLabel`): its sort and its coordinates, then the red flag of the map, all one link (`PlaceBlock.DrawSpot`) that puts the flag of the map there and opens the map, as the second line of a place block does. The tooltip shows the same text, plain. The sheets give an aetheryte no position in the world: the coordinates are those of its marker on the map (`AetheryteSpot` in `Kinds/Aetherytes.cs`), on the map of its row, else of its zone, else on any map of its zone (Ul'dah and the Crystarium have shards on a second map). They can be a tenth off those of the crystal itself. Where still sorts on the sort alone.
 
 ## Prices
 

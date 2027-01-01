@@ -1436,7 +1436,7 @@ public sealed class MainWindow : Window
 
     /// <summary>The room <see cref="DrawSourceText"/> takes, 0 when the source has no text.</summary>
     private static float SourceTextWidth(Collectable item, bool interactive)
-        => (HasDutyFinder(item, interactive) ? PlaceBlock.IconSize + DetailGap : 0f)
+        => item.SourceSpot != null ? PlaceBlock.SpotWidth(item.SourceSpotLabel, interactive) : (HasDutyFinder(item, interactive) ? PlaceBlock.IconSize + DetailGap : 0f)
             + (item.Price != null ? PricedDetailWidth(item, interactive)
                 : item.SourceDetail.Length > 0 ? ImGui.CalcTextSize(item.SourceDetail).X + QuestIconWidth(item) : 0f);
 
@@ -1450,6 +1450,14 @@ public sealed class MainWindow : Window
     /// </summary>
     private static void DrawSourceText(Collectable item, bool interactive)
     {
+        // An entry that is its own place (an aetheryte): what it is and where it stands are one
+        // link, with the flag of the map after it, that puts the flag there and opens the map.
+        if (item.SourceSpot is { } spot)
+        {
+            PlaceBlock.DrawSpot(spot, item.SourceSpotLabel, $"spot{item.Kind}{item.Id}", interactive);
+            return;
+        }
+
         if (HasDutyFinder(item, interactive))
         {
             // Taller than the line of text: centred on it, like the aetheryte of a place.
