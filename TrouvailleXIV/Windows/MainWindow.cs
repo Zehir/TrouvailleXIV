@@ -24,8 +24,6 @@ public sealed class MainWindow : Window
 {
     private enum Show { All, Owned, Missing }
 
-    private enum View { Icons, Table, BySource }
-
     private enum Trade { Any, Tradeable, Untradeable }
 
     private enum SortKey { Name, Owned, CardType, CardStars, LogEntry, Patch, Source, Tradeable, Where, DutyLoot }
@@ -80,6 +78,7 @@ public sealed class MainWindow : Window
         [CollectionKind.Duties] = 46, // Duty Finder
     };
 
+    private readonly Configuration configuration;
     private readonly Task<CollectableCatalog> loading;
     private readonly Dictionary<CollectionKind, uint> kindIcons = [];
     private float gameUiScale = 1f;
@@ -94,7 +93,7 @@ public sealed class MainWindow : Window
 
     // Navigation.
     private CollectionKind? selected;
-    private View view = View.Icons;
+    private CollectionView view;
     private SortKey sortKey = SortKey.Name;
     private bool sortAscending = true;
 
@@ -112,6 +111,9 @@ public sealed class MainWindow : Window
 
     public MainWindow(Plugin plugin) : base("TrouvailleXIV##Main")
     {
+        configuration = plugin.Configuration;
+        view = Enum.IsDefined(configuration.View) ? configuration.View : CollectionView.Icons;
+
         TitleBarButtons.Add(new TitleBarButton
         {
             Icon = FontAwesomeIcon.Cog,
@@ -335,7 +337,7 @@ public sealed class MainWindow : Window
 
     private void SortSelected()
     {
-        if (selected is not { } kind || view != View.Table)
+        if (selected is not { } kind || view != CollectionView.Table)
             return;
 
         Comparison<Collectable> compare = sortKey switch
@@ -364,7 +366,7 @@ public sealed class MainWindow : Window
     private void GroupSelected()
     {
         sourceGroups.Clear();
-        if (selected is not { } kind || view != View.BySource)
+        if (selected is not { } kind || view != CollectionView.BySource)
             return;
 
         var groups = new List<SourceGroup>();
@@ -858,16 +860,16 @@ public sealed class MainWindow : Window
             ImGui.SetCursorPos(new Vector2(ImGui.GetWindowContentRegionMax().X - buttons, buttonsY));
         }
 
-        if (Theme.IconButton("##viewIcons", FontAwesomeIcon.Th, Loc.ViewIcons, view == View.Icons))
-            SetView(View.Icons);
+        if (Theme.IconButton("##viewIcons", FontAwesomeIcon.Th, Loc.ViewIcons, view == CollectionView.Icons))
+            SetView(CollectionView.Icons);
         ImGui.SameLine();
         ImGui.SetCursorPosY(buttonsY);
-        if (Theme.IconButton("##viewTable", FontAwesomeIcon.List, Loc.ViewTable, view == View.Table))
-            SetView(View.Table);
+        if (Theme.IconButton("##viewTable", FontAwesomeIcon.List, Loc.ViewTable, view == CollectionView.Table))
+            SetView(CollectionView.Table);
         ImGui.SameLine();
         ImGui.SetCursorPosY(buttonsY);
-        if (Theme.IconButton("##viewBySource", FontAwesomeIcon.LayerGroup, Loc.ViewBySource, view == View.BySource))
-            SetView(View.BySource);
+        if (Theme.IconButton("##viewBySource", FontAwesomeIcon.LayerGroup, Loc.ViewBySource, view == CollectionView.BySource))
+            SetView(CollectionView.BySource);
 
         ImGui.SetCursorPosY(nextY);
         Theme.ProgressBar(fraction, ImGui.GetContentRegionAvail().X, 4 * Scale, Theme.ProgressColor(fraction));
@@ -880,20 +882,26 @@ public sealed class MainWindow : Window
 
         switch (view)
         {
-            case View.Icons:
+            case CollectionView.Icons:
                 DrawIcons(slice.Visible);
                 break;
-            case View.Table:
+            case CollectionView.Table:
                 DrawTable(kind, slice.Visible);
                 break;
-            case View.BySource:
+            case CollectionView.BySource:
                 DrawBySource();
                 break;
         }
     }
 
-    private void SetView(View value)
+    private void SetView(CollectionView value)
     {
+        if (view != value)
+        {
+            configuration.View = value;
+            configuration.Save();
+        }
+
         view = value;
         dirty = true;
         GroupSelected(); // the lists are drawn once more before the next Recompute
