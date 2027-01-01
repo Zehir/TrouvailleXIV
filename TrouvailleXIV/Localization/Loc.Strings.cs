@@ -183,7 +183,6 @@ public static partial class Loc
 
     public static string ViewTable => T("Table", "Tableau", "Tabelle", "一覧");
 
-    public static string ViewBySource => T("By source", "Par source", "Nach Quelle", "入手方法別");
 
     public static string NothingMatches => T(
         "Nothing matches the search and filters.",

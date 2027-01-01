@@ -47,6 +47,7 @@ public static class Theme
     private const float BigFontScale = 1.45f;
     private const float FramePaddingX = 9f;
     private const float FramePaddingY = 5f;
+    private const float BadgeIconGap = 5f;
 
     private static readonly Vector4 Clear = new(0, 0, 0, 0);
 
@@ -105,6 +106,36 @@ public static class Theme
 
     public static Vector4 SourceColor(SourceType source)
         => source == SourceType.Unknown ? TextMuted : SourceHues[(int)source % SourceHues.Length];
+
+    /// <summary>The glyph of a source, shown next to its name in the badges and in the Source filter.</summary>
+    public static FontAwesomeIcon SourceIcon(SourceType source) => source switch
+    {
+        SourceType.Achievement => FontAwesomeIcon.Trophy,
+        SourceType.Bozja => FontAwesomeIcon.ShieldAlt,
+        SourceType.Crafting => FontAwesomeIcon.Hammer,
+        SourceType.DeepDungeon => FontAwesomeIcon.Dungeon,
+        SourceType.Dungeon => FontAwesomeIcon.DoorOpen,
+        SourceType.Duty => FontAwesomeIcon.Users,
+        SourceType.Eureka => FontAwesomeIcon.Bolt,
+        SourceType.Event => FontAwesomeIcon.CalendarAlt,
+        SourceType.Fate => FontAwesomeIcon.Meteor,
+        SourceType.GoldSaucer => FontAwesomeIcon.Dice,
+        SourceType.Hunts => FontAwesomeIcon.Crosshairs,
+        SourceType.OccultCrescent => FontAwesomeIcon.Moon,
+        SourceType.Other => FontAwesomeIcon.EllipsisH,
+        SourceType.Premium => FontAwesomeIcon.CreditCard,
+        SourceType.Purchase => FontAwesomeIcon.Coins,
+        SourceType.PvP => FontAwesomeIcon.FistRaised,
+        SourceType.Quest => FontAwesomeIcon.Scroll,
+        SourceType.Raid => FontAwesomeIcon.Skull,
+        SourceType.Skybuilders => FontAwesomeIcon.Cloud,
+        SourceType.TreasureHunt => FontAwesomeIcon.Map,
+        SourceType.Trial => FontAwesomeIcon.Dragon,
+        SourceType.Venture => FontAwesomeIcon.Suitcase,
+        SourceType.Voyages => FontAwesomeIcon.Ship,
+        SourceType.Monsters => FontAwesomeIcon.Paw,
+        _ => FontAwesomeIcon.Question,
+    };
 
     private static Vector4 Hex(uint rgb) => new(((rgb >> 16) & 0xFF) / 255f, ((rgb >> 8) & 0xFF) / 255f, (rgb & 0xFF) / 255f, 1f);
 
@@ -357,9 +388,10 @@ public static class Theme
     /// <summary>
     /// An entry of a filter list, with a mark in front: round when picking it replaces the choice, square when
     /// it is one of several (<paramref name="box"/>). True when clicked. The list stays open when
-    /// <paramref name="keepOpen"/> is set, to pick more.
+    /// <paramref name="keepOpen"/> is set, to pick more. With an <paramref name="icon"/>, its glyph goes between
+    /// the mark and the label, in a slot of the same width for every entry so the labels stay aligned.
     /// </summary>
-    public static bool FilterOption(string label, bool selected, bool box, bool keepOpen)
+    public static bool FilterOption(string label, bool selected, bool box, bool keepOpen, FontAwesomeIcon? icon = null, Vector4 iconColor = default)
     {
         var textSize = ImGui.CalcTextSize(label);
         var mark = MathF.Round(ImGui.GetFontSize() * 0.8f);
@@ -367,7 +399,9 @@ public static class Theme
         var pos = ImGui.GetCursorScreenPos();
 
         // The label is drawn here, after the mark: the entry is given its width so the list still fits it.
-        var width = Math.Max(mark + gap + textSize.X, ImGui.GetContentRegionAvail().X);
+        var slot = icon != null ? MathF.Round(ImGui.GetFontSize() * 1.3f) : 0f;
+        var labelX = Px(2) + mark + gap + (icon != null ? slot + gap : 0f);
+        var width = Math.Max(labelX + textSize.X, ImGui.GetContentRegionAvail().X);
         var flags = keepOpen ? ImGuiSelectableFlags.DontClosePopups : ImGuiSelectableFlags.None;
         var clicked = ImGui.Selectable($"##{label}", selected, flags, new Vector2(width, textSize.Y));
         var hovered = ImGui.IsItemHovered();
@@ -399,7 +433,16 @@ public static class Theme
                 draw.AddCircleFilled(center, mark * 0.26f, U32(Accent));
         }
 
-        draw.AddText(pos + new Vector2(Px(2) + mark + gap, 0), U32(selected ? AccentBright : Text), label);
+        if (icon is { } glyph)
+        {
+            ImGui.PushFont(UiBuilder.IconFont);
+            var text = glyph.ToIconString();
+            var glyphSize = ImGui.CalcTextSize(text);
+            draw.AddText(Snap(pos + new Vector2(Px(2) + mark + gap + ((slot - glyphSize.X) / 2), (textSize.Y - glyphSize.Y) / 2)), U32(iconColor), text);
+            ImGui.PopFont();
+        }
+
+        draw.AddText(pos + new Vector2(labelX, 0), U32(selected ? AccentBright : Text), label);
         return clicked;
     }
 
@@ -417,19 +460,32 @@ public static class Theme
         return clicked;
     }
 
-    public static Vector2 BadgeSize(string label) => ImGui.CalcTextSize(label) + (Px(8, 1) * 2);
+    public static Vector2 BadgeSize(string label, FontAwesomeIcon? icon = null)
+        => ImGui.CalcTextSize(label) + (Px(8, 1) * 2) + new Vector2(icon is { } glyph ? IconWidth(glyph) + Px(BadgeIconGap) : 0f, 0f);
 
-    /// <summary>A rounded pill for counts, states and attributes.</summary>
-    public static void Badge(string label, Vector4 color)
+    /// <summary>A rounded pill for counts, states and attributes, with a glyph before its text when given one.</summary>
+    public static void Badge(string label, Vector4 color, FontAwesomeIcon? icon = null)
     {
-        var size = BadgeSize(label);
+        var size = BadgeSize(label, icon);
         if (ImGui.IsRectVisible(size))
         {
             var pos = ImGui.GetCursorScreenPos();
             var draw = ImGui.GetWindowDrawList();
             draw.AddRectFilled(pos, pos + size, U32(color, 0.16f), size.Y / 2);
             draw.AddRect(pos, pos + size, U32(color, 0.55f), size.Y / 2);
-            draw.AddText(Snap(pos + Px(8, 1)), U32(Lighten(color, 0.15f)), label);
+            var at = pos + Px(8, 1);
+            var tint = U32(Lighten(color, 0.15f));
+            if (icon is { } glyph)
+            {
+                ImGui.PushFont(UiBuilder.IconFont);
+                var text = glyph.ToIconString();
+                var glyphSize = ImGui.CalcTextSize(text);
+                draw.AddText(Snap(new Vector2(at.X, pos.Y + ((size.Y - glyphSize.Y) / 2))), tint, text);
+                ImGui.PopFont();
+                at.X += glyphSize.X + Px(BadgeIconGap);
+            }
+
+            draw.AddText(Snap(at), tint, label);
         }
 
         ImGui.Dummy(size);

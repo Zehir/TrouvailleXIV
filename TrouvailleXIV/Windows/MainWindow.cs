@@ -44,14 +44,6 @@ public sealed class MainWindow : Window
         public List<Collectable> Visible = [];
     }
 
-    /// <summary>One source of the "By source" view: the visible items of the collection that come from it.</summary>
-    private sealed class SourceGroup
-    {
-        public SourceType Type;
-        public int Owned;
-        public List<Collectable> Items = [];
-    }
-
     private static readonly TimeSpan OwnedRefreshInterval = TimeSpan.FromSeconds(2);
     private static readonly Vector4 MissingTint = new(0.30f, 0.30f, 0.30f, 1f);
     private static readonly Vector4 LockedTint = new(0.16f, 0.16f, 0.16f, 1f);
@@ -93,9 +85,7 @@ public sealed class MainWindow : Window
 
     // The kinds whose entries have places: their table has a Location column, and their rows are two lines high.
     private IReadOnlySet<CollectionKind> kindsWithPlaces = new HashSet<CollectionKind>();
-    private readonly List<SourceGroup> sourceGroups = [];
     private IReadOnlyList<CollectionKind> kinds = [];
-    private readonly HashSet<SourceType> collapsedSources = [];
     private IDisposable? themeScope;
     private DateTime nextOwnedRefresh = DateTime.MinValue;
     private bool dirty = true;
@@ -353,7 +343,6 @@ public sealed class MainWindow : Window
         }
 
         SortSelected();
-        GroupSelected();
     }
 
     private void SortSelected()
@@ -385,32 +374,6 @@ public sealed class MainWindow : Window
 
     /// <summary>Owned first, then, for duties, unlocked before locked.</summary>
     private static int OwnedRank(Collectable c) => c.Owned ? 2 : c.DutyUnlocked ? 1 : 0;
-
-    /// <summary>Groups the selected collection by source for the "By source" view, the largest source first.</summary>
-    private void GroupSelected()
-    {
-        sourceGroups.Clear();
-        if (selected is not { } kind || view != CollectionView.BySource)
-            return;
-
-        var groups = new List<SourceGroup>();
-        var byType = new Dictionary<SourceType, SourceGroup>();
-        foreach (var item in slices[kind].Visible)
-        {
-            if (!byType.TryGetValue(item.SourceType, out var group))
-            {
-                group = new SourceGroup { Type = item.SourceType };
-                byType[item.SourceType] = group;
-                groups.Add(group);
-            }
-
-            group.Items.Add(item);
-            if (item.Owned)
-                group.Owned++;
-        }
-
-        sourceGroups.AddRange(groups.OrderByDescending(g => g.Items.Count));
-    }
 
     private void ResetFilters()
     {
@@ -466,7 +429,7 @@ public sealed class MainWindow : Window
         NextFilter(Theme.FilterComboWidth(sourceText));
         if (Theme.BeginFilterCombo("##source", sourceText, sources.Count > 0))
         {
-            DrawFilterOptions(sources, catalog.SourceTypesPresent, Loc.AllSources, Loc.Source);
+            DrawFilterOptions(sources, catalog.SourceTypesPresent, Loc.AllSources, Loc.Source, (FontAwesomeIcon.LayerGroup, Theme.TextMuted), s => (Theme.SourceIcon(s), Theme.SourceColor(s)));
             ImGui.EndCombo();
         }
 
@@ -560,12 +523,19 @@ public sealed class MainWindow : Window
     /// <summary>
     /// The entries of a filter that takes several values. A click keeps one value, as a radio button. With
     /// Ctrl held the entries turn into check boxes: a click adds or removes one, and the list stays open.
+    /// A filter whose values have a glyph gives one for the "all" entry and one per value.
     /// </summary>
-    private void DrawFilterOptions<T>(HashSet<T> kept, IReadOnlyList<T> options, string allLabel, Func<T, string> label)
+    private void DrawFilterOptions<T>(
+        HashSet<T> kept,
+        IReadOnlyList<T> options,
+        string allLabel,
+        Func<T, string> label,
+        (FontAwesomeIcon Icon, Vector4 Color)? allIcon = null,
+        Func<T, (FontAwesomeIcon Icon, Vector4 Color)>? icon = null)
     {
         var adding = ImGui.GetIO().KeyCtrl;
         var boxes = adding || kept.Count > 1;
-        if (Theme.FilterOption(allLabel, kept.Count == 0, boxes, false) && kept.Count > 0)
+        if (Theme.FilterOption(allLabel, kept.Count == 0, boxes, false, allIcon?.Icon, allIcon?.Color ?? default) && kept.Count > 0)
         {
             kept.Clear();
             dirty = true;
@@ -575,7 +545,8 @@ public sealed class MainWindow : Window
         {
             var option = options[i];
             ImGui.PushID(i);
-            var clicked = Theme.FilterOption(label(option), kept.Contains(option), boxes, adding);
+            var glyph = icon?.Invoke(option);
+            var clicked = Theme.FilterOption(label(option), kept.Contains(option), boxes, adding, glyph?.Icon, glyph?.Color ?? default);
             ImGui.PopID();
             if (!clicked)
                 continue;
@@ -705,7 +676,6 @@ public sealed class MainWindow : Window
     {
         selected = kind;
         dirty = true;
-        GroupSelected(); // the lists are drawn once more before the next Recompute
     }
 
     private static bool SidebarEntry(uint icon, string label, string count, string id, float fraction, bool active, bool dimmed)
@@ -901,7 +871,7 @@ public sealed class MainWindow : Window
         }
 
         // Right-aligned on the title's line, or on a line of their own when the title leaves no room.
-        var buttons = (frame * 3) + (style.ItemSpacing.X * 2);
+        var buttons = (frame * 2) + style.ItemSpacing.X;
         var buttonsY = startY + MathF.Round((rowHeight - frame) / 2);
         var nextY = startY + rowHeight + style.ItemSpacing.Y;
         ImGui.SameLine();
@@ -923,10 +893,6 @@ public sealed class MainWindow : Window
         ImGui.SetCursorPosY(buttonsY);
         if (Theme.IconButton("##viewTable", FontAwesomeIcon.List, Loc.ViewTable, view == CollectionView.Table))
             SetView(CollectionView.Table);
-        ImGui.SameLine();
-        ImGui.SetCursorPosY(buttonsY);
-        if (Theme.IconButton("##viewBySource", FontAwesomeIcon.LayerGroup, Loc.ViewBySource, view == CollectionView.BySource))
-            SetView(CollectionView.BySource);
 
         ImGui.SetCursorPosY(nextY);
         Theme.ProgressBar(fraction, ImGui.GetContentRegionAvail().X, 4 * Scale, Theme.ProgressColor(fraction));
@@ -945,9 +911,6 @@ public sealed class MainWindow : Window
             case CollectionView.Table:
                 DrawTable(kind, slice.Visible);
                 break;
-            case CollectionView.BySource:
-                DrawBySource();
-                break;
         }
     }
 
@@ -961,7 +924,6 @@ public sealed class MainWindow : Window
 
         view = value;
         dirty = true;
-        GroupSelected(); // the lists are drawn once more before the next Recompute
     }
 
     private void DrawIcons(List<Collectable> items)
@@ -1172,7 +1134,7 @@ public sealed class MainWindow : Window
 
                 ImGui.TableNextColumn();
                 CentredOnIcon(badgeOffset);
-                Theme.Badge(Loc.Source(item.SourceType), Theme.SourceColor(item.SourceType));
+                SourceBadge(item.SourceType);
                 if (item.TimeLimited)
                 {
                     ImGui.SameLine(0, 4 * Scale);
@@ -1228,129 +1190,6 @@ public sealed class MainWindow : Window
         ImGui.EndTable();
     }
 
-    private void DrawBySource()
-    {
-        if (!ImGui.BeginChild("##bysource", Vector2.Zero))
-        {
-            ImGui.EndChild();
-            return;
-        }
-
-        // A row is as tall as its icon, or as the source where that takes two lines (the places).
-        var iconSize = 28 * IconScale;
-        var content = Math.Max(iconSize, selected is { } kind ? SourceDetailHeight(kind) : 0f);
-        var textOffset = (content - ImGui.GetTextLineHeight()) / 2;
-        var spacing = ImGui.GetStyle().ItemSpacing.Y;
-        var headerHeight = ImGui.GetFrameHeight() + spacing;
-        var rowHeight = content + spacing;
-        var groupGap = (4 * Scale) + spacing;
-
-        // The mouse, in the coordinates the rows are placed in: a right click anywhere on a row opens its menu.
-        var mouseY = ImGui.IsWindowHovered() ? ImGui.GetMousePos().Y - ImGui.GetWindowPos().Y + ImGui.GetScrollY() : float.MinValue;
-
-        // Only the rows on screen are drawn. Every row is as tall as the others, so the place of
-        // each header and each row follows from the groups before it, folded or not.
-        var origin = ImGui.GetCursorPos();
-        var top = ImGui.GetScrollY() - origin.Y;
-        var bottom = top + ImGui.GetWindowHeight();
-        var y = 0f;
-        foreach (var group in sourceGroups)
-        {
-            ImGui.SetCursorPos(new Vector2(origin.X, origin.Y + y));
-            var open = SourceHeader(group.Type, group.Owned, group.Items.Count);
-            y += headerHeight;
-            if (!open)
-                continue;
-
-            var first = Math.Max(0, (int)((top - y) / rowHeight));
-            var last = Math.Min(group.Items.Count, (int)((bottom - y) / rowHeight) + 1);
-            for (var index = first; index < last; index++)
-            {
-                var item = group.Items[index];
-                // Each part is placed from the top of the row, centred on its height.
-                var rowTop = origin.Y + y + (index * rowHeight);
-                if (mouseY >= rowTop && mouseY < rowTop + rowHeight)
-                    ContextMenuOnRightClick(item);
-
-                ImGui.SetCursorPos(new Vector2(origin.X, rowTop + ((content - iconSize) / 2)));
-                Icon(item, iconSize, dimIfMissing: true);
-                if (ImGui.IsItemHovered())
-                    Tooltip(item);
-                ImGui.SameLine();
-                ImGui.SetCursorPosY(rowTop + textOffset);
-                ImGui.TextUnformatted(item.Name);
-                if (item.LogEntry.Length > 0)
-                {
-                    ImGui.SameLine();
-                    ImGui.SetCursorPosY(rowTop + textOffset);
-                    ImGui.TextColored(Theme.TextFaint, item.LogEntry);
-                }
-
-                // On the right: the detail of the source.
-                var detailWidth = SourceDetailWidth(item, interactive: true);
-                if (detailWidth > 0)
-                {
-                    ImGui.SameLine(ImGui.GetWindowContentRegionMax().X - detailWidth);
-                    ImGui.SetCursorPosY(rowTop + ((content - SourceDetailHeight(item)) / 2));
-                    DrawSourceDetail(item, interactive: true);
-                }
-            }
-
-            y += (group.Items.Count * rowHeight) + groupGap;
-        }
-
-        ImGui.SetCursorPos(new Vector2(origin.X, origin.Y + y));
-        ImGui.Dummy(Vector2.One);
-        ImGui.EndChild();
-    }
-
-    /// <summary>
-    /// The header of a source in the "By source" view: its name, its counts and its progress.
-    /// A click folds or unfolds it. Returns true when its items are to be shown.
-    /// </summary>
-    private bool SourceHeader(SourceType type, int owned, int total)
-    {
-        var size = new Vector2(ImGui.GetContentRegionAvail().X, ImGui.GetFrameHeight());
-        var pos = ImGui.GetCursorScreenPos();
-        if (ImGui.InvisibleButton($"##source{type}", size) && !collapsedSources.Remove(type))
-            collapsedSources.Add(type);
-
-        var open = !collapsedSources.Contains(type);
-        var draw = ImGui.GetWindowDrawList();
-        if (ImGui.IsItemHovered())
-            draw.AddRectFilled(pos, pos + size, Theme.U32(Theme.SurfaceHover, 0.6f), Theme.Px(6));
-
-        var fraction = Fraction(owned, total);
-        var textY = MathF.Round(pos.Y + ((size.Y - ImGui.GetTextLineHeight()) / 2));
-        var x = MathF.Round(pos.X + (6 * Scale));
-        Theme.DrawIcon(draw, new Vector2(x, textY), open ? FontAwesomeIcon.ChevronDown : FontAwesomeIcon.ChevronRight, Theme.TextMuted);
-
-        x += MathF.Round(20 * Scale);
-        var label = Loc.Source(type).ToUpperInvariant();
-        draw.AddText(new Vector2(x, textY), Theme.U32(Theme.Lighten(Theme.SourceColor(type), 0.15f)), label);
-
-        x += MathF.Round(ImGui.CalcTextSize(label).X + (10 * Scale));
-        var count = $"{owned}/{total}";
-        draw.AddText(new Vector2(x, textY), Theme.U32(Theme.TextMuted), count);
-        x += ImGui.CalcTextSize(count).X + (12 * Scale);
-
-        // On the right: the percentage, and a bar before it when the line has room for one.
-        var right = pos.X + size.X - (6 * Scale);
-        var percent = $"{Percent(owned, total)}%";
-        draw.AddText(new Vector2(MathF.Round(right - ImGui.CalcTextSize(percent).X), textY), Theme.U32(Theme.TextMuted), percent);
-
-        var barMax = right - ImGui.CalcTextSize("100%").X - (8 * Scale);
-        var barMin = barMax - (120 * Scale);
-        if (barMin > x)
-        {
-            var middle = MathF.Round(pos.Y + (size.Y / 2));
-            Theme.DrawBar(draw, new Vector2(barMin, middle - (2 * Scale)), new Vector2(barMax, middle + (2 * Scale)), fraction, Theme.ProgressColor(fraction));
-        }
-
-        draw.AddLine(new Vector2(pos.X, pos.Y + size.Y), new Vector2(pos.X + size.X, pos.Y + size.Y), Theme.U32(Theme.LineSoft));
-        return open;
-    }
-
     // ---------------------------------------------------------------- shared pieces
 
     private static void Icon(Collectable item, float size, bool dimIfMissing)
@@ -1366,6 +1205,10 @@ public sealed class MainWindow : Window
         var glyph = ImGui.GetTextLineHeight();
         Theme.DrawIcon(ImGui.GetWindowDrawList(), new Vector2(MathF.Round(max.X - glyph), MathF.Round(max.Y - glyph)), FontAwesomeIcon.Lock, Theme.TextMuted);
     }
+
+    /// <summary>The badge of a source: its glyph, then its name, in its colour.</summary>
+    private static void SourceBadge(SourceType source)
+        => Theme.Badge(Loc.Source(source), Theme.SourceColor(source), Theme.SourceIcon(source));
 
     /// <summary>Locked, unlocked or completed: the three states of a duty.</summary>
     private static void DutyStateBadge(Collectable duty)
@@ -1425,21 +1268,6 @@ public sealed class MainWindow : Window
     private static float PlacesHeight(Collectable item, bool interactive)
         => item.Places.Count > 0 ? item.Places.Max(place => PlaceHeight(place, interactive)) : 0f;
 
-    private static float PlacesWidth(Collectable item, bool interactive)
-        => item.Places.Sum(place => PlaceWidth(place, interactive)) + (Math.Max(0, item.Places.Count - 1) * PlaceGap);
-
-    /// <summary>The room <see cref="DrawSourceDetail"/> takes, 0 when it has nothing to show.</summary>
-    private static float SourceDetailWidth(Collectable item, bool interactive)
-    {
-        var width = item.Progress != null ? ProgressWidth(item) : 0f;
-        var text = SourceTextWidth(item, interactive);
-        if (text > 0)
-            width += text + (width > 0 ? ImGui.GetStyle().ItemSpacing.X : 0f);
-        if (item.Places.Count > 0)
-            width += PlacesWidth(item, interactive) + (width > 0 ? PlaceGap : 0f);
-        return width;
-    }
-
     /// <summary>The room <see cref="DrawSourceText"/> takes, 0 when the source has no text.</summary>
     private static float SourceTextWidth(Collectable item, bool interactive)
         => item.Price != null ? PricedDetailWidth(item, interactive)
@@ -1454,51 +1282,12 @@ public sealed class MainWindow : Window
             ImGui.TextColored(Theme.TextMuted, item.SourceDetail);
     }
 
-    /// <summary>The height <see cref="DrawSourceDetail"/> takes: one line of text, more for places (see <see cref="PlacesHeight"/>).</summary>
-    private static float SourceDetailHeight(Collectable item, bool interactive = true)
-        => item.Places.Count > 0 ? PlacesHeight(item, interactive) : ImGui.GetTextLineHeight();
-
     /// <summary>
     /// The tallest source of a collection: the lists draw only the rows on screen, which have to
     /// be as tall as each other. Two lines where entries have places, one elsewhere.
     /// </summary>
     private float SourceDetailHeight(CollectionKind kind)
         => ImGui.GetTextLineHeight() * (kindsWithPlaces.Contains(kind) ? 2 : 1);
-
-    /// <summary>
-    /// Where an item comes from, side by side: its progress when it is earned little by little,
-    /// the text of the source, then its places (see <see cref="DrawPlaces"/>).
-    /// </summary>
-    private static void DrawSourceDetail(Collectable item, bool interactive)
-    {
-        // The progress and the text are one line each, in the middle of places that are taller.
-        var top = ImGui.GetCursorPosY();
-        var lineTop = top + MathF.Round((SourceDetailHeight(item, interactive) - ImGui.GetTextLineHeight()) / 2);
-        var drawn = false;
-        if (item.Progress != null)
-        {
-            ImGui.SetCursorPosY(lineTop);
-            DrawProgress(item);
-            drawn = true;
-        }
-
-        if (SourceTextWidth(item, interactive) > 0)
-        {
-            if (drawn)
-                ImGui.SameLine(0, ImGui.GetStyle().ItemSpacing.X);
-            ImGui.SetCursorPosY(lineTop);
-            DrawSourceText(item, interactive);
-            drawn = true;
-        }
-
-        if (item.Places.Count > 0)
-        {
-            if (drawn)
-                ImGui.SameLine(0, PlaceGap);
-            ImGui.SetCursorPosY(top);
-            DrawPlaces(item, interactive);
-        }
-    }
 
     /// <summary>The icon of a currency: as high as the line of text it sits in.</summary>
     private static float CurrencyIconSize => ImGui.GetTextLineHeight();
@@ -1830,7 +1619,7 @@ public sealed class MainWindow : Window
     private static void TooltipSource(Collectable item)
     {
         var right = ImGui.GetCursorPosX() + (TooltipTextWidth * Scale);
-        Theme.Badge(Loc.Source(item.SourceType), Theme.SourceColor(item.SourceType));
+        SourceBadge(item.SourceType);
 
         void Flow(float width, float gap)
         {
