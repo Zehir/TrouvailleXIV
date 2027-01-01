@@ -68,7 +68,7 @@ Source is shown everywhere and Where everywhere but for `HuntingLog`, with a con
 | `EurekaLogosActions` | Not loaded: the logos log cannot be read (see below) | — |
 | `PhantomJobs` | Not loaded: the job levels can only be read inside the Occult Crescent (see below) | — |
 | `VariantDungeonRecords` | Always Dungeon | The variant dungeon and the number of the record in its survey record: "The Sil'dihn Subterrane - No. 03". No Duty Finder button: the Duty Finder does not list the variant dungeons |
-| `AlliedSocieties` | Always Quest | The name of the rank reached, empty before the society is met. The rank out of the highest is in Progress, the quest giver in Location |
+| `AlliedSocieties` | Always Quest | The name of the rank reached, empty before the society is met. At the highest rank of reputation, when a quest still makes the society an ally, then the quest to do next: "Bloodsworn - Quest: Hero's Day Off". The rank out of the highest is in Progress, the quest giver in Location |
 | `CustomDeliveries` | Always Quest | The quest that opens the deliveries. The satisfaction rank out of the highest is in Progress, the client in Location |
 | `IslandSanctuary` | Always Other | Kind of thing, then the permit that unlocks it: "Landmark - Water Otter Fountain Permit". Only the landmarks a permit unlocks are loaded |
 

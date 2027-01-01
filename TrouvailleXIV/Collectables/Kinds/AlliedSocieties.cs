@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using FFXIVClientStructs.FFXIV.Client.Game;
@@ -47,6 +48,19 @@ public sealed partial class CollectableCatalog
                     : rank.Name.ExtractText();
             }
 
+            // What is left once the reputation is at its highest: the quests before the shared one, then that one.
+            var lastQuests = new List<(uint Id, string Name)>();
+            if (alliedQuest != 0 && row.IntersocietalQuest.ValueNullable is { } shared)
+            {
+                foreach (var previous in shared.PreviousQuest)
+                {
+                    if (previous.RowId != 0 && previous.ValueNullable is { } before)
+                        lastQuests.Add((before.RowId, SourceFinder.Clean(before.Name.ExtractText())));
+                }
+
+                lastQuests.Add((shared.RowId, SourceFinder.Clean(shared.Name.ExtractText())));
+            }
+
             // German has the singular in Name and the plural, which the game lists them by, apart.
             var id = row.RowId;
             var plural = row.Plural.ExtractText();
@@ -58,7 +72,11 @@ public sealed partial class CollectableCatalog
                     // The rank changes with the character: its name is brought up to date with the rest of the state.
                     var standing = AlliedSocietyState.Standing(id, highestRank, alliedQuest);
                     if (society != null)
-                        society.SourceDetail = names[standing];
+                    {
+                        // At the highest rank without being an ally yet, Where also names the quest to do next.
+                        var quest = standing == highestRank ? AlliedSocietyState.FirstIncomplete(lastQuests) : string.Empty;
+                        society.SourceDetail = quest.Length > 0 ? $"{names[standing]} - {Loc.QuestToDo(quest)}" : names[standing];
+                    }
 
                     return standing >= goal;
                 });
@@ -111,6 +129,18 @@ public sealed partial class CollectableCatalog
 /// </summary>
 internal static unsafe class AlliedSocietyState
 {
+    /// <summary>The name of the first of these quests the character has not completed, empty when all are.</summary>
+    public static string FirstIncomplete(List<(uint Id, string Name)> quests)
+    {
+        foreach (var (id, name) in quests)
+        {
+            if (!QuestManager.IsQuestComplete(id))
+                return name;
+        }
+
+        return string.Empty;
+    }
+
     /// <param name="society">The BeastTribe row.</param>
     /// <param name="highestRank">The highest rank the game keeps for that society.</param>
     /// <param name="alliedQuest">The quest that makes the society an ally once at that rank, 0 if there is none.</param>
