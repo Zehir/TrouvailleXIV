@@ -1445,15 +1445,16 @@ public sealed class MainWindow : Window
 
     /// <summary>What <see cref="DrawQuestDetail"/> adds to the width of the detail: the icon of the quest and the room around it.</summary>
     private static float QuestIconWidth(Collectable item)
-        => item.SourceQuest is not { } quest ? 0f
-            : quest.Owned ? Theme.IconWidth(FontAwesomeIcon.Check) + (DetailGap * (item.SourceQuestAt > 0 ? 2 : 1))
-            : quest.IconId != 0 ? CurrencyIconSize + (DetailGap * (item.SourceQuestAt > 0 ? 2 : 1))
-            : 0f;
+        => item.SourceQuest is { } quest && QuestIcon(quest) != 0 ? CurrencyIconSize + (DetailGap * (item.SourceQuestAt > 0 ? 2 : 1)) : 0f;
+
+    /// <summary>The icon of the kind of a quest, or the game's marker of a completed quest once the character has completed it.</summary>
+    private static uint QuestIcon(Collectable quest)
+        => quest.Owned && quest.CompletedIconId != 0 ? quest.CompletedIconId : quest.IconId;
 
     /// <summary>
     /// A detail that names a quest the quests collection holds: the icon of the kind of quest
-    /// right before its name, or the check of the Owned column once the character has completed
-    /// the quest. Hovering the icon or the name opens the tooltip of the quest, with what the
+    /// right before its name, or the game's marker of a completed quest once the character has
+    /// completed it. Hovering the icon or the name opens the tooltip of the quest, with what the
     /// journal says of it and where its NPC stands: a tooltip cannot open another.
     /// </summary>
     private static void DrawQuestDetail(Collectable item, Collectable quest, bool interactive)
@@ -1467,15 +1468,9 @@ public sealed class MainWindow : Window
             ImGui.SameLine(0, DetailGap);
         }
 
-        if (quest.Owned)
+        if (QuestIcon(quest) is var icon and not 0)
         {
-            Theme.Icon(FontAwesomeIcon.Check, Theme.Good);
-            hovered |= ImGui.IsItemHovered();
-            ImGui.SameLine(0, DetailGap);
-        }
-        else if (quest.IconId != 0)
-        {
-            Icon(quest.IconId, CurrencyIconSize, Vector4.One);
+            Icon(icon, CurrencyIconSize, Vector4.One);
             hovered |= ImGui.IsItemHovered();
             ImGui.SameLine(0, DetailGap);
         }

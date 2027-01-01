@@ -109,6 +109,9 @@ public sealed class Collectable
     /// <summary>The large picture the game has of this, shown in the tooltip, 0 if there is none.</summary>
     public uint ImageId { get; set; }
 
+    /// <summary>The icon the game shows once this is completed, in place of <see cref="IconId"/>, 0 if there is none.</summary>
+    public uint CompletedIconId { get; set; }
+
     /// <summary>Asks the game client whether the current character has this.</summary>
     public required Func<IUnlockState, bool> IsUnlocked { get; init; }
 

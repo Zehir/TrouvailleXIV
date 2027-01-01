@@ -88,6 +88,7 @@ public sealed partial class CollectableCatalog
 
             Describe(quest, () => QuestSummary(row));
             quest.ImageId = row.Icon;
+            quest.CompletedIconId = QuestCompletedIcon(row);
             quest.SourceType = SourceType.Quest;
             quest.SourceDetail = details.Of(row);
             quest.Places = places.Of(group ?? [row]);
@@ -121,8 +122,23 @@ public sealed partial class CollectableCatalog
     /// The icon of a quest the journal does not file: the marker over the head of the NPC that
     /// gives it. The sheet holds the first picture of the marker, which is blank when it has several.
     /// </summary>
+    private const uint OrdinaryQuestMarker = 71220;
+
+    /// <summary>Where the marker with a green check is in a set of quest markers.</summary>
+    private const byte CompletedMarkerOffset = 5;
+
     private static uint QuestMarkerIcon(Quest quest)
         => quest.EventIconType.ValueNullable is { NpcIconAvailable: not 0 } marker ? marker.NpcIconAvailable + (marker.IconRange > 1 ? 1u : 0u) : 0;
+
+    /// <summary>
+    /// The icon of a completed quest: the marker of the quest with a green check, the sixth
+    /// picture of a full set of markers. A kind of quest with a shorter set has the check of an
+    /// ordinary quest.
+    /// </summary>
+    private static uint QuestCompletedIcon(Quest quest)
+        => quest.EventIconType.ValueNullable is { NpcIconAvailable: not 0, IconRange: >= CompletedMarkerOffset } marker
+            ? marker.NpcIconAvailable + CompletedMarkerOffset
+            : OrdinaryQuestMarker + CompletedMarkerOffset;
 
     /// <summary>
     /// The first line of the journal of a quest: what it asks for when it is accepted. The texts
