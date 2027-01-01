@@ -28,7 +28,7 @@ public sealed class MainWindow : Window
 
     private enum Trade { Any, Tradeable, Untradeable }
 
-    private enum SortKey { Name, Owned, CardType, CardStars, LogEntry, Patch, Source, Tradeable, Where, DutyLoot, Location, Progress }
+    private enum SortKey { Name, Owned, CardType, CardStars, LogEntry, Patch, Source, Tradeable, Where, DutyLoot, Location, Progress, Id }
 
     /// <summary>What the lists show for one collection, under the current search and filters.</summary>
     private sealed class Slice
@@ -108,7 +108,7 @@ public sealed class MainWindow : Window
     // Navigation.
     private CollectionKind? selected;
     private CollectionView view;
-    private SortKey sortKey = SortKey.Name;
+    private SortKey sortKey = SortKey.Id;
     private bool sortAscending = true;
 
     // Search and filters. They apply to every list in the window.
@@ -360,6 +360,7 @@ public sealed class MainWindow : Window
 
         Comparison<Collectable> compare = sortKey switch
         {
+            SortKey.Id => (a, b) => a.Id.CompareTo(b.Id),
             SortKey.Owned => (a, b) => OwnedRank(b).CompareTo(OwnedRank(a)),
             SortKey.CardType => (a, b) => Loc.Comparer.Compare(a.CardType, b.CardType),
             SortKey.CardStars => (a, b) => a.CardStars.CompareTo(b.CardStars),
@@ -987,7 +988,7 @@ public sealed class MainWindow : Window
 
         // The hunting log always has its Location column, as its last one. The others have it before Where.
         var hasLocation = !huntingLog && kindsWithPlaces.Contains(kind);
-        var columns = 4 + (cards ? 2 : 0) + (duties ? 2 : 0) + (huntingLog ? 2 : 0) + (hasPatch ? 1 : 0) + (hasTradeable ? 1 : 0) + (hasLocation ? 1 : 0);
+        var columns = 5 + (cards ? 2 : 0) + (duties ? 1 : 0) + (huntingLog ? 2 : 0) + (hasPatch ? 1 : 0) + (hasTradeable ? 1 : 0) + (hasLocation ? 1 : 0);
 
         // One table per collection: they do not have the same columns.
         if (!ImGui.BeginTable($"##items{kind}", columns, flags))
@@ -995,15 +996,17 @@ public sealed class MainWindow : Window
 
         var iconSize = 28 * IconScale;
         ImGui.TableSetupScrollFreeze(0, 1);
-        // The icon tells whether the item is owned (it is dimmed when missing): its column sorts on that.
-        ImGui.TableSetupColumn("##icon", ImGuiTableColumnFlags.WidthFixed | ImGuiTableColumnFlags.NoResize, iconSize, (uint)SortKey.Owned);
+        // The icon column sorts on the internal number of the entry, the order of the game's own lists: the default sort.
+        ImGui.TableSetupColumn("#", ImGuiTableColumnFlags.WidthFixed | ImGuiTableColumnFlags.NoResize | ImGuiTableColumnFlags.DefaultSort, iconSize, (uint)SortKey.Id);
         // Only the last column stretches: ImGui then gives a resized column its new width and pushes the ones
         // to its right, the last one taking up the difference. A stretch column further left would make every
         // column after it trade its width with its neighbour instead.
-        ImGui.TableSetupColumn($"{Loc.ColumnName}###name", ImGuiTableColumnFlags.WidthFixed | ImGuiTableColumnFlags.DefaultSort, Theme.Px(240), (uint)SortKey.Name);
+        ImGui.TableSetupColumn($"{Loc.ColumnName}###name", ImGuiTableColumnFlags.WidthFixed, Theme.Px(240), (uint)SortKey.Name);
+
+        // Whether the entry is owned: a check, or for a duty its state, which also tells unlocked from locked.
+        ImGui.TableSetupColumn($"{(duties ? Loc.ColumnDutyState : Loc.Owned)}###owned", ImGuiTableColumnFlags.WidthFixed, 0f, (uint)SortKey.Owned);
         if (duties)
         {
-            ImGui.TableSetupColumn($"{Loc.ColumnDutyState}###owned", ImGuiTableColumnFlags.WidthFixed, 0f, (uint)SortKey.Owned);
             ImGui.TableSetupColumn($"{Loc.ColumnDutyLoot}###dutyLoot", ImGuiTableColumnFlags.WidthFixed, 0f, (uint)SortKey.DutyLoot);
         }
 
@@ -1091,10 +1094,10 @@ public sealed class MainWindow : Window
                 CentredOnIcon(textOffset);
                 ImGui.TextUnformatted(item.Name);
 
+                ImGui.TableNextColumn();
                 if (duties)
                 {
                     // The state of the duty, then what it holds: "owned / total".
-                    ImGui.TableNextColumn();
                     CentredOnIcon(badgeOffset);
                     DutyStateBadge(item);
                     ImGui.TableNextColumn();
@@ -1104,6 +1107,11 @@ public sealed class MainWindow : Window
                         var lootOwned = item.DutyLoot.Count(c => c.Owned);
                         ImGui.TextColored(lootOwned == item.DutyLoot.Count ? Theme.Good : Theme.TextMuted, $"{lootOwned} / {item.DutyLoot.Count}");
                     }
+                }
+                else if (item.Owned)
+                {
+                    CentredOnIcon(textOffset);
+                    Theme.Icon(FontAwesomeIcon.Check, Theme.Good);
                 }
 
                 if (cards)

@@ -8,9 +8,9 @@ Collections are named by their `CollectionKind`. Headers are the `Loc.Column*` s
 
 | # | Header | `Loc` string | Shown for | Cell | Sort (`SortKey`) | Width |
 |---|---|---|---|---|---|---|
-| 1 | *(none)* | — | all | Icon, dimmed when not owned. Hovering it opens the tooltip. | `Owned` | fixed (icon size), not resizable |
-| 2 | Name | `ColumnName` | all | `Name` | `Name`, the default sort | fixed, 240 px |
-| 3 | State | `ColumnDutyState` | **only** `Duties` | Badge: completed, unlocked or locked | `Owned` | fixed, auto |
+| 1 | # | — | all | Icon, dimmed when not owned. Hovering it opens the tooltip. | `Id` (the internal number of the entry), the default sort | fixed (icon size), not resizable |
+| 2 | Name | `ColumnName` | all | `Name` | `Name` | fixed, 240 px |
+| 3 | Owned, State for `Duties` | `Owned`, `ColumnDutyState` for `Duties` | all | A check when `Owned`. For `Duties`, a badge: completed, unlocked or locked | `Owned` (owned first, then for duties unlocked before locked) | fixed, auto |
 | 4 | Collectables | `ColumnDutyLoot` | **only** `Duties` | "owned / total" of `DutyLoot`, empty when the duty holds none | `DutyLoot` (the total) | fixed, auto |
 | 5 | Type | `ColumnCardType` | **only** `TripleTriadCards` | `CardType` | `CardType` | fixed, auto |
 | 6 | Rarity | `ColumnRarity` | **only** `TripleTriadCards` | `CardStars` | `CardStars` | fixed, auto |
