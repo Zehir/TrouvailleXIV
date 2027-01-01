@@ -132,13 +132,7 @@ public static partial class Loc
 
     public static string ViewTable => T("Table", "Tableau", "Tabelle", "一覧");
 
-    public static string ViewMissingBySource => T("Missing by source", "Manquants par source", "Fehlend nach Quelle", "未修得（入手方法別）");
-
-    public static string NothingMissing => T(
-        "Nothing missing here.",
-        "Rien ne manque ici.",
-        "Hier fehlt nichts.",
-        "未修得のものはありません。");
+    public static string ViewBySource => T("By source", "Par source", "Nach Quelle", "入手方法別");
 
     public static string NothingMatches => T(
         "Nothing matches the search and filters.",
@@ -168,7 +162,11 @@ public static partial class Loc
 
     public static string SourceLimited(string source) => T($"{source} (limited)", $"{source} (limité)", $"{source} (begrenzt)", $"{source}（期間限定）");
 
-    public static string SourceGroup(string source, int missing) => $"{source} - {CountMissing(missing)}";
+    public static string SourceGroup(string source, int owned, int total) => T(
+        $"{source} - {owned}/{total} collected",
+        $"{source} - {owned}/{total} obtenus",
+        $"{source} - {owned}/{total} gesammelt",
+        $"{source} - {owned}/{total} 修得済み");
 
     // Tooltip.
 
