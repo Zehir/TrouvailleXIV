@@ -178,7 +178,7 @@ internal static class SourceFinder
     private static string Number(uint value) => value.ToString("N0", CultureInfo.InvariantCulture);
 
     /// <summary>Drops the icon glyphs (private-use characters) and stray whitespace the game puts in some texts.</summary>
-    private static string Clean(string text)
+    internal static string Clean(string text)
         => string.Concat(text.Where(ch => ch is < '\uE000' or > '\uF8FF')).Trim();
 
     private static string Join(string shopName, string price)

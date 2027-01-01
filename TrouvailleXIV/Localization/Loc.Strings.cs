@@ -207,6 +207,9 @@ public static partial class Loc
     /// <summary>The type given to Triple Triad cards that have none.</summary>
     public static string CardTypeNormal => T("Normal", "Normal", "Normal", "ノーマル");
 
+    /// <summary>The name given to the hairstyle of the Ceremony of Eternal Bonding, which no item names.</summary>
+    public static string EternalBondingHairstyle => T("Eternal Bonding", "Lien éternel", "Ewiger Bund", "エターナルバンド");
+
     // ------------------------------------------------------------ sources
 
     public static string Source(SourceType type) => type switch
