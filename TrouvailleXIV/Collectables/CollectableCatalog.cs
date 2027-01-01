@@ -31,6 +31,15 @@ public sealed class CollectableCatalog
     private const uint CardIconOffset = 87000;
     private const uint RetiredIcon = 786;
 
+    // The one hairstyle no item unlocks: it comes with the Ceremony of Eternal Bonding.
+    private const uint EternalBondingHairstyle = 228;
+
+    // BannerCondition.UnlockType1 values.
+    private const byte QuestCondition = 1;
+    private const byte DutyCondition = 4;
+    private const byte FramerKitCondition = 9;
+    private const byte RankedFramerKitCondition = 11;
+
     public static readonly CollectionKind[] Kinds = Enum.GetValues<CollectionKind>();
 
     private readonly Dictionary<CollectionKind, List<Collectable>> byKind = Kinds.ToDictionary(k => k, _ => new List<Collectable>());
@@ -76,12 +85,12 @@ public sealed class CollectableCatalog
 
         Item? ItemFor(uint action, uint key) => unlockItems.TryGetValue((action, key), out var item) ? item : null;
 
-        void Add(CollectionKind kind, uint id, string name, uint icon, Func<IUnlockState, bool> isUnlocked, Item? item, string cardType = "", int cardStars = 0)
+        Collectable? Add(CollectionKind kind, uint id, string name, uint icon, Func<IUnlockState, bool> isUnlocked, Item? item, string cardType = "", int cardStars = 0)
         {
             if (string.IsNullOrWhiteSpace(name))
-                return;
+                return null;
 
-            catalog.byKind[kind].Add(new Collectable
+            var collectable = new Collectable
             {
                 Kind = kind,
                 Id = id,
@@ -92,7 +101,9 @@ public sealed class CollectableCatalog
                 Tradeable = item is { IsUntradable: false } && item.Value.ItemSearchCategory.RowId != 0,
                 CardType = cardType,
                 CardStars = cardStars,
-            });
+            };
+            catalog.byKind[kind].Add(collectable);
+            return collectable;
         }
 
         // The sheets hold these names as common nouns ("company chocobo"). English gets title case;
@@ -147,7 +158,16 @@ public sealed class CollectableCatalog
                     continue;
 
                 var item = ItemFor(EmoteOrHairstyleAction, row.UnlockLink) ?? row.HintItem.ValueNullable;
-                Add(CollectionKind.Hairstyles, row.RowId, item?.Name.ExtractText() ?? string.Empty, row.Icon, u => u.IsCharaMakeCustomizeUnlocked(row), item);
+                var name = item?.Name.ExtractText() ?? (row.UnlockLink == EternalBondingHairstyle ? Loc.EternalBondingHairstyle : string.Empty);
+                var hairstyle = Add(CollectionKind.Hairstyles, row.RowId, name, row.Icon, u => u.IsCharaMakeCustomizeUnlocked(row), item);
+
+                // Without an item, the only thing known about the source is the hint the aesthetician gives.
+                var hint = SourceFinder.Clean(row.Hint.ValueNullable?.Text.ExtractText() ?? string.Empty);
+                if (hairstyle != null && item == null && hint.Length > 0)
+                {
+                    hairstyle.SourceType = SourceType.Other;
+                    hairstyle.SourceDetail = hint;
+                }
             }
         });
 
@@ -196,6 +216,49 @@ public sealed class CollectableCatalog
         {
             foreach (var item in framerKitItems)
                 Add(CollectionKind.FramerKits, item.RowId, item.Name.ExtractText(), item.Icon, u => u.IsItemUnlocked(item), item);
+        });
+
+        Section(log, "portrait designs without a kit", () =>
+        {
+            // Some designs come from a quest or a duty instead of a framer's kit. Each one is a single
+            // portrait background; the groups of backgrounds sharing one condition are not sets of their own.
+            var quests = data.GetExcelSheet<Quest>();
+            var instances = data.GetExcelSheet<InstanceContent>();
+            foreach (var group in data.GetExcelSheet<BannerBg>().Where(r => r.UnlockCondition.RowId != 0).GroupBy(r => r.UnlockCondition.RowId))
+            {
+                var background = group.First();
+                if (group.Count() != 1 || background.UnlockCondition.ValueNullable is not { } condition)
+                    continue;
+
+                if (condition.UnlockType1 is FramerKitCondition or RankedFramerKitCondition)
+                    continue;
+
+                var design = Add(
+                    CollectionKind.FramerKits, condition.RowId, background.Name.ExtractText(), (uint)Math.Max(0, background.Icon),
+                    u => u.IsBannerBgUnlocked(background), null);
+                if (design == null)
+                    continue;
+
+                var criterion = condition.UnlockCriteria1[0].RowId;
+                var (type, detail) = condition.UnlockType1 switch
+                {
+                    QuestCondition => (SourceType.Quest, SourceFinder.Clean(quests.GetRowOrDefault(criterion)?.Name.ExtractText() ?? string.Empty)),
+                    DutyCondition => (SourceType.Raid, Loc.Capitalized(instances.GetRowOrDefault(criterion)?.ContentFinderCondition.ValueNullable?.Name.ExtractText() ?? string.Empty)),
+                    _ => (SourceType.Other, string.Empty),
+                };
+
+                if (detail.Length == 0)
+                {
+                    type = SourceType.Other;
+                    detail = SourceFinder.Clean(condition.UnlockHint.ValueNullable?.Text.ExtractText() ?? string.Empty);
+                }
+
+                if (detail.Length > 0)
+                {
+                    design.SourceType = type;
+                    design.SourceDetail = detail;
+                }
+            }
         });
 
         SourceFinder.Fill(catalog, data, log);
