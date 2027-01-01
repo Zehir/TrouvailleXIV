@@ -19,7 +19,7 @@ Collections are named by their `CollectionKind`. Headers are the `Loc.Column*` s
 | 9 | Source | `ColumnSource` | all | Badge of the `SourceType` (its game icon from `Theme.SourceIcon`, then its name), then a "time limited" badge when `TimeLimited` | `Source` (the badge's text) | fixed, auto |
 | 10 | Tradeable | `ColumnTradeable` | collections with a tradeable entry (see below) | A check when `Tradeable` | `Tradeable` | fixed, auto |
 | 11 | Progress | `Progress` | **only** `HuntingLog` | Kill progress: a small bar, then "2/3" | `Progress` (the share done) | fixed, auto |
-| 12 | Location | `ColumnLocation` | collections with an entry that has places (see below) | Every place of `Places`, side by side: teleport button (the aetheryte symbol, when the place has an aetheryte), then the zone with, on a second line, the place in the zone (`HuntingLog`), the NPC and its coordinates (shops) or the coordinates of the current (`AetherCurrents`); the zone alone for `BlueMagic` | `Location` (first place: zone, then second line) | stretch for `HuntingLog`, fixed, auto for the others |
+| 12 | Location | `ColumnLocation` | collections with an entry that has places (see below) | Every place of `Places`, side by side: teleport button (the aetheryte symbol, when the place has an aetheryte), then the zone with, on a second line, the place in the zone (`HuntingLog`), the NPC and its coordinates (shops) or the coordinates of the current (`AetherCurrents`); the zone alone for `BlueMagic` and `Aetherytes` | `Location` (first place: zone, then second line) | stretch for `HuntingLog`, fixed, auto for the others |
 | 13 | Where | `ColumnWhere` | all **except** `HuntingLog`, whose progress and place have their own columns | When the entry has a duty the Duty Finder lists (`FinderDuty`: see below), a button that opens the Duty Finder on it. Then `SourceDetail`, then the `Price` when the source is a shop (see below). Never the places: they are in Location | `Where` (`SourceText`: the detail and the price as text) | stretch |
 
 Only the last column stretches, Location for `HuntingLog` and Where for the others: see the comment in `DrawTable` before moving it.
@@ -32,10 +32,10 @@ With the current data, that leaves out:
 
 | Column | Not shown for | Why |
 |---|---|---|
-| Patch | `FishingLog`, `TripleTriadNpcs`, `Duties`, `BeastmasterBestiary`, `VariantDungeonRecords`, `AetherCurrents`, `IslandSanctuary` | Nothing sets `Patch`. At best they know their expansion (`ExpansionWithoutPatch`). |
+| Patch | `FishingLog`, `TripleTriadNpcs`, `Duties`, `BeastmasterBestiary`, `VariantDungeonRecords`, `AetherCurrents`, `IslandSanctuary`, `Aetherytes` | Nothing sets `Patch`. At best they know their expansion (`ExpansionWithoutPatch`). |
 | Patch | `HuntingLog` | The one hard-coded exception: it sets `Patch`, but only to 2.0 or 2.4, not worth a column. |
 | Location | `TripleTriadNpcs`, `SightseeingLog`, `CraftingLog`, `GatheringLog`, `FishingLog`, `FishGuide`, `BeastmasterBestiary`, `Duties`, `VariantDungeonRecords`, `IslandSanctuary` | Nothing sets `Places`: no entry has an unlocking item a shop could sell, and their own place, when they have one, is text in Where. |
-| Tradeable | `CraftingLog`, `GatheringLog`, `FishingLog`, `FishGuide`, `SightseeingLog`, `TripleTriadNpcs`, `Duties`, `HuntingLog`, `BeastmasterBestiary`, `BlueMagic`, `VariantDungeonRecords`, `AetherCurrents`, `IslandSanctuary` | No unlocking item (`ItemId` is 0), so `Tradeable` stays false. |
+| Tradeable | `CraftingLog`, `GatheringLog`, `FishingLog`, `FishGuide`, `SightseeingLog`, `TripleTriadNpcs`, `Duties`, `HuntingLog`, `BeastmasterBestiary`, `BlueMagic`, `VariantDungeonRecords`, `AetherCurrents`, `IslandSanctuary`, `Aetherytes` | No unlocking item (`ItemId` is 0), so `Tradeable` stays false. |
 
 A collection that starts setting `Patch`, `Tradeable` or `Places` gets the column without a change to the table: update the lists above. The rows of a collection with a Location column are two lines of text high.
 
@@ -60,7 +60,7 @@ Source is shown everywhere and Where everywhere but for `HuntingLog`, with a con
 | `Quests` | Not implemented yet | Not implemented yet |
 | `MasterRecipeBooks` | Not implemented yet | Not implemented yet |
 | `FolkloreBooks` | Not implemented yet | Not implemented yet |
-| `Aetherytes` | Not implemented yet | Not implemented yet |
+| `Aetherytes` | Always Other | The sort, in the game's own words: "Aetheryte" or "Aethernet Shard" |
 | `BozjaFieldNotes` | Not loaded: the notes obtained cannot be read (see below) | — |
 | `EurekaLogosActions` | Not loaded: the logos log cannot be read (see below) | — |
 | `PhantomJobs` | Not loaded: the job levels can only be read inside the Occult Crescent (see below) | — |
@@ -84,6 +84,10 @@ When the source is a shop, `Places` holds where the NPCs that keep it stand, fou
 ## Places of an aether current
 
 Every entry of `AetherCurrents` has one place in `Places`. For a current of the field: its zone, then its map coordinates, which the `Level` sheet gives for the event object of the current. For a current a quest gives: the zone the quest starts in, which is not always the zone of the current, then the NPC that gives the quest and its coordinates. Both come with the closest aetheryte for the teleport button and can be shown on the map. A current or a quest the sheets do not place has the zone of the current alone.
+
+## Place of an aetheryte
+
+An entry of `Aetherytes` has one place: its zone, with the aetheryte to teleport to, which is itself, or for an aethernet shard the aetheryte of its city. The teleport button is there only while the character is attuned to that aetheryte (`AttunedPlace` in `Kinds/Aetherytes.cs`): the Teleporter plugin silently ignores a request for an aetheryte the Teleport window does not list. The entries are numbered, and so sorted by default, in the order of the Teleport window, each city followed by its shards.
 
 ## Prices
 
