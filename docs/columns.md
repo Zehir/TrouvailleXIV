@@ -16,7 +16,7 @@ Collections are named by their `CollectionKind`. Headers are the `Loc.Column*` s
 | 6 | Rarity | `ColumnRarity` | **only** `TripleTriadCards` | `CardStars` | `CardStars` | fixed, auto |
 | 7 | Entry | `ColumnLogEntry` | **only** `HuntingLog` | `LogEntry`: "Gladiator 01" | `LogEntry` (by id) | fixed, auto |
 | 8 | Patch | `ColumnPatch` | collections with a known patch, **except** `HuntingLog` (see below) | `Patch` as "6.4"; "3.x" when only the expansion is known (`ExpansionWithoutPatch`: a mount given by a quest, without an item); empty when unknown | `Patch`, or the expansion when there is no patch: "3.x" sorts with 3.0 | fixed, auto |
-| 9 | Source | `ColumnSource` | all | Badge of the `SourceType` (its glyph from `Theme.SourceIcon`, then its name), then a "time limited" badge when `TimeLimited` | `Source` (the badge's text) | fixed, auto |
+| 9 | Source | `ColumnSource` | all | Badge of the `SourceType` (its game icon from `Theme.SourceIcon`, then its name), then a "time limited" badge when `TimeLimited` | `Source` (the badge's text) | fixed, auto |
 | 10 | Tradeable | `ColumnTradeable` | collections with a tradeable entry (see below) | A check when `Tradeable` | `Tradeable` | fixed, auto |
 | 11 | Progress | `Progress` | **only** `HuntingLog` | Kill progress: a small bar, then "2/3" | `Progress` (the share done) | fixed, auto |
 | 12 | Location | `ColumnLocation` | collections with an entry that has places (see below) | Every place of `Places`, side by side: teleport button (the aetheryte symbol, when the place has an aetheryte), then the zone with, on a second line, the place in the zone (`HuntingLog`) or the NPC and its coordinates (shops) | `Location` (first place: zone, then second line) | stretch for `HuntingLog`, fixed, auto for the others |

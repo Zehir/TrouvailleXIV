@@ -3,6 +3,7 @@ using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
 using Dalamud.Interface.ManagedFontAtlas;
+using Dalamud.Interface.Textures;
 using Dalamud.Interface.Utility;
 using TrouvailleXIV.Collectables;
 
@@ -48,6 +49,7 @@ public static class Theme
     private const float FramePaddingX = 9f;
     private const float FramePaddingY = 5f;
     private const float BadgeIconGap = 5f;
+    private const float BadgeIconInset = 4f;
 
     private static readonly Vector4 Clear = new(0, 0, 0, 0);
 
@@ -107,35 +109,43 @@ public static class Theme
     public static Vector4 SourceColor(SourceType source)
         => source == SourceType.Unknown ? TextMuted : SourceHues[(int)source % SourceHues.Length];
 
-    /// <summary>The glyph of a source, shown next to its name in the badges and in the Source filter.</summary>
-    public static FontAwesomeIcon SourceIcon(SourceType source) => source switch
+    /// <summary>
+    /// The game icon of a source, shown next to its name in the badges and in the Source filter. Most are
+    /// the icons the game gives its kinds of content (the ContentType sheet).
+    /// </summary>
+    public static uint SourceIcon(SourceType source) => source switch
     {
-        SourceType.Achievement => FontAwesomeIcon.Trophy,
-        SourceType.Bozja => FontAwesomeIcon.ShieldAlt,
-        SourceType.Crafting => FontAwesomeIcon.Hammer,
-        SourceType.DeepDungeon => FontAwesomeIcon.Dungeon,
-        SourceType.Dungeon => FontAwesomeIcon.DoorOpen,
-        SourceType.Duty => FontAwesomeIcon.Users,
-        SourceType.Eureka => FontAwesomeIcon.Bolt,
-        SourceType.Event => FontAwesomeIcon.CalendarAlt,
-        SourceType.Fate => FontAwesomeIcon.Meteor,
-        SourceType.GoldSaucer => FontAwesomeIcon.Dice,
-        SourceType.Hunts => FontAwesomeIcon.Crosshairs,
-        SourceType.OccultCrescent => FontAwesomeIcon.Moon,
-        SourceType.Other => FontAwesomeIcon.EllipsisH,
-        SourceType.Premium => FontAwesomeIcon.CreditCard,
-        SourceType.Purchase => FontAwesomeIcon.Coins,
-        SourceType.PvP => FontAwesomeIcon.FistRaised,
-        SourceType.Quest => FontAwesomeIcon.Scroll,
-        SourceType.Raid => FontAwesomeIcon.Skull,
-        SourceType.Skybuilders => FontAwesomeIcon.Cloud,
-        SourceType.TreasureHunt => FontAwesomeIcon.Map,
-        SourceType.Trial => FontAwesomeIcon.Dragon,
-        SourceType.Venture => FontAwesomeIcon.Suitcase,
-        SourceType.Voyages => FontAwesomeIcon.Ship,
-        SourceType.Monsters => FontAwesomeIcon.Paw,
-        _ => FontAwesomeIcon.Question,
+        SourceType.Achievement => 61830,
+        SourceType.Bozja => 61838,
+        SourceType.Crafting => 61816,
+        SourceType.DeepDungeon => 61824,
+        SourceType.Dungeon => 61801,
+        SourceType.Duty => 61803, // Guildhests
+        SourceType.Eureka => 61833,
+        SourceType.Event => 61848,
+        SourceType.Fate => 61809,
+        SourceType.GoldSaucer => 61820,
+        SourceType.Hunts => 61819,
+        SourceType.OccultCrescent => 61851,
+        SourceType.Other => 61845,
+        SourceType.Premium => 61849,
+        SourceType.Purchase => 61758,
+        SourceType.PvP => 61806,
+        SourceType.Quest => 61805, // Quest battles
+        SourceType.Raid => 61802,
+        SourceType.Skybuilders => 65073, // The Skybuilders' Scrip item
+        SourceType.TreasureHunt => 61808,
+        SourceType.Trial => 61804,
+        SourceType.Venture => 61818,
+        SourceType.Voyages => 61821,
+        SourceType.Monsters => 61856,
+        _ => 61853,
     };
+
+    private static ImTextureID? GameIcon(uint iconId)
+        => iconId != 0 && Plugin.TextureProvider.TryGetFromGameIcon(new GameIconLookup(iconId), out var texture)
+            ? texture.GetWrapOrEmpty().Handle
+            : null;
 
     private static Vector4 Hex(uint rgb) => new(((rgb >> 16) & 0xFF) / 255f, ((rgb >> 8) & 0xFF) / 255f, (rgb & 0xFF) / 255f, 1f);
 
@@ -388,10 +398,10 @@ public static class Theme
     /// <summary>
     /// An entry of a filter list, with a mark in front: round when picking it replaces the choice, square when
     /// it is one of several (<paramref name="box"/>). True when clicked. The list stays open when
-    /// <paramref name="keepOpen"/> is set, to pick more. With an <paramref name="icon"/>, its glyph goes between
-    /// the mark and the label, in a slot of the same width for every entry so the labels stay aligned.
+    /// <paramref name="keepOpen"/> is set, to pick more. With an <paramref name="icon"/>, that game icon goes
+    /// between the mark and the label; 0 leaves its room empty, so the labels of a list stay aligned.
     /// </summary>
-    public static bool FilterOption(string label, bool selected, bool box, bool keepOpen, FontAwesomeIcon? icon = null, Vector4 iconColor = default)
+    public static bool FilterOption(string label, bool selected, bool box, bool keepOpen, uint? icon = null)
     {
         var textSize = ImGui.CalcTextSize(label);
         var mark = MathF.Round(ImGui.GetFontSize() * 0.8f);
@@ -399,7 +409,7 @@ public static class Theme
         var pos = ImGui.GetCursorScreenPos();
 
         // The label is drawn here, after the mark: the entry is given its width so the list still fits it.
-        var slot = icon != null ? MathF.Round(ImGui.GetFontSize() * 1.3f) : 0f;
+        var slot = icon != null ? textSize.Y : 0f;
         var labelX = Px(2) + mark + gap + (icon != null ? slot + gap : 0f);
         var width = Math.Max(labelX + textSize.X, ImGui.GetContentRegionAvail().X);
         var flags = keepOpen ? ImGuiSelectableFlags.DontClosePopups : ImGuiSelectableFlags.None;
@@ -433,13 +443,10 @@ public static class Theme
                 draw.AddCircleFilled(center, mark * 0.26f, U32(Accent));
         }
 
-        if (icon is { } glyph)
+        if (icon is { } iconId && GameIcon(iconId) is { } texture)
         {
-            ImGui.PushFont(UiBuilder.IconFont);
-            var text = glyph.ToIconString();
-            var glyphSize = ImGui.CalcTextSize(text);
-            draw.AddText(Snap(pos + new Vector2(Px(2) + mark + gap + ((slot - glyphSize.X) / 2), (textSize.Y - glyphSize.Y) / 2)), U32(iconColor), text);
-            ImGui.PopFont();
+            var iconMin = Snap(pos + new Vector2(Px(2) + mark + gap, 0));
+            draw.AddImage(texture, iconMin, iconMin + new Vector2(slot));
         }
 
         draw.AddText(pos + new Vector2(labelX, 0), U32(selected ? AccentBright : Text), label);
@@ -460,11 +467,15 @@ public static class Theme
         return clicked;
     }
 
-    public static Vector2 BadgeSize(string label, FontAwesomeIcon? icon = null)
-        => ImGui.CalcTextSize(label) + (Px(8, 1) * 2) + new Vector2(icon is { } glyph ? IconWidth(glyph) + Px(BadgeIconGap) : 0f, 0f);
+    /// <summary>The size of a badge. Its game icon, when it has one, is as tall as its text and sits closer to the edge.</summary>
+    public static Vector2 BadgeSize(string label, uint icon = 0)
+    {
+        var text = ImGui.CalcTextSize(label);
+        return text + (Px(8, 1) * 2) + new Vector2(icon != 0 ? text.Y + Px(BadgeIconGap - BadgeIconInset) : 0f, 0f);
+    }
 
-    /// <summary>A rounded pill for counts, states and attributes, with a glyph before its text when given one.</summary>
-    public static void Badge(string label, Vector4 color, FontAwesomeIcon? icon = null)
+    /// <summary>A rounded pill for counts, states and attributes, with a game icon before its text when given one.</summary>
+    public static void Badge(string label, Vector4 color, uint icon = 0)
     {
         var size = BadgeSize(label, icon);
         if (ImGui.IsRectVisible(size))
@@ -474,18 +485,20 @@ public static class Theme
             draw.AddRectFilled(pos, pos + size, U32(color, 0.16f), size.Y / 2);
             draw.AddRect(pos, pos + size, U32(color, 0.55f), size.Y / 2);
             var at = pos + Px(8, 1);
-            var tint = U32(Lighten(color, 0.15f));
-            if (icon is { } glyph)
+            if (icon != 0)
             {
-                ImGui.PushFont(UiBuilder.IconFont);
-                var text = glyph.ToIconString();
-                var glyphSize = ImGui.CalcTextSize(text);
-                draw.AddText(Snap(new Vector2(at.X, pos.Y + ((size.Y - glyphSize.Y) / 2))), tint, text);
-                ImGui.PopFont();
-                at.X += glyphSize.X + Px(BadgeIconGap);
+                var side = ImGui.GetTextLineHeight();
+                at.X -= Px(BadgeIconInset);
+                if (GameIcon(icon) is { } texture)
+                {
+                    var iconMin = Snap(at);
+                    draw.AddImage(texture, iconMin, iconMin + new Vector2(side));
+                }
+
+                at.X += side + Px(BadgeIconGap);
             }
 
-            draw.AddText(Snap(at), tint, label);
+            draw.AddText(Snap(at), U32(Lighten(color, 0.15f)), label);
         }
 
         ImGui.Dummy(size);
