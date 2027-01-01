@@ -294,6 +294,8 @@ public sealed partial class CollectableCatalog
                 {
                     design.SourceType = type;
                     design.SourceDetail = detail;
+                    if (type == SourceType.Raid && instances.GetRowOrDefault(criterion) is { } instance)
+                        design.SourceDuties = [instance.ContentFinderCondition.RowId];
                 }
             }
         });

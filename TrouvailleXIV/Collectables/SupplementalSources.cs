@@ -16,8 +16,11 @@ namespace TrouvailleXIV.Collectables;
 /// </summary>
 internal static class SupplementalSources
 {
-    /// <summary>Records a source for every collectable unlocked by an item. The lowest priority wins.</summary>
-    public delegate void SetItemSource(uint itemId, int priority, SourceType type, string detail, bool timeLimited = false);
+    /// <summary>
+    /// Records a source for every collectable unlocked by an item. The lowest priority wins.
+    /// The duty is the ContentFinderCondition row of a source that is a duty, 0 for any other source.
+    /// </summary>
+    public delegate void SetItemSource(uint itemId, int priority, SourceType type, string detail, bool timeLimited = false, uint duty = 0);
 
     public static void Fill(CollectableCatalog catalog, IDataManager data, IPluginLog log, ILookup<uint, Collectable> byItem, SetItemSource setItem)
     {
@@ -43,7 +46,7 @@ internal static class SupplementalSources
 
                 var name = duty.Name.ExtractText();
                 if (name.Length > 0)
-                    setItem(itemId, 22, DutyType(duty), Loc.Capitalized(name));
+                    setItem(itemId, 22, DutyType(duty), Loc.Capitalized(name), duty: duty.RowId);
             }
 
             foreach (var row in Load<DungeonBossChest>(CsvLoader.DungeonBossChestResourceName))
