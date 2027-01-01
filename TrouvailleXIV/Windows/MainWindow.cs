@@ -5,11 +5,13 @@ using System.Numerics;
 using System.Threading.Tasks;
 using Dalamud.Game.Config;
 using Dalamud.Bindings.ImGui;
+using Dalamud.Interface;
 using Dalamud.Interface.Textures;
 using Dalamud.Interface.Utility;
 using Dalamud.Interface.Windowing;
 using TrouvailleXIV.Collectables;
 using TrouvailleXIV.Localization;
+using TrouvailleXIV.UI;
 
 namespace TrouvailleXIV.Windows;
 
@@ -39,10 +41,7 @@ public sealed class MainWindow : Window
     }
 
     private static readonly TimeSpan OwnedRefreshInterval = TimeSpan.FromSeconds(2);
-    private static readonly Vector4 OwnedColor = new(0.50f, 0.82f, 0.56f, 1f);
-    private static readonly Vector4 MissingColor = new(0.88f, 0.54f, 0.54f, 1f);
     private static readonly Vector4 MissingTint = new(0.30f, 0.30f, 0.30f, 1f);
-    private static readonly Vector4 BarColor = new(0.35f, 0.64f, 0.41f, 1f);
 
     private const uint OverviewIcon = 85;
 
@@ -64,6 +63,9 @@ public sealed class MainWindow : Window
     private readonly Dictionary<CollectionKind, uint> kindIcons = [];
     private float gameUiScale = 1f;
     private readonly Dictionary<CollectionKind, Slice> slices = [];
+    private readonly HashSet<SourceType> collapsedSources = [];
+    private string[]? showLabels;
+    private IDisposable? themeScope;
     private DateTime nextOwnedRefresh = DateTime.MinValue;
     private bool dirty = true;
 
@@ -85,8 +87,16 @@ public sealed class MainWindow : Window
     private bool excludeTimeLimited;
     private bool excludeUnknown;
 
-    public MainWindow() : base("TrouvailleXIV##Main")
+    public MainWindow(Plugin plugin) : base("TrouvailleXIV##Main")
     {
+        TitleBarButtons.Add(new TitleBarButton
+        {
+            Icon = FontAwesomeIcon.Cog,
+            IconOffset = new Vector2(2, 1),
+            Click = _ => plugin.ToggleConfigUi(),
+            ShowTooltip = () => ImGui.SetTooltip(Loc.Settings),
+        });
+
         Size = new Vector2(940, 620);
         SizeCondition = ImGuiCond.FirstUseEver;
         SizeConstraints = new WindowSizeConstraints
@@ -109,17 +119,25 @@ public sealed class MainWindow : Window
     private bool HasActiveFilters
         => search.Length > 0 || show != Show.All || source != null || expansion != 0 || trade != Trade.Any || cardType != null || cardStars != 0 || ExcludeCount > 0;
 
+    public override void PreDraw() => themeScope = Theme.Push();
+
+    public override void PostDraw()
+    {
+        themeScope?.Dispose();
+        themeScope = null;
+    }
+
     public override void Draw()
     {
         if (!loading.IsCompleted)
         {
-            ImGui.TextUnformatted(Loc.Loading);
+            Theme.CenteredHint(Loc.Loading, FontAwesomeIcon.Hourglass);
             return;
         }
 
         if (loading.IsFaulted)
         {
-            ImGui.TextUnformatted(Loc.LoadingFailed);
+            Theme.CenteredHint(Loc.LoadingFailed, FontAwesomeIcon.ExclamationTriangle);
             return;
         }
 
@@ -129,10 +147,17 @@ public sealed class MainWindow : Window
             Recompute(catalog);
 
         DrawTopBar(catalog);
-        ImGui.Separator();
+        Theme.Rule();
 
+        // The sidebar sits on a panel of its own, with a tighter padding than the window.
         var sidebar = SidebarEntries();
-        if (ImGui.BeginChild("##sidebar", new Vector2(SidebarWidth(sidebar), 0)))
+        ImGui.PushStyleColor(ImGuiCol.ChildBg, Theme.Panel);
+        ImGui.PushStyleColor(ImGuiCol.Border, Theme.LineSoft);
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Theme.Px(6, 6));
+        var sidebarShown = ImGui.BeginChild("##sidebar", new Vector2(SidebarWidth(sidebar), 0), true);
+        ImGui.PopStyleVar();
+        ImGui.PopStyleColor(2);
+        if (sidebarShown)
             DrawSidebar(sidebar);
         ImGui.EndChild();
 
@@ -297,36 +322,34 @@ public sealed class MainWindow : Window
     private void DrawTopBar(CollectableCatalog catalog)
     {
         var spacing = ImGui.GetStyle().ItemSpacing.X;
-        var padding = ImGui.GetStyle().FramePadding.X * 2;
-        float ButtonWidth(string label) => ImGui.CalcTextSize(label).X + padding;
+        showLabels ??= Enum.GetValues<Show>().Select(ShowLabel).ToArray();
 
         // Widths follow the texts: translated labels are often longer than the English ones.
-        var buttons = Enum.GetValues<Show>().Sum(option => ButtonWidth(ShowLabel(option))) + ButtonWidth(Loc.Reset) + (spacing * 4);
-        ImGui.SetNextItemWidth(Math.Max(120 * Scale, ImGui.GetContentRegionAvail().X - buttons));
+        var resetWidth = ImGui.CalcTextSize(Loc.Reset).X + (ImGui.GetStyle().FramePadding.X * 2);
+        var right = Theme.SegmentedWidth(showLabels) + resetWidth + (spacing * 2);
+        ImGui.SetNextItemWidth(Math.Max(120 * Scale, ImGui.GetContentRegionAvail().X - right));
         if (ImGui.InputTextWithHint("##search", Loc.SearchHint, ref search, 100))
             dirty = true;
 
-        foreach (var option in Enum.GetValues<Show>())
+        ImGui.SameLine();
+        var showIndex = (int)show;
+        if (Theme.Segmented("##show", ref showIndex, showLabels))
         {
-            ImGui.SameLine();
-            if (ToggleButton(ShowLabel(option), $"show{option}", show == option))
-            {
-                show = option;
-                dirty = true;
-            }
+            show = (Show)showIndex;
+            dirty = true;
         }
 
         if (HasActiveFilters)
         {
             ImGui.SameLine();
-            if (ImGui.Button($"{Loc.Reset}###reset"))
+            if (Theme.GhostButton($"{Loc.Reset}###reset"))
                 ResetFilters();
         }
 
-        // Second line: the filters. Each one is as wide as its longest option, and goes to the
-        // next line when the window is too narrow for it.
-        ImGui.SetNextItemWidth(ComboWidth(catalog.SourceTypesPresent.Select(Loc.Source).Append(Loc.AllSources)));
-        if (ImGui.BeginCombo("##source", source is { } current ? Loc.Source(current) : Loc.AllSources))
+        // Second line: the filters, as pills lit once they filter something. Each one is as wide
+        // as its text, and goes to the next line when the window is too narrow for it.
+        var sourceText = source is { } current ? Loc.Source(current) : Loc.AllSources;
+        if (Theme.BeginFilterCombo("##source", sourceText, source != null))
         {
             if (ImGui.Selectable(Loc.AllSources, source == null))
             {
@@ -346,8 +369,9 @@ public sealed class MainWindow : Window
             ImGui.EndCombo();
         }
 
-        NextFilter(ComboWidth(catalog.ExpansionsPresent.Select(Loc.Expansion).Append(Loc.AllExpansions)));
-        if (ImGui.BeginCombo("##expansion", expansion == 0 ? Loc.AllExpansions : Loc.Expansion(expansion)))
+        var expansionText = expansion == 0 ? Loc.AllExpansions : Loc.Expansion(expansion);
+        NextFilter(Theme.FilterComboWidth(expansionText));
+        if (Theme.BeginFilterCombo("##expansion", expansionText, expansion != 0))
         {
             if (ImGui.Selectable(Loc.AllExpansions, expansion == 0))
             {
@@ -367,8 +391,9 @@ public sealed class MainWindow : Window
             ImGui.EndCombo();
         }
 
-        NextFilter(ComboWidth(Enum.GetValues<Trade>().Select(TradeLabel)));
-        if (ImGui.BeginCombo("##trade", TradeLabel(trade)))
+        var tradeText = TradeLabel(trade);
+        NextFilter(Theme.FilterComboWidth(tradeText));
+        if (Theme.BeginFilterCombo("##trade", tradeText, trade != Trade.Any))
         {
             foreach (var option in Enum.GetValues<Trade>())
             {
@@ -384,8 +409,9 @@ public sealed class MainWindow : Window
 
         if (selected == CollectionKind.TripleTriadCards)
         {
-            NextFilter(ComboWidth(catalog.CardTypesPresent.Append(Loc.AllCardTypes)));
-            if (ImGui.BeginCombo("##cardType", cardType ?? Loc.AllCardTypes))
+            var typeText = cardType ?? Loc.AllCardTypes;
+            NextFilter(Theme.FilterComboWidth(typeText));
+            if (Theme.BeginFilterCombo("##cardType", typeText, cardType != null))
             {
                 if (ImGui.Selectable(Loc.AllCardTypes, cardType == null))
                     SetFilter(ref cardType, null);
@@ -398,8 +424,9 @@ public sealed class MainWindow : Window
                 ImGui.EndCombo();
             }
 
-            NextFilter(ComboWidth(Enumerable.Range(1, 5).Select(Loc.Stars).Append(Loc.AllRarities)));
-            if (ImGui.BeginCombo("##cardStars", cardStars == 0 ? Loc.AllRarities : Loc.Stars(cardStars)))
+            var starsText = cardStars == 0 ? Loc.AllRarities : Loc.Stars(cardStars);
+            NextFilter(Theme.FilterComboWidth(starsText));
+            if (Theme.BeginFilterCombo("##cardStars", starsText, cardStars != 0))
             {
                 if (ImGui.Selectable(Loc.AllRarities, cardStars == 0))
                 {
@@ -420,8 +447,9 @@ public sealed class MainWindow : Window
             }
         }
 
-        NextFilter(ComboWidth([Loc.ExcludeCount(3)]));
-        if (ImGui.BeginCombo("##exclude", ExcludeCount > 0 ? Loc.ExcludeCount(ExcludeCount) : Loc.Exclude))
+        var excludeText = ExcludeCount > 0 ? Loc.ExcludeCount(ExcludeCount) : Loc.Exclude;
+        NextFilter(Theme.FilterComboWidth(excludeText));
+        if (Theme.BeginFilterCombo("##exclude", excludeText, ExcludeCount > 0))
         {
             if (ImGui.Checkbox($"{Loc.ExcludePremium}###premium", ref excludePremium))
                 dirty = true;
@@ -434,23 +462,18 @@ public sealed class MainWindow : Window
 
         if (!Plugin.ClientState.IsLoggedIn)
         {
-            NextFilter(ImGui.CalcTextSize(Loc.LogInHint).X, isCombo: false);
-            ImGui.TextDisabled(Loc.LogInHint);
+            NextFilter(ImGui.CalcTextSize(Loc.LogInHint).X);
+            ImGui.AlignTextToFramePadding();
+            ImGui.TextColored(Theme.Warn, Loc.LogInHint);
         }
     }
 
-    /// <summary>The width a combo needs to show the longest of its options without cutting it.</summary>
-    private static float ComboWidth(IEnumerable<string> options)
-        => options.Max(option => ImGui.CalcTextSize(option).X) + (ImGui.GetStyle().FramePadding.X * 2) + ImGui.GetFrameHeight();
-
     /// <summary>Places the next filter after the previous one, or on a new line when it does not fit.</summary>
-    private static void NextFilter(float width, bool isCombo = true)
+    private static void NextFilter(float width)
     {
         ImGui.SameLine();
         if (ImGui.GetContentRegionAvail().X < width)
             ImGui.NewLine();
-        if (isCombo)
-            ImGui.SetNextItemWidth(width);
     }
 
     private void SetFilter(ref string? field, string? value)
@@ -475,18 +498,14 @@ public sealed class MainWindow : Window
 
     private static string PatchLabel(decimal? patch) => patch?.ToString("0.0#", System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty;
 
-    /// <summary>The id keeps the button's identity apart from its label, which changes with the language.</summary>
-    private static bool ToggleButton(string label, string id, bool active)
-    {
-        if (active)
-            ImGui.PushStyleColor(ImGuiCol.Button, ImGui.GetStyle().Colors[(int)ImGuiCol.ButtonActive]);
-        var clicked = ImGui.Button($"{label}###{id}");
-        if (active)
-            ImGui.PopStyleColor();
-        return clicked;
-    }
-
     // ---------------------------------------------------------------- sidebar
+
+    // Metrics of a sidebar line, shared by its drawing and by the width of the sidebar.
+    private static float SidebarPad => 6 * Scale;
+
+    private static float SidebarBarHeight => 3 * Scale;
+
+    private static float SidebarLineHeight => ImGui.GetTextLineHeight() + (3 * Scale) + SidebarBarHeight + (SidebarPad * 2);
 
     /// <summary>The sidebar's lines: the overview (no kind), then one per collection.</summary>
     private List<(CollectionKind? Kind, string Label, string Count)> SidebarEntries()
@@ -513,14 +532,15 @@ public sealed class MainWindow : Window
     /// <summary>Wide enough for the icon, the longest name and its count side by side, whatever the language.</summary>
     private static float SidebarWidth(List<(CollectionKind? Kind, string Label, string Count)> entries)
     {
-        var pad = 4 * Scale;
-        var icon = ImGui.GetTextLineHeight() + (4 * Scale) + pad; // as in SidebarEntry
+        var icon = SidebarLineHeight - (SidebarPad * 2);
         var text = entries.Max(e => ImGui.CalcTextSize(e.Label).X + ImGui.CalcTextSize(e.Count).X);
-        return Math.Max(230 * Scale, icon + text + (pad * 3) + (ImGui.GetStyle().ItemSpacing.X * 2));
+        var line = (SidebarPad * 3) + icon + text + (14 * Scale);
+        return Math.Max(230 * Scale, line + (Theme.Px(6) * 2) + ImGui.GetStyle().ScrollbarSize);
     }
 
     private void DrawSidebar(List<(CollectionKind? Kind, string Label, string Count)> entries)
     {
+        ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, Theme.Px(8, 2));
         foreach (var (kind, label, count) in entries)
         {
             var owned = kind is { } k ? slices[k].Owned : slices.Values.Sum(s => s.Owned);
@@ -529,7 +549,13 @@ public sealed class MainWindow : Window
             var icon = kind is { } i ? KindIcon(i) : OverviewIcon;
             if (SidebarEntry(icon, label, count, kind?.ToString() ?? "overview", Fraction(owned, total), selected == kind, dimmed))
                 Select(kind);
+
+            // The overview stands apart from the collections.
+            if (kind == null)
+                Theme.Rule();
         }
+
+        ImGui.PopStyleVar();
     }
 
     private void Select(CollectionKind? kind)
@@ -540,31 +566,42 @@ public sealed class MainWindow : Window
 
     private static bool SidebarEntry(uint icon, string label, string count, string id, float fraction, bool active, bool dimmed)
     {
-        var pad = 4 * Scale;
-        var barHeight = 4 * Scale;
-        var width = ImGui.GetContentRegionAvail().X;
-        var height = ImGui.GetTextLineHeight() + barHeight + (pad * 2);
+        var pad = SidebarPad;
+        var barHeight = SidebarBarHeight;
+        var size = new Vector2(ImGui.GetContentRegionAvail().X, SidebarLineHeight);
         var pos = ImGui.GetCursorScreenPos();
-        var iconSize = height - pad;
-        var left = pos.X + pad + iconSize + pad;
+        var iconSize = size.Y - (pad * 2);
+        var left = pos.X + (pad * 2) + iconSize;
+        var right = pos.X + size.X - pad;
 
         if (dimmed)
             ImGui.PushStyleVar(ImGuiStyleVar.Alpha, ImGui.GetStyle().Alpha * 0.4f);
 
-        var clicked = ImGui.Selectable($"##{id}", active, ImGuiSelectableFlags.None, new Vector2(width, height));
+        var clicked = ImGui.InvisibleButton($"##nav{id}", size);
+        var hovered = ImGui.IsItemHovered();
 
         var draw = ImGui.GetWindowDrawList();
-        var countSize = ImGui.CalcTextSize(count);
-        if (GameIcon(icon) is { } texture)
-            draw.AddImage(texture, new Vector2(pos.X + pad, pos.Y + (pad / 2)), new Vector2(pos.X + pad + iconSize, pos.Y + (pad / 2) + iconSize), Vector2.Zero, Vector2.One, ImGui.GetColorU32(Vector4.One));
-        draw.AddText(new Vector2(left, pos.Y + (pad / 2)), ImGui.GetColorU32(ImGuiCol.Text), label);
-        draw.AddText(new Vector2(pos.X + width - pad - countSize.X, pos.Y + (pad / 2)), ImGui.GetColorU32(ImGuiCol.TextDisabled), count);
+        if (active)
+        {
+            // The selected line: a tinted background and a bar of the accent color on its left edge.
+            draw.AddRectFilled(pos, pos + size, Theme.U32(Theme.Secondary, 0.14f), Theme.Px(6));
+            draw.AddRectFilled(new Vector2(pos.X, pos.Y + pad), new Vector2(pos.X + Theme.Px(3), pos.Y + size.Y - pad), Theme.U32(Theme.Accent), Theme.Px(2));
+        }
+        else if (hovered)
+        {
+            draw.AddRectFilled(pos, pos + size, Theme.U32(Theme.SurfaceHover, 0.7f), Theme.Px(6));
+        }
 
-        var barMin = new Vector2(left, pos.Y + height - barHeight - (pad / 2));
-        var barMax = new Vector2(pos.X + width - pad, barMin.Y + barHeight);
-        draw.AddRectFilled(barMin, barMax, ImGui.GetColorU32(ImGuiCol.FrameBg), barHeight / 2);
-        if (fraction > 0)
-            draw.AddRectFilled(barMin, new Vector2(barMin.X + ((barMax.X - barMin.X) * fraction), barMax.Y), ImGui.GetColorU32(BarColor), barHeight / 2);
+        if (GameIcon(icon) is { } texture)
+            draw.AddImage(texture, new Vector2(pos.X + pad, pos.Y + pad), new Vector2(pos.X + pad + iconSize, pos.Y + pad + iconSize), Vector2.Zero, Vector2.One, Theme.U32(Vector4.One));
+
+        var textY = MathF.Round(pos.Y + pad - Scale);
+        var countSize = ImGui.CalcTextSize(count);
+        draw.AddText(new Vector2(MathF.Round(left), textY), Theme.U32(active ? Theme.AccentBright : Theme.Text), label);
+        draw.AddText(new Vector2(MathF.Round(right - countSize.X), textY), Theme.U32(Theme.TextMuted), count);
+
+        var barMin = new Vector2(left, pos.Y + size.Y - pad - barHeight);
+        Theme.DrawBar(draw, barMin, new Vector2(right, barMin.Y + barHeight), fraction, Theme.ProgressColor(fraction));
 
         if (dimmed)
             ImGui.PopStyleVar();
@@ -576,21 +613,38 @@ public sealed class MainWindow : Window
 
     private void DrawOverview()
     {
+        var owned = slices.Values.Sum(s => s.Owned);
         var total = slices.Values.Sum(s => s.Total);
-        ImGui.TextDisabled(HasActiveFilters
-            ? Loc.ItemsMatchingFilters(total)
-            : Loc.ItemsInCollections(total, CollectableCatalog.Kinds.Length));
-
+        var complete = slices.Values.Count(s => s.Total > 0 && s.Owned == s.Total);
         var spacing = ImGui.GetStyle().ItemSpacing.X;
         var available = ImGui.GetContentRegionAvail().X;
-        var tileHeight = (ImGui.GetTextLineHeightWithSpacing() * 3) + (ImGui.GetStyle().WindowPadding.Y * 2) + (6 * Scale);
-        var tileIcon = tileHeight - (ImGui.GetStyle().WindowPadding.Y * 2);
+
+        // The figures of the whole, on three cards filling the line.
+        var cardWidth = MathF.Floor((available - (spacing * 2)) / 3);
+        Theme.StatCard(Loc.Progress, $"{Percent(owned, total)}%", $"{owned} / {total}", Theme.ProgressColor(Fraction(owned, total)), cardWidth);
+        ImGui.SameLine();
+        Theme.StatCard(Loc.ShowMissing, (total - owned).ToString(), Loc.OutOf(total), Theme.Bad, cardWidth);
+        ImGui.SameLine();
+        Theme.StatCard(Loc.CompleteCollections, $"{complete} / {CollectableCatalog.Kinds.Length}", Loc.CollectionsWord, Theme.Accent, cardWidth);
+
+        ImGui.PushStyleColor(ImGuiCol.Text, Theme.TextMuted);
+        ImGui.TextWrapped(HasActiveFilters
+            ? Loc.ItemsMatchingFilters(total)
+            : Loc.ItemsInCollections(total, CollectableCatalog.Kinds.Length));
+        ImGui.PopStyleColor();
+
+        var pad = 10 * Scale;
+        var gap = 6 * Scale;
+        var barHeight = 5 * Scale;
+        var line = ImGui.GetTextLineHeight();
+        var tileHeight = (pad * 2) + (line * 2) + barHeight + (gap * 2);
+        var tileIcon = tileHeight - (pad * 2);
 
         // A tile must hold its icon, then the longest collection name and its percentage on one line.
         var widestName = CollectableCatalog.Kinds.Max(kind => ImGui.CalcTextSize(Loc.Collection(kind)).X);
-        var minTileWidth = Math.Max(250 * Scale, tileIcon + widestName + ImGui.CalcTextSize("100%").X + (spacing * 3) + (ImGui.GetStyle().WindowPadding.X * 2));
+        var minTileWidth = Math.Max(250 * Scale, tileIcon + widestName + ImGui.CalcTextSize("100%").X + (pad * 3) + (spacing * 2));
         var columns = Math.Max(1, (int)((available + spacing) / (minTileWidth + spacing)));
-        var tileWidth = (available - (spacing * (columns - 1))) / columns;
+        var tileSize = new Vector2(MathF.Floor((available - (spacing * (columns - 1))) / columns), tileHeight);
 
         var index = 0;
         foreach (var kind in CollectableCatalog.Kinds)
@@ -603,42 +657,57 @@ public sealed class MainWindow : Window
             if (dimmed)
                 ImGui.PushStyleVar(ImGuiStyleVar.Alpha, ImGui.GetStyle().Alpha * 0.4f);
 
-            if (ImGui.BeginChild($"##tile{kind}", new Vector2(tileWidth, tileHeight), true, ImGuiWindowFlags.NoScrollbar))
-            {
-                Icon(KindIcon(kind), tileIcon, Vector4.One);
-                ImGui.SameLine();
-                ImGui.BeginGroup();
-                ImGui.TextUnformatted(Loc.Collection(kind));
-                RightAligned($"{Percent(slice.Owned, slice.Total)}%");
-                ImGui.PushStyleColor(ImGuiCol.PlotHistogram, BarColor);
-                ImGui.ProgressBar(Fraction(slice.Owned, slice.Total), new Vector2(-1, 6 * Scale), string.Empty);
-                ImGui.PopStyleColor();
-                ImGui.TextDisabled($"{slice.Owned} / {slice.Total}");
-                RightAligned(show == Show.Owned ? Loc.CountOwned(slice.Owned) : Loc.CountMissing(slice.Total - slice.Owned), true);
-                ImGui.EndGroup();
-            }
+            var pos = ImGui.GetCursorScreenPos();
+            if (ImGui.InvisibleButton($"##tile{kind}", tileSize))
+                Select(kind);
+            var hovered = ImGui.IsItemHovered();
+            if (hovered)
+                ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
 
-            ImGui.EndChild();
+            DrawTile(kind, slice, pos, tileSize, hovered);
+
             if (dimmed)
                 ImGui.PopStyleVar();
-
-            if (ImGui.IsItemHovered())
-            {
-                ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
-                if (ImGui.IsMouseClicked(ImGuiMouseButton.Left))
-                    Select(kind);
-            }
         }
     }
 
-    /// <summary>Puts a text at the right edge of the line that was just drawn.</summary>
-    private static void RightAligned(string text, bool disabled = false)
+    /// <summary>A collection on the overview: icon, name, percentage, progress bar and counts, on a card.</summary>
+    private void DrawTile(CollectionKind kind, Slice slice, Vector2 pos, Vector2 size, bool hovered)
     {
-        ImGui.SameLine(ImGui.GetWindowContentRegionMax().X - ImGui.CalcTextSize(text).X);
-        if (disabled)
-            ImGui.TextDisabled(text);
-        else
-            ImGui.TextUnformatted(text);
+        var pad = 10 * Scale;
+        var gap = 6 * Scale;
+        var barHeight = 5 * Scale;
+        var radius = Theme.Px(6);
+        var line = ImGui.GetTextLineHeight();
+        var max = pos + size;
+        var iconSize = size.Y - (pad * 2);
+        var fraction = Fraction(slice.Owned, slice.Total);
+        var complete = slice.Total > 0 && slice.Owned == slice.Total;
+
+        var draw = ImGui.GetWindowDrawList();
+        draw.AddRectFilled(pos, max, Theme.U32(hovered ? Theme.SurfaceHover : Theme.Surface, hovered ? 1f : 0.8f), radius);
+        draw.AddRect(pos, max, Theme.U32(hovered ? Theme.Accent : Theme.Line, hovered ? 0.6f : 0.8f), radius);
+        if (complete)
+            draw.AddRectFilled(new Vector2(pos.X + radius, pos.Y), new Vector2(max.X - radius, pos.Y + Theme.Px(2)), Theme.U32(Theme.Accent, 0.9f));
+
+        if (GameIcon(KindIcon(kind)) is { } texture)
+            draw.AddImage(texture, new Vector2(pos.X + pad, pos.Y + pad), new Vector2(pos.X + pad + iconSize, pos.Y + pad + iconSize), Vector2.Zero, Vector2.One, Theme.U32(Vector4.One));
+
+        var left = MathF.Round(pos.X + (pad * 2) + iconSize);
+        var right = max.X - pad;
+        var y = MathF.Round(pos.Y + pad);
+
+        var percent = $"{Percent(slice.Owned, slice.Total)}%";
+        draw.AddText(new Vector2(left, y), Theme.U32(Theme.Text), Loc.Collection(kind));
+        draw.AddText(new Vector2(MathF.Round(right - ImGui.CalcTextSize(percent).X), y), Theme.U32(complete ? Theme.AccentBright : Theme.Text), percent);
+
+        y += MathF.Round(line + gap);
+        Theme.DrawBar(draw, new Vector2(left, y), new Vector2(right, y + barHeight), fraction, Theme.ProgressColor(fraction));
+
+        y += MathF.Round(barHeight + gap);
+        var status = complete ? Loc.Complete : show == Show.Owned ? Loc.CountOwned(slice.Owned) : Loc.CountMissing(slice.Total - slice.Owned);
+        draw.AddText(new Vector2(left, y), Theme.U32(Theme.TextMuted), $"{slice.Owned} / {slice.Total}");
+        draw.AddText(new Vector2(MathF.Round(right - ImGui.CalcTextSize(status).X), y), Theme.U32(complete ? Theme.Accent : Theme.TextFaint), status);
     }
 
     // ---------------------------------------------------------------- one collection
@@ -647,37 +716,73 @@ public sealed class MainWindow : Window
     {
         var slice = slices[kind];
         var shown = slice.Visible.Count;
+        var fraction = Fraction(slice.Owned, slice.Total);
+        var style = ImGui.GetStyle();
 
-        Icon(KindIcon(kind), ImGui.GetFrameHeight(), Vector4.One);
-        ImGui.SameLine();
-        ImGui.AlignTextToFramePadding();
-        ImGui.TextUnformatted(Loc.Collection(kind));
-        ImGui.SameLine();
-        ImGui.TextDisabled(Loc.ShownAndCollected(shown, slice.Owned, slice.Total));
+        // The header: icon and title in the big font, badges, then the views on the right.
+        // Each part is centred on the height of the line.
+        float titleHeight;
+        using (Theme.PushBigFont())
+            titleHeight = ImGui.GetTextLineHeight();
 
-        var padding = ImGui.GetStyle().FramePadding.X * 2;
-        var spacing = ImGui.GetStyle().ItemSpacing.X;
-        var buttons = ImGui.CalcTextSize(Loc.ViewIcons).X + ImGui.CalcTextSize(Loc.ViewTable).X + ImGui.CalcTextSize(Loc.ViewBySource).X + (padding * 3) + (spacing * 2);
+        var frame = ImGui.GetFrameHeight();
+        var rowHeight = Math.Max(titleHeight, frame);
+        var startY = ImGui.GetCursorPosY();
+        void Place(float height) => ImGui.SetCursorPosY(startY + MathF.Round((rowHeight - height) / 2));
+
+        Place(titleHeight);
+        Icon(KindIcon(kind), titleHeight, Vector4.One);
+        ImGui.SameLine();
+        Place(titleHeight);
+        using (Theme.PushBigFont())
+            ImGui.TextUnformatted(Loc.Collection(kind));
+
+        var collected = Loc.CollectedCount(slice.Owned, slice.Total);
+        var badgeHeight = Theme.BadgeSize(collected).Y;
+        ImGui.SameLine();
+        Place(badgeHeight);
+        Theme.Badge(collected, Theme.ProgressColor(fraction));
+        if (shown != slice.Total)
+        {
+            ImGui.SameLine();
+            Place(badgeHeight);
+            Theme.Badge(Loc.CountShown(shown), Theme.Secondary);
+        }
 
         // Right-aligned on the title's line, or on a line of their own when the title leaves no room.
+        var buttons = (frame * 3) + (style.ItemSpacing.X * 2);
+        var buttonsY = startY + MathF.Round((rowHeight - frame) / 2);
+        var nextY = startY + rowHeight + style.ItemSpacing.Y;
         ImGui.SameLine();
         if (ImGui.GetContentRegionAvail().X < buttons)
+        {
             ImGui.NewLine();
+            buttonsY = nextY;
+            nextY += frame + style.ItemSpacing.Y;
+            ImGui.SetCursorPosY(buttonsY);
+        }
         else
-            ImGui.SetCursorPosX(ImGui.GetWindowContentRegionMax().X - buttons);
+        {
+            ImGui.SetCursorPos(new Vector2(ImGui.GetWindowContentRegionMax().X - buttons, buttonsY));
+        }
 
-        if (ToggleButton(Loc.ViewIcons, "viewIcons", view == View.Icons))
+        if (Theme.IconButton("##viewIcons", FontAwesomeIcon.Th, Loc.ViewIcons, view == View.Icons))
             SetView(View.Icons);
         ImGui.SameLine();
-        if (ToggleButton(Loc.ViewTable, "viewTable", view == View.Table))
+        ImGui.SetCursorPosY(buttonsY);
+        if (Theme.IconButton("##viewTable", FontAwesomeIcon.List, Loc.ViewTable, view == View.Table))
             SetView(View.Table);
         ImGui.SameLine();
-        if (ToggleButton(Loc.ViewBySource, "viewBySource", view == View.BySource))
+        ImGui.SetCursorPosY(buttonsY);
+        if (Theme.IconButton("##viewBySource", FontAwesomeIcon.LayerGroup, Loc.ViewBySource, view == View.BySource))
             SetView(View.BySource);
+
+        ImGui.SetCursorPosY(nextY);
+        Theme.ProgressBar(fraction, ImGui.GetContentRegionAvail().X, 4 * Scale, Theme.ProgressColor(fraction));
 
         if (shown == 0)
         {
-            ImGui.TextDisabled(Loc.NothingMatches);
+            Theme.CenteredHint(Loc.NothingMatches, FontAwesomeIcon.Search);
             return;
         }
 
@@ -710,9 +815,10 @@ public sealed class MainWindow : Window
         }
 
         var size = 44 * IconScale;
-        var cell = size + (4 * Scale);
+        var cell = size + (6 * Scale);
         var columns = Math.Max(1, (int)(ImGui.GetContentRegionAvail().X / cell));
         var rows = (items.Count + columns - 1) / columns;
+        var draw = ImGui.GetWindowDrawList();
 
         // Only the rows on screen are drawn: some collections have hundreds of icons.
         var origin = ImGui.GetCursorPos();
@@ -729,7 +835,10 @@ public sealed class MainWindow : Window
                 ImGui.SetCursorPos(new Vector2(origin.X + (column * cell), origin.Y + (row * cell)));
                 Icon(items[index], size, dimIfMissing: true);
                 if (ImGui.IsItemHovered())
+                {
+                    draw.AddRect(ImGui.GetItemRectMin(), ImGui.GetItemRectMax(), Theme.U32(Theme.Accent), Theme.Px(4), ImDrawFlags.None, Theme.Px(2));
                     Tooltip(items[index]);
+                }
             }
         }
 
@@ -771,16 +880,26 @@ public sealed class MainWindow : Window
             dirty = true; // re-sorted on the next frame
         }
 
+        // The icon makes the row taller than a line of text: centre the text and the badges on it.
+        var textOffset = Math.Max(0f, (iconSize - ImGui.GetTextLineHeight()) / 2);
+        var badgeOffset = Math.Max(0f, (iconSize - Theme.BadgeSize(string.Empty).Y) / 2);
+
+        // Every row is as tall as its icon: enough to know which one is under the mouse.
+        var cellPadding = ImGui.GetStyle().CellPadding.Y;
+        var rowHeight = iconSize + (cellPadding * 2);
+        var mouseY = ImGui.IsWindowHovered() ? ImGui.GetMousePos().Y : float.MinValue;
+
         foreach (var item in items)
         {
             ImGui.TableNextRow();
             ImGui.TableNextColumn();
+            var rowTop = ImGui.GetCursorScreenPos().Y - cellPadding;
+            if (mouseY >= rowTop && mouseY < rowTop + rowHeight)
+                ImGui.TableSetBgColor(ImGuiTableBgTarget.RowBg1, Theme.U32(Theme.Secondary, 0.12f));
+
             Icon(item, iconSize, dimIfMissing: true);
             if (ImGui.IsItemHovered())
                 Tooltip(item);
-
-            // The icon makes the row taller than a line of text: centre the text on it.
-            var textOffset = Math.Max(0f, (iconSize - ImGui.GetTextLineHeight()) / 2);
 
             ImGui.TableNextColumn();
             CentredOnIcon(textOffset);
@@ -789,7 +908,7 @@ public sealed class MainWindow : Window
             ImGui.TableNextColumn();
             CentredOnIcon(textOffset);
             if (item.Owned)
-                ImGui.TextColored(OwnedColor, Loc.Yes);
+                Theme.Icon(FontAwesomeIcon.Check, Theme.Good);
 
             if (cards)
             {
@@ -806,17 +925,22 @@ public sealed class MainWindow : Window
             ImGui.TextUnformatted(PatchLabel(item.Patch));
 
             ImGui.TableNextColumn();
-            CentredOnIcon(textOffset);
-            ImGui.TextUnformatted(item.TimeLimited ? Loc.SourceLimited(Loc.Source(item.SourceType)) : Loc.Source(item.SourceType));
+            CentredOnIcon(badgeOffset);
+            Theme.Badge(Loc.Source(item.SourceType), Theme.SourceColor(item.SourceType));
+            if (item.TimeLimited)
+            {
+                ImGui.SameLine(0, 4 * Scale);
+                Theme.Badge(Loc.TimeLimited, Theme.Warn);
+            }
 
             ImGui.TableNextColumn();
             CentredOnIcon(textOffset);
             if (item.Tradeable)
-                ImGui.TextUnformatted(Loc.Yes);
+                Theme.Icon(FontAwesomeIcon.Check, Theme.TextMuted);
 
             ImGui.TableNextColumn();
             CentredOnIcon(textOffset);
-            ImGui.TextDisabled(item.SourceDetail);
+            ImGui.TextColored(Theme.TextMuted, item.SourceDetail);
         }
 
         ImGui.EndTable();
@@ -831,10 +955,11 @@ public sealed class MainWindow : Window
         }
 
         var iconSize = 28 * IconScale;
+        var textOffset = Math.Max(0f, (iconSize - ImGui.GetTextLineHeight()) / 2);
         var groups = items.GroupBy(c => c.SourceType).OrderByDescending(g => g.Count());
         foreach (var group in groups)
         {
-            if (!ImGui.CollapsingHeader($"{Loc.SourceGroup(Loc.Source(group.Key), group.Count(c => c.Owned), group.Count())}###{group.Key}", ImGuiTreeNodeFlags.DefaultOpen))
+            if (!SourceHeader(group.Key, group.Count(c => c.Owned), group.Count()))
                 continue;
 
             foreach (var item in group)
@@ -842,7 +967,6 @@ public sealed class MainWindow : Window
                 Icon(item, iconSize, dimIfMissing: true);
                 if (ImGui.IsItemHovered())
                     Tooltip(item);
-                var textOffset = Math.Max(0f, (iconSize - ImGui.GetTextLineHeight()) / 2);
                 ImGui.SameLine();
                 CentredOnIcon(textOffset);
                 ImGui.TextUnformatted(item.Name);
@@ -850,12 +974,61 @@ public sealed class MainWindow : Window
                 {
                     ImGui.SameLine(ImGui.GetWindowContentRegionMax().X - ImGui.CalcTextSize(item.SourceDetail).X);
                     CentredOnIcon(textOffset);
-                    ImGui.TextDisabled(item.SourceDetail);
+                    ImGui.TextColored(Theme.TextMuted, item.SourceDetail);
                 }
             }
+
+            ImGui.Dummy(new Vector2(0, 4 * Scale));
         }
 
         ImGui.EndChild();
+    }
+
+    /// <summary>
+    /// The header of a source in the "By source" view: its name, its counts and its progress.
+    /// A click folds or unfolds it. Returns true when its items are to be shown.
+    /// </summary>
+    private bool SourceHeader(SourceType type, int owned, int total)
+    {
+        var size = new Vector2(ImGui.GetContentRegionAvail().X, ImGui.GetFrameHeight());
+        var pos = ImGui.GetCursorScreenPos();
+        if (ImGui.InvisibleButton($"##source{type}", size) && !collapsedSources.Remove(type))
+            collapsedSources.Add(type);
+
+        var open = !collapsedSources.Contains(type);
+        var draw = ImGui.GetWindowDrawList();
+        if (ImGui.IsItemHovered())
+            draw.AddRectFilled(pos, pos + size, Theme.U32(Theme.SurfaceHover, 0.6f), Theme.Px(6));
+
+        var fraction = Fraction(owned, total);
+        var textY = MathF.Round(pos.Y + ((size.Y - ImGui.GetTextLineHeight()) / 2));
+        var x = MathF.Round(pos.X + (6 * Scale));
+        Theme.DrawIcon(draw, new Vector2(x, textY), open ? FontAwesomeIcon.ChevronDown : FontAwesomeIcon.ChevronRight, Theme.TextMuted);
+
+        x += MathF.Round(20 * Scale);
+        var label = Loc.Source(type).ToUpperInvariant();
+        draw.AddText(new Vector2(x, textY), Theme.U32(Theme.Lighten(Theme.SourceColor(type), 0.15f)), label);
+
+        x += MathF.Round(ImGui.CalcTextSize(label).X + (10 * Scale));
+        var count = $"{owned}/{total}";
+        draw.AddText(new Vector2(x, textY), Theme.U32(Theme.TextMuted), count);
+        x += ImGui.CalcTextSize(count).X + (12 * Scale);
+
+        // On the right: the percentage, and a bar before it when the line has room for one.
+        var right = pos.X + size.X - (6 * Scale);
+        var percent = $"{Percent(owned, total)}%";
+        draw.AddText(new Vector2(MathF.Round(right - ImGui.CalcTextSize(percent).X), textY), Theme.U32(Theme.TextMuted), percent);
+
+        var barMax = right - ImGui.CalcTextSize("100%").X - (8 * Scale);
+        var barMin = barMax - (120 * Scale);
+        if (barMin > x)
+        {
+            var middle = MathF.Round(pos.Y + (size.Y / 2));
+            Theme.DrawBar(draw, new Vector2(barMin, middle - (2 * Scale)), new Vector2(barMax, middle + (2 * Scale)), fraction, Theme.ProgressColor(fraction));
+        }
+
+        draw.AddLine(new Vector2(pos.X, pos.Y + size.Y), new Vector2(pos.X + size.X, pos.Y + size.Y), Theme.U32(Theme.LineSoft));
+        return open;
     }
 
     // ---------------------------------------------------------------- shared pieces
@@ -882,23 +1055,45 @@ public sealed class MainWindow : Window
     private static void Tooltip(Collectable item)
     {
         ImGui.BeginTooltip();
-        ImGui.TextUnformatted(item.Name);
-        if (item.Owned)
-            ImGui.TextColored(OwnedColor, Loc.Owned);
-        else
-            ImGui.TextColored(MissingColor, Loc.NotOwned);
 
-        ImGui.TextDisabled(item.SourceDetail.Length > 0 ? $"{Loc.Source(item.SourceType)} - {item.SourceDetail}" : Loc.Source(item.SourceType));
-        if (item.CardStars > 0)
-            ImGui.TextDisabled($"{item.CardType}, {Loc.Stars(item.CardStars)}");
+        // The item in full color, its name and whether it is owned.
+        Icon(item.IconId, 48 * Scale, Vector4.One);
+        ImGui.SameLine();
+        ImGui.BeginGroup();
+        ImGui.TextUnformatted(item.Name);
+        Theme.Badge(item.Owned ? Loc.Owned : Loc.NotOwned, item.Owned ? Theme.Good : Theme.Bad);
+        ImGui.EndGroup();
+
+        ImGui.Separator();
+
+        Theme.Badge(Loc.Source(item.SourceType), Theme.SourceColor(item.SourceType));
+        if (item.SourceDetail.Length > 0)
+        {
+            ImGui.SameLine();
+            ImGui.TextColored(Theme.TextMuted, item.SourceDetail);
+        }
+
+        // The other attributes, as badges side by side.
+        var first = true;
+        void Attribute(string label, Vector4 color)
+        {
+            if (!first)
+                ImGui.SameLine(0, 4 * Scale);
+            first = false;
+            Theme.Badge(label, color);
+        }
+
         if (item.Patch != null)
-            ImGui.TextDisabled(Loc.PatchNumber(PatchLabel(item.Patch)));
+            Attribute(Loc.PatchNumber(PatchLabel(item.Patch)), Theme.Secondary);
+        if (item.CardStars > 0)
+            Attribute($"{item.CardType}, {Loc.Stars(item.CardStars)}", Theme.TextMuted);
         if (item.Tradeable)
-            ImGui.TextDisabled(Loc.Tradeable);
-        if (item.Unobtainable)
-            ImGui.TextDisabled(Loc.NoLongerObtainable);
+            Attribute(Loc.Tradeable, Theme.Good);
         if (item.TimeLimited)
-            ImGui.TextDisabled(Loc.TimeLimited);
+            Attribute(Loc.TimeLimited, Theme.Warn);
+        if (item.Unobtainable)
+            Attribute(Loc.NoLongerObtainable, Theme.Bad);
+
         ImGui.EndTooltip();
     }
 
