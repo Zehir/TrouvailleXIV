@@ -1446,19 +1446,14 @@ public sealed class MainWindow : Window
 
     /// <summary>What <see cref="DrawQuestDetail"/> adds to the width of the detail: the icon of the quest and the room around it.</summary>
     private static float QuestIconWidth(Collectable item)
-        => item.SourceQuest is { } quest && QuestIcon(quest) != 0 ? CurrencyIconSize + (DetailGap * (item.SourceQuestAt > 0 ? 2 : 1)) : 0f;
+        => item.SourceQuest is { IconId: not 0 } ? CurrencyIconSize + (DetailGap * (item.SourceQuestAt > 0 ? 2 : 1)) : 0f;
 
     /// <summary>Whether the quest is in the journal of the character: accepted, not completed yet.</summary>
     private static bool QuestInProgress(Collectable quest) => !quest.Owned && QuestJournal.Accepted(quest.QuestIds) != 0;
 
-    /// <summary>The icon of the kind of a quest, or the game's marker of a completed quest once the character has completed it.</summary>
-    private static uint QuestIcon(Collectable quest)
-        => quest.Owned && quest.CompletedIconId != 0 ? quest.CompletedIconId : quest.IconId;
-
     /// <summary>
     /// A detail that names a quest the quests collection holds: the icon of the kind of quest
-    /// right before its name, or the game's marker of a completed quest once the character has
-    /// completed it. Hovering the icon or the name opens the tooltip of the quest, with what the
+    /// right before its name, whatever the state of the quest. Hovering the icon or the name opens the tooltip of the quest, with what the
     /// journal says of it and where its NPC stands: a tooltip cannot open another. The name is
     /// drawn by <see cref="QuestName"/>: a click on it opens the journal.
     /// </summary>
@@ -1473,9 +1468,9 @@ public sealed class MainWindow : Window
             ImGui.SameLine(0, DetailGap);
         }
 
-        if (QuestIcon(quest) is var icon and not 0)
+        if (quest.IconId != 0)
         {
-            Icon(icon, CurrencyIconSize, Vector4.One);
+            Icon(quest.IconId, CurrencyIconSize, Vector4.One);
             hovered |= ImGui.IsItemHovered();
             ImGui.SameLine(0, DetailGap);
         }
@@ -1524,8 +1519,8 @@ public sealed class MainWindow : Window
 
     /// <summary>
     /// The quests to complete on the way to the highest rank, one per line, in a box as tall as
-    /// the row that scrolls on its own: the number of the rank a quest leads to, its icon (the
-    /// game's marker of a completed quest once completed), then its name, drawn as any quest name
+    /// the row that scrolls on its own: the number of the rank a quest leads to, the icon of its
+    /// kind, then its name, drawn as any quest name
     /// is. The box opens on the first quest left to do. Hovering a number names its rank;
     /// hovering a quest opens its tooltip.
     /// </summary>
@@ -1566,7 +1561,7 @@ public sealed class MainWindow : Window
 
                     ImGui.SetCursorPosX(left + numberWidth + DetailGap);
                     var hovered = false;
-                    if (QuestIcon(quest) is var icon and not 0)
+                    if (quest.IconId is var icon and not 0)
                     {
                         Icon(icon, CurrencyIconSize, Vector4.One);
                         hovered = ImGui.IsItemHovered();
