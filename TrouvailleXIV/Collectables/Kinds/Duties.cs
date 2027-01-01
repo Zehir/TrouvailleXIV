@@ -52,6 +52,7 @@ public sealed partial class CollectableCatalog
                 continue;
 
             Describe(duty, () => transients.GetRowOrDefault(row.RowId)?.Description);
+            duty.ImageId = row.Image;
             duty.IsDutyUnlocked = u => u.IsInstanceContentUnlocked(instance);
             duty.SourceType = contentType.RowId switch
             {

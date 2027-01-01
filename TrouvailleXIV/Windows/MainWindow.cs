@@ -1676,6 +1676,9 @@ public sealed class MainWindow : Window
     /// <summary>How wide the description runs in the tooltip before it wraps, before scaling.</summary>
     private const float TooltipTextWidth = 340;
 
+    /// <summary>How tall the large picture may be in the tooltip, before scaling.</summary>
+    private const float TooltipImageHeight = 256;
+
     private static void Tooltip(Collectable item)
     {
         ImGui.BeginTooltip();
@@ -1738,7 +1741,25 @@ public sealed class MainWindow : Window
         if (item.DutyLoot.Count > 0)
             DutyLootList(item.DutyLoot);
 
+        if (item.ImageId != 0)
+            TooltipImage(item.ImageId);
+
         ImGui.EndTooltip();
+    }
+
+    /// <summary>
+    /// In the tooltip: the large picture of the item, no wider than the description and no taller
+    /// than <see cref="TooltipImageHeight"/>. Nothing is drawn until the picture is loaded.
+    /// </summary>
+    private static void TooltipImage(uint imageId)
+    {
+        if (!Plugin.TextureProvider.TryGetFromGameIcon(new GameIconLookup(imageId), out var texture)
+            || texture.GetWrapOrDefault() is not { Width: > 0, Height: > 0 } wrap)
+            return;
+
+        // Pictures come square, wide or tall: each is fitted in the same box, never enlarged past it.
+        var fit = Math.Min(TooltipTextWidth * Scale / wrap.Width, TooltipImageHeight * Scale / wrap.Height);
+        ImGui.Image(wrap.Handle, new Vector2(MathF.Round(wrap.Width * fit), MathF.Round(wrap.Height * fit)));
     }
 
     /// <summary>In the tooltip of a duty: the collectables it holds, each with its icon and whether it is owned.</summary>
