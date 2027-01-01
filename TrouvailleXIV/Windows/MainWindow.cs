@@ -429,7 +429,7 @@ public sealed class MainWindow : Window
         NextFilter(Theme.FilterComboWidth(sourceText));
         if (Theme.BeginFilterCombo("##source", sourceText, sources.Count > 0))
         {
-            DrawFilterOptions(sources, catalog.SourceTypesPresent, Loc.AllSources, Loc.Source, (FontAwesomeIcon.LayerGroup, Theme.TextMuted), s => (Theme.SourceIcon(s), Theme.SourceColor(s)));
+            DrawFilterOptions(sources, catalog.SourceTypesPresent, Loc.AllSources, Loc.Source, Theme.SourceIcon);
             ImGui.EndCombo();
         }
 
@@ -523,19 +523,13 @@ public sealed class MainWindow : Window
     /// <summary>
     /// The entries of a filter that takes several values. A click keeps one value, as a radio button. With
     /// Ctrl held the entries turn into check boxes: a click adds or removes one, and the list stays open.
-    /// A filter whose values have a glyph gives one for the "all" entry and one per value.
+    /// A filter whose values have a game icon gives it with <paramref name="icon"/>.
     /// </summary>
-    private void DrawFilterOptions<T>(
-        HashSet<T> kept,
-        IReadOnlyList<T> options,
-        string allLabel,
-        Func<T, string> label,
-        (FontAwesomeIcon Icon, Vector4 Color)? allIcon = null,
-        Func<T, (FontAwesomeIcon Icon, Vector4 Color)>? icon = null)
+    private void DrawFilterOptions<T>(HashSet<T> kept, IReadOnlyList<T> options, string allLabel, Func<T, string> label, Func<T, uint>? icon = null)
     {
         var adding = ImGui.GetIO().KeyCtrl;
         var boxes = adding || kept.Count > 1;
-        if (Theme.FilterOption(allLabel, kept.Count == 0, boxes, false, allIcon?.Icon, allIcon?.Color ?? default) && kept.Count > 0)
+        if (Theme.FilterOption(allLabel, kept.Count == 0, boxes, false, icon != null ? 0u : null) && kept.Count > 0)
         {
             kept.Clear();
             dirty = true;
@@ -545,8 +539,7 @@ public sealed class MainWindow : Window
         {
             var option = options[i];
             ImGui.PushID(i);
-            var glyph = icon?.Invoke(option);
-            var clicked = Theme.FilterOption(label(option), kept.Contains(option), boxes, adding, glyph?.Icon, glyph?.Color ?? default);
+            var clicked = Theme.FilterOption(label(option), kept.Contains(option), boxes, adding, icon?.Invoke(option));
             ImGui.PopID();
             if (!clicked)
                 continue;
@@ -1206,7 +1199,7 @@ public sealed class MainWindow : Window
         Theme.DrawIcon(ImGui.GetWindowDrawList(), new Vector2(MathF.Round(max.X - glyph), MathF.Round(max.Y - glyph)), FontAwesomeIcon.Lock, Theme.TextMuted);
     }
 
-    /// <summary>The badge of a source: its glyph, then its name, in its colour.</summary>
+    /// <summary>The badge of a source: its game icon, then its name, in its colour.</summary>
     private static void SourceBadge(SourceType source)
         => Theme.Badge(Loc.Source(source), Theme.SourceColor(source), Theme.SourceIcon(source));
 
