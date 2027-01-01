@@ -9,14 +9,14 @@ Collections are named by their `CollectionKind`. Headers are the `Loc.Column*` s
 | # | Header | `Loc` string | Shown for | Cell | Sort (`SortKey`) | Width |
 |---|---|---|---|---|---|---|
 | 1 | # | — | all | Icon, dimmed when not owned. Hovering it opens the tooltip. | `Id` (the internal number of the entry; for `BlueMagic`, the number of the spell in the spellbook), the default sort | fixed (icon size), not resizable |
-| 2 | Name | `ColumnName` | all | `Name` | `Name` | fixed, 240 px |
+| 2 | Name | `ColumnName` | all | `Name`, then an hourglass when `TimeLimited` ("time limited" in its tooltip) | `Name` | fixed, 240 px |
 | 3 | Owned, State for `Duties` | `Owned`, `ColumnDutyState` for `Duties` | all | A check when `Owned`. For `Duties`, a badge: completed, unlocked or locked | `Owned` (owned first, then for duties unlocked before locked) | fixed, auto |
 | 4 | Collectables | `ColumnDutyLoot` | **only** `Duties` | "owned / total" of `DutyLoot`, empty when the duty holds none | `DutyLoot` (the total) | fixed, auto |
 | 5 | Type | `ColumnCardType` | **only** `TripleTriadCards` | `CardType` | `CardType` | fixed, auto |
 | 6 | Rarity | `ColumnRarity` | **only** `TripleTriadCards` | `CardStars` | `CardStars` | fixed, auto |
 | 7 | Entry | `ColumnLogEntry` | **only** `HuntingLog` | `LogEntry`: "Gladiator 01" | `LogEntry` (by id) | fixed, auto |
 | 8 | Patch | `ColumnPatch` | collections with a known patch, **except** `HuntingLog` (see below) | `Patch` as "6.4"; "3.x" when only the expansion is known (`ExpansionWithoutPatch`: a mount given by a quest, without an item); empty when unknown | `Patch`, or the expansion when there is no patch: "3.x" sorts with 3.0 | fixed, auto |
-| 9 | Source | `ColumnSource` | all | Badge of the `SourceType` (its game icon from `Theme.SourceIcon`, then its name), then a "time limited" badge when `TimeLimited` | `Source` (the badge's text) | fixed, auto |
+| 9 | Source | `ColumnSource` | all | The game icon of the `SourceType` alone (`Theme.SourceIcon`), as big as the icon of the entry. Its name is in its tooltip | `Source` (the name of the source) | fixed, auto |
 | 10 | Tradeable | `ColumnTradeable` | collections with a tradeable entry (see below) | A check when `Tradeable` | `Tradeable` | fixed, auto |
 | 11 | Progress | `Progress` | collections with an entry earned little by little (see below) | How far the character is, out of `ProgressGoal`: a small bar, then "2/3". Kills for `HuntingLog`, ranks for `AlliedSocieties` and `CustomDeliveries` | `Progress` (the share done) | fixed, auto |
 | 12 | Location | `ColumnLocation` | collections with an entry that has places (see below) | Every place of `Places`, side by side: teleport button (the aetheryte symbol, when the place has an aetheryte), then the zone with, on a second line, the place in the zone (`HuntingLog`), the NPC and its coordinates (shops, the quest giver of an allied society, the client of custom deliveries) or the coordinates of the current (`AetherCurrents`); the zone alone for `BlueMagic` and `Aetherytes` | `Location` (first place: zone, then second line) | stretch for `HuntingLog`, fixed, auto for the others |
