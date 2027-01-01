@@ -400,8 +400,10 @@ public static class Theme
     /// it is one of several (<paramref name="box"/>). True when clicked. The list stays open when
     /// <paramref name="keepOpen"/> is set, to pick more. With an <paramref name="icon"/>, that game icon goes
     /// between the mark and the label; 0 leaves its room empty, so the labels of a list stay aligned.
+    /// An entry that stands for several others is <paramref name="partial"/> when only some of them are
+    /// picked: its mark then holds a dash.
     /// </summary>
-    public static bool FilterOption(string label, bool selected, bool box, bool keepOpen, uint? icon = null)
+    public static bool FilterOption(string label, bool selected, bool box, bool keepOpen, uint? icon = null, bool partial = false)
     {
         var textSize = ImGui.CalcTextSize(label);
         var mark = MathF.Round(ImGui.GetFontSize() * 0.8f);
@@ -419,7 +421,11 @@ public static class Theme
         var draw = ImGui.GetWindowDrawList();
         var min = Snap(pos + new Vector2(Px(2), (textSize.Y - mark) / 2));
         var center = min + new Vector2(mark / 2);
-        var outline = U32(selected ? Accent : hovered ? Text : TextMuted);
+        partial &= !selected;
+        var outline = U32(selected || partial ? Accent : hovered ? Text : TextMuted);
+        if (partial)
+            draw.AddLine(center - new Vector2(mark * 0.26f, 0), center + new Vector2(mark * 0.26f, 0), U32(Accent), Px(1.5f));
+
         if (box)
         {
             var rounding = Px(2);
@@ -452,6 +458,9 @@ public static class Theme
         draw.AddText(pos + new Vector2(labelX, 0), U32(selected ? AccentBright : Text), label);
         return clicked;
     }
+
+    /// <summary>How far to indent the entries under one that stands for them: their mark goes under its label.</summary>
+    public static float FilterOptionIndent => MathF.Round(ImGui.GetFontSize() * 0.8f) + ImGui.GetStyle().ItemInnerSpacing.X + Px(2);
 
     /// <summary>An outlined button, for the actions that should not stand out.</summary>
     public static bool GhostButton(string label)

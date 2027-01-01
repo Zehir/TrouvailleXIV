@@ -284,6 +284,16 @@ public static partial class Loc
         _ => T("Unknown", "Inconnu", "Unbekannt", "不明"),
     };
 
+    /// <summary>The name of a group of the Source filter.</summary>
+    public static string Group(SourceGroup group) => group switch
+    {
+        SourceGroup.Instances => T("Instances", "Instances", "Instanzen", "インスタンス"),
+        SourceGroup.FieldOperations => T("Field Operations", "Opérations de terrain", "Feldexkursionen", "特殊フィールド探索"),
+        SourceGroup.OpenWorld => T("Open World", "Monde ouvert", "Offene Welt", "フィールド"),
+        SourceGroup.Crafting => T("Crafting & Gathering", "Artisanat et récolte", "Handwerk & Sammeln", "製作・採集"),
+        _ => group.ToString(),
+    };
+
     // Source details: where exactly an item comes from.
 
     public static string Gil(string amount) => T($"{amount} gil", $"{amount} gils", $"{amount} Gil", $"{amount}ギル");

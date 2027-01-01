@@ -76,6 +76,15 @@ public sealed partial class CollectableCatalog
     /// <summary>The source types in use, in the order of their names in the interface language.</summary>
     public IReadOnlyList<SourceType> SourceTypesPresent { get; private set; } = [];
 
+    /// <summary>
+    /// The groups of the Source filter with their source types in use, in the same order. A group
+    /// with a single type in use is left out: that type stands alone.
+    /// </summary>
+    public IReadOnlyList<(SourceGroup Group, IReadOnlyList<SourceType> Sources)> SourceGroupsPresent { get; private set; } = [];
+
+    /// <summary>The source types in use that are in none of <see cref="SourceGroupsPresent"/>.</summary>
+    public IReadOnlyList<SourceType> UngroupedSourceTypesPresent { get; private set; } = [];
+
     public IReadOnlyList<string> CardTypesPresent { get; private set; } = [];
 
     public IReadOnlyList<int> ExpansionsPresent { get; private set; } = [];
@@ -107,6 +116,11 @@ public sealed partial class CollectableCatalog
         catalog.KindsPresent = Kinds.Where(k => catalog.byKind[k].Count > 0).ToList();
         catalog.SourceTypesPresent = catalog.All.Select(c => c.SourceType).Distinct()
             .OrderBy(s => s == SourceType.Unknown).ThenBy(Loc.Source, Loc.Comparer).ToList();
+        catalog.SourceGroupsPresent = catalog.SourceTypesPresent.Where(s => SourceGroups.Of(s) != null)
+            .GroupBy(s => SourceGroups.Of(s)!.Value).Where(g => g.Count() > 1).OrderBy(g => g.Key)
+            .Select(g => (g.Key, (IReadOnlyList<SourceType>)g.ToList())).ToList();
+        var grouped = catalog.SourceGroupsPresent.SelectMany(g => g.Sources).ToHashSet();
+        catalog.UngroupedSourceTypesPresent = catalog.SourceTypesPresent.Where(s => !grouped.Contains(s)).ToList();
         catalog.CardTypesPresent = catalog.Of(CollectionKind.TripleTriadCards).Select(c => c.CardType).Distinct()
             .OrderBy(s => s, Loc.Comparer).ToList();
         catalog.ExpansionsPresent = catalog.All.Select(c => c.Expansion).Where(e => e != 0).Distinct().OrderBy(e => e).ToList();
