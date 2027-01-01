@@ -27,6 +27,7 @@ public sealed class ConfigWindow : Window
 
     public override void Draw()
     {
+        using var content = Theme.PushContent();
         ImGui.TextColored(Theme.TextMuted, Loc.NoSettingsYet);
     }
 }

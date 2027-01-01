@@ -45,6 +45,8 @@ public static class Theme
 
     private const float Radius = 6f;
     private const float BigFontScale = 1.45f;
+    private const float FramePaddingX = 9f;
+    private const float FramePaddingY = 5f;
 
     private static readonly Vector4 Clear = new(0, 0, 0, 0);
 
@@ -181,7 +183,11 @@ public static class Theme
         Var2(ImGuiStyleVar.WindowPadding, 14, 12);
         Var(ImGuiStyleVar.ChildRounding, Radius);
         Var(ImGuiStyleVar.FrameRounding, Radius);
-        Var2(ImGuiStyleVar.FramePadding, 9, 5);
+
+        // Only the height here. Dalamud places its title bar buttons (settings, menu) next to the native ones
+        // assuming its own horizontal frame padding: a wider one makes them overlap. See PushContent.
+        ImGui.PushStyleVar(ImGuiStyleVar.FramePadding, new Vector2(ImGui.GetStyle().FramePadding.X, Px(FramePaddingY)));
+        vars++;
         Var(ImGuiStyleVar.PopupRounding, Radius);
         Var2(ImGuiStyleVar.ItemSpacing, 8, 6);
         Var(ImGuiStyleVar.ScrollbarSize, 11);
@@ -190,6 +196,16 @@ public static class Theme
         Var2(ImGuiStyleVar.CellPadding, 8, 5);
 
         return new Scope(colors, vars);
+    }
+
+    /// <summary>
+    /// Pushes the metrics that only the content of a window may have. Hold it for the length of Draw, not
+    /// longer: the title bar is laid out outside of Draw, with the metrics of Push.
+    /// </summary>
+    public static IDisposable PushContent()
+    {
+        ImGui.PushStyleVar(ImGuiStyleVar.FramePadding, Px(FramePaddingX, FramePaddingY));
+        return new Scope(0, 1);
     }
 
     private sealed class Scope(int colors, int vars) : IDisposable
