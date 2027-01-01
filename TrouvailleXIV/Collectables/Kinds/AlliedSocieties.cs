@@ -81,7 +81,7 @@ public sealed partial class CollectableCatalog
                 lastQuests.Add((shared.RowId, SourceFinder.Clean(shared.Name.ExtractText())));
             }
 
-            // The currency of the society: Where shows how much of it the character holds.
+            // The currency of the society: its column shows how much of it the character holds.
             var currency = row.CurrencyItem.RowId != 0 && row.CurrencyItem.ValueNullable is { } token && token.Name.ExtractText().Length > 0 ? token : (Item?)null;
             var currencyName = currency?.Name.ExtractText() ?? string.Empty;
             var held = -1;
@@ -102,12 +102,11 @@ public sealed partial class CollectableCatalog
                         var quest = standing == highestRank ? AlliedSocietyState.FirstIncomplete(lastQuests) : string.Empty;
                         society.SourceDetail = quest.Length > 0 ? $"{names[standing]} - {Loc.QuestToDo(quest)}" : names[standing];
 
-                        // Shown as a price is: the amount, then the currency as its icon, its name or both.
                         if (currency is { } money && AlliedSocietyState.Held(money.RowId) is var count && count != held)
                         {
                             held = count;
-                            var amount = count.ToString("N0", CultureInfo.InvariantCulture);
-                            society.Price = new Price(amount, currencyName, money.Icon, $"{amount} {currencyName}");
+                            society.CurrencyHeld = count;
+                            society.Currency = HeldCurrency(count, currencyName, money.Icon);
                         }
                     }
 
@@ -122,19 +121,26 @@ public sealed partial class CollectableCatalog
 
             // ExVersion starts at 0 for A Realm Reborn (2.x).
             society.ExpansionWithoutPatch = (int)row.Expansion.RowId + 2;
-            // The quest giver, then the vendor that takes the currency of the society.
-            var places = new List<Place>();
             if (row.Level.RowId != 0 && row.Level.ValueNullable is { } level && NpcPlace(level, aetherytes) is { } place)
-                places.Add(place);
-            if (currency is { } paidIn && shopsByCurrency.TryGetValue(paidIn.RowId, out var vendors))
-            {
-                var vendor = vendors.Select(shop => LocateShops().Places(shop)).FirstOrDefault(found => found.Count > 0);
-                if (vendor != null && !places.Any(known => known.Name == vendor[0].Name && known.Detail == vendor[0].Detail))
-                    places.Add(vendor[0]);
-            }
+                society.Places = [place];
 
-            society.Places = places;
+            // Nothing held until the character is known: the column is there from the start.
+            if (currency is { } paidIn)
+            {
+                society.Currency = HeldCurrency(0, currencyName, paidIn.Icon);
+
+                // The vendor of the society is the shop paid in its currency.
+                if (shopsByCurrency.TryGetValue(paidIn.RowId, out var shops) && shops.Select(shop => LocateShops().Places(shop)).FirstOrDefault(found => found.Count > 0) is { } vendors)
+                    society.Vendors = vendors;
+            }
         }
+    }
+
+    /// <summary>An amount of a currency the character holds, written as a price is.</summary>
+    private static Price HeldCurrency(int count, string currency, uint icon)
+    {
+        var amount = count.ToString("N0", CultureInfo.InvariantCulture);
+        return new Price(amount, currency, icon, $"{amount} {currency}");
     }
 
     /// <summary>
