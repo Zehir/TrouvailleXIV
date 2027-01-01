@@ -58,7 +58,7 @@ Source is shown everywhere and Where everywhere but for `HuntingLog`, with a con
 
 ## Places of a shop
 
-When the source is a shop, `Places` holds where the NPCs that keep it stand, found by `ShopLocator`: up to three, each the zone, then the NPC and its map coordinates, with the closest aetheryte for the teleport button. It is empty when no NPC of the shop has a known position (most seasonal vendors, a few NPCs the data does not place). An item sold in several shops shows the first one whose place is known.
+When the source is a shop, `Places` holds where the NPCs that keep it stand, found by `ShopLocator`: up to three, each the zone, then the NPC and its map coordinates, with the closest aetheryte for the teleport button, or the one the zone is reached from when its map has none (Tuliyollal for the Occult Crescent). It is empty when no NPC of the shop has a known position (most seasonal vendors, a few NPCs the data does not place). An item sold in several shops shows the first one whose place is known.
 
 ## Prices
 

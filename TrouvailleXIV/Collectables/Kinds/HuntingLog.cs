@@ -93,11 +93,14 @@ public sealed partial class CollectableCatalog
     {
         private readonly Dictionary<uint, List<MapMarker>> markersByZone = [];
         private Dictionary<uint, Aetheryte>? aetheryteByTerritory;
+        private Dictionary<string, Aetheryte?>? aetheryteByArea;
 
         /// <summary>
         /// The aetheryte closest to a point of a map, given as the coordinates the map shows. When
         /// the map has none, the one of the zone, or the one its aethernet leads to (the upper
-        /// decks of Limsa Lominsa are reached from the aetheryte of the lower decks).
+        /// decks of Limsa Lominsa are reached from the aetheryte of the lower decks). Failing
+        /// those, the one the game gives as the way into the zone (Tuliyollal for the Phantom
+        /// Village), or the one the whole area of the zone is reached from (see <see cref="OfArea"/>).
         /// </summary>
         public Aetheryte? Nearest(TerritoryType territory, Map map, double x, double y)
         {
@@ -141,7 +144,47 @@ public sealed partial class CollectableCatalog
                 }
             }
 
-            return aetheryteByTerritory.TryGetValue(territory.RowId, out var known) ? known : null;
+            if (aetheryteByTerritory.TryGetValue(territory.RowId, out var known))
+                return known;
+
+            return WayInto(territory) ?? OfArea(territory);
+        }
+
+        /// <summary>The aetheryte the game gives as the way into a zone that has none of its own.</summary>
+        private static Aetheryte? WayInto(TerritoryType territory)
+            => territory.Aetheryte.RowId != 0 && territory.Aetheryte.ValueNullable is { IsAetheryte: true } aetheryte ? aetheryte : null;
+
+        /// <summary>
+        /// The aetheryte the area of a zone is reached from, when every zone of the area that
+        /// gives a way in gives the same one: the South Horn gives none, but the Phantom Village
+        /// and the ship that lead to it are both reached from Tuliyollal. An area whose zones are
+        /// reached from several aetherytes (the First, for the Bozjan southern front) gives none.
+        /// </summary>
+        private Aetheryte? OfArea(TerritoryType territory)
+        {
+            if (aetheryteByArea == null)
+            {
+                aetheryteByArea = [];
+                foreach (var other in data.GetExcelSheet<TerritoryType>())
+                {
+                    if (AreaOf(other) is not { } area || WayInto(other) is not { } aetheryte)
+                        continue;
+
+                    if (!aetheryteByArea.TryGetValue(area, out var first))
+                        aetheryteByArea[area] = aetheryte;
+                    else if (first?.RowId != aetheryte.RowId)
+                        aetheryteByArea[area] = null;
+                }
+            }
+
+            return AreaOf(territory) is { } key ? aetheryteByArea.GetValueOrDefault(key) : null;
+        }
+
+        /// <summary>The area of a zone: the folder its level is filed under ("ex5/03_ocn_o6" for the Occult Crescent).</summary>
+        private static string? AreaOf(TerritoryType territory)
+        {
+            var parts = territory.Bg.ExtractText().Split('/');
+            return parts.Length > 2 ? $"{parts[0]}/{parts[1]}" : null;
         }
 
         public Aetheryte? Nearest(uint zone, uint location)
