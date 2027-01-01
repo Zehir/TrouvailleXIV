@@ -213,6 +213,9 @@ public static partial class Loc
 
     public static string Owned => T("Owned", "Obtenu", "Erhalten", "修得済み");
 
+    /// <summary>The Owned column of what is earned little by little: it is not owned, it is done.</summary>
+    public static string Completed => T("Completed", "Terminé", "Abgeschlossen", "達成済み");
+
     public static string NotOwned => T("Not owned", "Non obtenu", "Nicht erhalten", "未修得");
 
     public static string Tradeable => T("Tradeable", "Échangeable", "Handelbar", "取引可");
