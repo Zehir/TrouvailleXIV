@@ -83,6 +83,9 @@ internal static class ManualData
         [48146] = SourceType.CosmicExploration, // Phaenna Credit
         [48147] = SourceType.CosmicExploration, // Oizys Credit
         [48148] = SourceType.CosmicExploration, // Auxesia Credit
+        [37549] = SourceType.IslandSanctuary, // Seafarer's Cowrie
+        [37550] = SourceType.IslandSanctuary, // Islander's Cowrie
+        [41709] = SourceType.IslandSanctuary, // Vegetal Voucher
     };
 
     /// <summary>
@@ -95,6 +98,7 @@ internal static class ManualData
     {
         [37549] = 1043463, // Seafarer's Cowrie: the horrendous hoarder
         [37550] = 1043463, // Islander's Cowrie: the same
+        [41709] = 1043463, // Vegetal Voucher: the same
     };
 
     /// <summary>
@@ -130,4 +134,10 @@ internal static class ManualData
 
     // The data set files the lockboxes of Zadnor under Bozja: this item tells them apart.
     public const uint ZadnorLockbox = 33797; // Zadnor Lockbox
+
+    // The data set files what the container of the Island Sanctuary holds under no zone: this item
+    // tells it from the other coffers, the Island Sanctuary is its source and the island
+    // (TerritoryType row) its place.
+    public const uint SanctuaryContainer = 41667; // Sanctuary Materiel Container
+    public const uint IslandSanctuaryZone = 1055; // Unnamed Island
 }

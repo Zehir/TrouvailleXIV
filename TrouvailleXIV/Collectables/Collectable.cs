@@ -117,6 +117,8 @@ public enum SourceType
     Voyages,
     Monsters,
     CosmicExploration,
+    IslandSanctuary,
+    Coffer,
 }
 
 /// <summary>
@@ -136,10 +138,10 @@ public static class SourceGroups
     /// <summary>The group a source type is filed under in the Source filter, null when it stands alone.</summary>
     public static SourceGroup? Of(SourceType source) => source switch
     {
-        SourceType.Dungeon or SourceType.Trial or SourceType.Raid or SourceType.Duty or SourceType.DeepDungeon => SourceGroup.Instances,
+        SourceType.Dungeon or SourceType.Trial or SourceType.Raid or SourceType.Duty or SourceType.DeepDungeon or SourceType.PvP => SourceGroup.Instances,
         SourceType.Eureka or SourceType.Bozja or SourceType.OccultCrescent => SourceGroup.FieldOperations,
         SourceType.Fate or SourceType.Hunts or SourceType.Monsters or SourceType.TreasureHunt => SourceGroup.OpenWorld,
-        SourceType.Crafting or SourceType.Skybuilders or SourceType.CosmicExploration or SourceType.Venture or SourceType.Voyages => SourceGroup.Crafting,
+        SourceType.Crafting or SourceType.Skybuilders or SourceType.CosmicExploration or SourceType.IslandSanctuary or SourceType.Venture or SourceType.Voyages => SourceGroup.Crafting,
         _ => null,
     };
 }
@@ -346,8 +348,51 @@ public sealed class Collectable
     /// <summary>Hunting log only: the entry of the log that asks for this monster, "Gladiator 01".</summary>
     public string LogEntry { get; set; } = string.Empty;
 
-    /// <summary>Last known unlock state, refreshed by the window.</summary>
-    public bool Owned { get; set; }
+    /// <summary>Last known unlock state, refreshed by the window. An alternate has the state of its entry.</summary>
+    public bool Owned
+    {
+        get => AlternateOf?.owned ?? owned;
+        set => owned = value;
+    }
+
+    private bool owned;
+
+    /// <summary>
+    /// The entry this stands for under another of its sources, null for the entry itself. An
+    /// alternate is a copy of its entry that differs by its source alone: the table gives it a row
+    /// of its own. It is in no collection: the entry is counted once, whatever the sources it has.
+    /// </summary>
+    public Collectable? AlternateOf { get; private set; }
+
+    /// <summary>The same entry under each of its other sources, the first ones found first. Empty for most, and for an alternate.</summary>
+    public IReadOnlyList<Collectable> Alternates { get; private set; } = [];
+
+    /// <summary>The entry, whether this is the entry itself or one of its alternates.</summary>
+    public Collectable Entry => AlternateOf ?? this;
+
+    /// <summary>The entry under each of its sources: itself, then its alternates.</summary>
+    public IEnumerable<Collectable> Sources => Alternates.Count == 0 ? [this] : [this, .. Alternates];
+
+    /// <summary>Which of the sources of its entry this is, from 1: what the table writes as "2/3".</summary>
+    public int SourceNumber { get; private set; } = 1;
+
+    /// <summary>How many sources the entry has.</summary>
+    public int SourceCount => Entry.Alternates.Count + 1;
+
+    /// <summary>
+    /// Adds a source to the entry: a copy of it, which is returned to be given that source. To be
+    /// called once everything else the entry holds is known, as the copy does not follow it.
+    /// </summary>
+    internal Collectable AddAlternate()
+    {
+        var alternate = (Collectable)MemberwiseClone();
+        alternate.AlternateOf = this;
+        alternate.Alternates = [];
+        alternate.SourceNumber = Alternates.Count + 2;
+        alternate.sourceSpotLabel = null;
+        Alternates = [.. Alternates, alternate];
+        return alternate;
+    }
 
     /// <summary>
     /// The duties this drops in (ContentFinderCondition rows), when its source is a duty.
@@ -449,5 +494,6 @@ public sealed record SourceLines(string Name, uint IconId, IReadOnlyList<SourceL
 /// <summary>A line of a source: a destination of a voyage, a retainer venture.</summary>
 /// <param name="Lead">What it asks for: the rank the vessel needs, "Rank 4"; the level of the retainer, "Lv. 50". Empty when it asks for nothing.</param>
 /// <param name="Name">The sector, "The Ivory Shoals"; the venture, "Field Exploration XIII".</param>
-/// <param name="Tail">What is written fainter after the name: the map the sector of a submarine is on, "Deep-sea Site"; the class of the retainer and the share of the ventures that brought the item back, "Miner - 1.9%". Empty when there is none.</param>
-public sealed record SourceLine(string Lead, string Name, string Tail);
+/// <param name="Tail">What is written fainter after the name: the class of the retainer and the share of the ventures that brought the item back, "Miner - 1.9%". Empty when there is none.</param>
+/// <param name="Group">What is written fainter before the name, the names lined up after it: the map the sector of a submarine is on, "Deep-sea Site". Empty when there is none.</param>
+public sealed record SourceLine(string Lead, string Name, string Tail, string Group = "");

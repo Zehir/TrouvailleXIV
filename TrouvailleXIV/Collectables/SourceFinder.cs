@@ -9,8 +9,10 @@ namespace TrouvailleXIV.Collectables;
 
 /// <summary>
 /// Works out where each collectable comes from: first from the game's own sheets, then from
-/// the supplemental data set. When several sources exist, the lowest priority number wins
-/// (achievement, then quest or event, then duty, online store, shop, recipe, and the rest).
+/// the supplemental data set. An entry keeps every source found for it: the one with the lowest
+/// priority number (achievement, then quest or event, then duty, online store, shop, recipe,
+/// and the rest) is its own, and each of the others an alternate of it
+/// (<see cref="Collectable.Alternates"/>), in the same order.
 /// </summary>
 internal static class SourceFinder
 {
@@ -29,57 +31,115 @@ internal static class SourceFinder
     // How many treasure dungeons Location names for an entry found in several: what a cell holds.
     private const int MaxDungeonPlaces = 3;
 
+    // The priority of a shop, whatever it sells for: two shops that take the same currency are one source.
+    private const int ShopPriority = 30;
+
+    // How many sources of one type an entry keeps: the others say little more, and each is a row of the table.
+    private const int MaxSourcesOfType = 3;
+
+    /// <summary>A source found for an entry, before the entry or one of its alternates is given it.</summary>
+    private sealed class Found
+    {
+        public required int Priority { get; init; }
+        public required SourceType Type { get; init; }
+        public required bool TimeLimited { get; init; }
+
+        /// <summary>What tells it from the other sources of its type: two sources with the same key are one.</summary>
+        public required string Key { get; init; }
+        public required string Detail { get; set; }
+        public Price? Price { get; set; }
+        public IReadOnlyList<Place> Places { get; set; } = [];
+        public IReadOnlyList<uint> Duties { get; set; } = [];
+        public IReadOnlyList<SourceItem> Items { get; set; } = [];
+        public uint Quest { get; init; }
+        public uint Recipe { get; init; }
+        public uint RecipeJob { get; init; }
+        public SourceLines? Lines { get; init; }
+
+        public void Apply(Collectable c)
+        {
+            c.SourceType = Type;
+            c.SourceDetail = Detail;
+            c.Price = Price;
+            c.Places = Places;
+            c.TimeLimited = TimeLimited;
+            c.SourceDuties = Duties;
+            c.SourceQuestId = Quest;
+            c.SourceRecipe = Recipe;
+            c.SourceRecipeJob = Recipe != 0 ? RecipeJob : 0;
+            c.SourceLines = Lines;
+            c.SourceItems = Items;
+        }
+    }
+
     // How the script parameters of a quest that hold a mount start: "MOUNT0", "MOUNT_KIRIN"...
     private const string MountParameter = "MOUNT";
 
     public static void Fill(CollectableCatalog catalog, IDataManager data, IPluginLog log)
     {
         var byItem = catalog.All.Where(c => c.ItemId != 0).ToLookup(c => c.ItemId);
-        var rank = new Dictionary<Collectable, int>();
+        var found = new Dictionary<Collectable, List<Found>>();
         var items = data.GetExcelSheet<Item>();
 
         // The duty is the ContentFinderCondition row of a source that is a duty, 0 for any other source.
         void Set(Collectable c, int priority, SourceType type, string detail, bool timeLimited = false, uint duty = 0, Price? price = null, IReadOnlyList<Place>? places = null, uint quest = 0, uint recipe = 0, uint recipeJob = 0, SourceLines? lines = null, IReadOnlyList<SourceItem>? from = null)
         {
-            if (rank.TryGetValue(c, out var current) && current <= priority)
+            if (!found.TryGetValue(c, out var sources))
+                found[c] = sources = [];
+
+            // Two sources of one type are the same one when both are a duty, a recipe or a shop that
+            // takes the same currency, and otherwise when they read the same.
+            var key = duty != 0 ? "duty"
+                : recipe != 0 ? "recipe"
+                : priority == ShopPriority ? $"shop{price?.ItemId ?? 0}"
+                : $"{detail}\n{string.Join(',', (from ?? []).Select(map => map.ItemId))}";
+
+            if (sources.FirstOrDefault(s => s.Type == type && s.TimeLimited == timeLimited && s.Key == key) is { } same)
             {
-                // Sold in another shop of the same kind as well: the first one whose place is known is the one shown.
-                if (current == priority && places is { Count: > 0 } && c.Places.Count == 0 && c.SourceType == type && c.TimeLimited == timeLimited)
+                // Sold in another shop for the same currency as well, or handed over by an NPC: the first one whose place is known is the one shown.
+                if (duty == 0 && places is { Count: > 0 } && same.Places.Count == 0)
                 {
-                    c.SourceDetail = detail;
-                    c.Price = price;
-                    c.Places = places;
+                    same.Detail = detail;
+                    same.Price = price;
+                    same.Places = places;
                 }
 
-                // Dropped in another duty as well: the first one stays the source shown, and it belongs to both.
-                if (current == priority && duty != 0 && c.SourceDuties.Count > 0 && !c.SourceDuties.Contains(duty))
+                // Dropped in another duty of the same type as well: the first one stays the source shown, and it belongs to both.
+                if (duty != 0 && !same.Duties.Contains(duty))
                 {
-                    c.SourceDuties = [.. c.SourceDuties, duty];
+                    same.Duties = [.. same.Duties, duty];
 
                     // Another treasure dungeon: it is one more place, and its maps are named with the others.
-                    if (from is { Count: > 0 } && c.SourceItems.Count > 0)
+                    if (from is { Count: > 0 } && same.Items.Count > 0)
                     {
-                        if (places != null && c.Places.Count < MaxDungeonPlaces)
-                            c.Places = [.. c.Places, .. places];
-                        c.SourceItems = [.. c.SourceItems, .. from.Where(map => c.SourceItems.All(known => known.ItemId != map.ItemId))];
+                        if (places != null && same.Places.Count < MaxDungeonPlaces)
+                            same.Places = [.. same.Places, .. places];
+                        same.Items = [.. same.Items, .. from.Where(map => same.Items.All(known => known.ItemId != map.ItemId))];
                     }
                 }
 
                 return;
             }
 
-            rank[c] = priority;
-            c.SourceType = type;
-            c.SourceDetail = detail;
-            c.Price = price;
-            c.Places = places ?? [];
-            c.TimeLimited = timeLimited;
-            c.SourceDuties = duty != 0 ? [duty] : [];
-            c.SourceQuestId = quest;
-            c.SourceRecipe = recipe;
-            c.SourceRecipeJob = recipe != 0 ? recipeJob : 0;
-            c.SourceLines = lines;
-            c.SourceItems = from ?? [];
+            if (sources.Count(s => s.Type == type) >= MaxSourcesOfType)
+                return;
+
+            sources.Add(new Found
+            {
+                Priority = priority,
+                Type = type,
+                TimeLimited = timeLimited,
+                Key = key,
+                Detail = detail,
+                Price = price,
+                Places = places ?? [],
+                Duties = duty != 0 ? [duty] : [],
+                Items = from ?? [],
+                Quest = quest,
+                Recipe = recipe,
+                RecipeJob = recipeJob,
+                Lines = lines,
+            });
         }
 
         void SetItem(uint itemId, int priority, SourceType type, string detail, bool timeLimited = false, uint duty = 0, Price? price = null, IReadOnlyList<Place>? places = null, uint quest = 0, uint recipe = 0, uint recipeJob = 0, SourceLines? lines = null, IReadOnlyList<SourceItem>? from = null)
@@ -138,7 +198,7 @@ internal static class SourceFinder
 
                 foreach (var parameter in row.QuestParams)
                 {
-                    if (!mountsWithoutItem.TryGetValue(parameter.ScriptArg, out var mount) || rank.ContainsKey(mount)
+                    if (!mountsWithoutItem.TryGetValue(parameter.ScriptArg, out var mount) || found.ContainsKey(mount)
                         || !parameter.ScriptInstruction.ExtractText().StartsWith(MountParameter, System.StringComparison.Ordinal))
                         continue;
 
@@ -214,7 +274,7 @@ internal static class SourceFinder
                         // The name of a shop is the line of a menu, "Items", "Purchase Items": it says nothing
                         // next to a price, and is kept only when the currency is not known.
                         var named = price != null ? string.Empty : shopName;
-                        SetItem(itemId, 30, type, Join(named, amount), seasonal, price: price, places: ShopPlaces(shop.RowId));
+                        SetItem(itemId, ShopPriority, type, Join(named, amount), seasonal, price: price, places: ShopPlaces(shop.RowId));
                     }
                 }
             }
@@ -237,7 +297,7 @@ internal static class SourceFinder
                     var seasonal = shop is { FestivalId: not 0 };
                     var cost = items.GetRowOrDefault(itemId)?.PriceMid ?? 0;
                     var price = cost > 0 ? new Price(Number(cost), gilName, gil?.Icon ?? 0, Loc.Gil(Number(cost)), gil != null ? GilItem : 0) : null;
-                    SetItem(itemId, 30, seasonal ? SourceType.Event : SourceType.Purchase, price != null ? string.Empty : shop?.Name.ExtractText() ?? string.Empty, seasonal, price: price, places: ShopPlaces(shopItems.RowId));
+                    SetItem(itemId, ShopPriority, seasonal ? SourceType.Event : SourceType.Purchase, price != null ? string.Empty : shop?.Name.ExtractText() ?? string.Empty, seasonal, price: price, places: ShopPlaces(shopItems.RowId));
                 }
             }
         });
@@ -245,7 +305,7 @@ internal static class SourceFinder
         CollectableCatalog.Section(log, "recipe sources", () =>
         {
             // The recipe, as the crafting log names it, then the class that crafts it and its level.
-            // Of the recipes of several classes for one item, the first is the one shown.
+            // Of the recipes of several classes for one item, the first is the one kept.
             var jobs = data.GetExcelSheet<ClassJob>();
             foreach (var row in data.GetExcelSheet<Recipe>())
             {
@@ -274,18 +334,34 @@ internal static class SourceFinder
             foreach (var card in catalog.Of(CollectionKind.TripleTriadCards))
             {
                 var hint = Clean(residents.GetRowOrDefault(card.Id)?.AcquisitionType.ValueNullable?.Text.ValueNullable?.Text.ExtractText() ?? string.Empty).TrimEnd(':');
-                if (hint.Length > 0)
+                // The hint of a card with a source says the same with fewer words: it is not a source more.
+                if (hint.Length > 0 && !found.ContainsKey(card))
                     Set(card, 90, SourceType.Other, hint);
+            }
+        });
+
+        CollectableCatalog.Section(log, "alternate sources", () =>
+        {
+            // The source with the lowest priority is the one of the entry, the first found among equals.
+            // Each of the others goes to an alternate: by now the entry holds everything else they share.
+            foreach (var (c, sources) in found)
+            {
+                var target = c;
+                foreach (var source in sources.OrderBy(s => s.Priority))
+                {
+                    source.Apply(target ?? c.AddAlternate());
+                    target = null;
+                }
             }
         });
 
         CollectableCatalog.Section(log, "duty loot", () =>
         {
-            // Each duty gets the collectables whose source it is, by its row id, in the order of the collections.
+            // Each duty gets the collectables one of whose sources it is, by its row id, in the order of the collections.
             var loot = new Dictionary<uint, List<Collectable>>();
             foreach (var c in catalog.All)
             {
-                foreach (var duty in c.SourceDuties)
+                foreach (var duty in c.Sources.SelectMany(source => source.SourceDuties).Distinct())
                 {
                     if (!loot.TryGetValue(duty, out var list))
                         loot[duty] = list = [];

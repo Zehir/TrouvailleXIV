@@ -77,6 +77,12 @@ public sealed partial class CollectableCatalog
 
     public IEnumerable<Collectable> All => Kinds.SelectMany(k => byKind[k]);
 
+    /// <summary>Every entry under each of its sources: the entry, then its alternates. What the table has a row for.</summary>
+    public IEnumerable<Collectable> AllSources => All.SelectMany(c => c.Sources);
+
+    /// <summary>The entries of a kind under each of their sources.</summary>
+    public IEnumerable<Collectable> SourcesOf(CollectionKind kind) => byKind[kind].SelectMany(c => c.Sources);
+
     /// <summary>The kinds with at least one entry: the others are not shown anywhere.</summary>
     public IReadOnlyList<CollectionKind> KindsPresent { get; private set; } = [];
 
@@ -139,7 +145,7 @@ public sealed partial class CollectableCatalog
         SourceFinder.Fill(catalog, data, log);
 
         // The quest a source names, as the entry the quests collection has of it.
-        foreach (var c in catalog.All)
+        foreach (var c in catalog.AllSources)
         {
             if (c.SourceQuestId != 0)
                 c.SourceQuest = catalog.QuestEntry(c.SourceQuestId);
@@ -147,7 +153,7 @@ public sealed partial class CollectableCatalog
 
         // The duty of each entry, when the Duty Finder has it: a drop can come from a duty it does not list.
         var finderDuties = data.GetExcelSheet<ContentFinderCondition>();
-        foreach (var c in catalog.All)
+        foreach (var c in catalog.AllSources)
         {
             var duty = c.Kind == CollectionKind.Duties ? c.Id : c.SourceDuties.Count > 0 ? c.SourceDuties[0] : 0;
             if (duty != 0 && finderDuties.GetRowOrDefault(duty) is { } row && (row.IsInDutyFinder || row.HighEndDuty))
@@ -157,7 +163,7 @@ public sealed partial class CollectableCatalog
         // Where the duty of each entry is entered from, when the entry has no place of its own: the
         // duty itself, or the duties it drops in, the ones that share an entrance counted once.
         var entrances = catalog.LocateDuties();
-        foreach (var c in catalog.All)
+        foreach (var c in catalog.AllSources)
         {
             if (c.Places.Count > 0 || (c.Kind != CollectionKind.Duties && c.SourceDuties.Count == 0))
                 continue;
@@ -169,7 +175,7 @@ public sealed partial class CollectableCatalog
         }
 
         catalog.KindsPresent = Kinds.Where(k => catalog.byKind[k].Count > 0).ToList();
-        catalog.SourceTypesPresent = catalog.All.Select(c => c.SourceType).Distinct()
+        catalog.SourceTypesPresent = catalog.AllSources.Select(c => c.SourceType).Distinct()
             .OrderBy(s => s == SourceType.Unknown).ThenBy(Loc.Source, Loc.Comparer).ToList();
         catalog.SourceGroupsPresent = catalog.SourceTypesPresent.Where(s => SourceGroups.Of(s) != null)
             .GroupBy(s => SourceGroups.Of(s)!.Value).Where(g => g.Count() > 1).OrderBy(g => g.Key)
@@ -193,17 +199,17 @@ public sealed partial class CollectableCatalog
                 _ => 3,
             };
 
-        catalog.CurrenciesPresent = catalog.All.Where(c => c.Price is { ItemId: not 0 })
+        catalog.CurrenciesPresent = catalog.AllSources.Where(c => c.Price is { ItemId: not 0 })
             .GroupBy(c => c.Price!.ItemId)
             .Select(g => (Group: CurrencyGroup(g.Key), Price: g.First().Price!, Sources: g.Select(c => c.SourceType).ToHashSet()))
             .OrderBy(o => o.Group).ThenBy(o => o.Price.Currency, Loc.Comparer)
             .Select(o => new CurrencyOption(o.Price.ItemId, Loc.Capitalized(o.Price.Currency), o.Price.IconId, currencyGroups[o.Group], o.Sources))
             .ToList();
         catalog.KindsWithTradeable = Kinds.Where(k => catalog.byKind[k].Any(c => c.Tradeable)).ToHashSet();
-        catalog.KindsWithPlaces = Kinds.Where(k => catalog.byKind[k].Any(c => c.Places.Count > 0)).ToHashSet();
+        catalog.KindsWithPlaces = Kinds.Where(k => catalog.SourcesOf(k).Any(c => c.Places.Count > 0)).ToHashSet();
         catalog.KindsWithProgress = Kinds.Where(k => catalog.byKind[k].Any(c => c.Progress != null)).ToHashSet();
         catalog.KindsWithCurrency = Kinds.Where(k => catalog.byKind[k].Any(c => c.Currency != null)).ToHashSet();
-        catalog.KindsWithSources = Kinds.Where(k => catalog.byKind[k].Select(c => c.SourceType).Distinct().Skip(1).Any()).ToHashSet();
+        catalog.KindsWithSources = Kinds.Where(k => catalog.SourcesOf(k).Select(c => c.SourceType).Distinct().Skip(1).Any()).ToHashSet();
         catalog.KindsWithVendors = Kinds.Where(k => catalog.byKind[k].Any(c => c.Vendors.Count > 0)).ToHashSet();
         return catalog;
     }

@@ -12,6 +12,7 @@ using Dalamud.Interface;
 using Dalamud.Interface.ImGuiNotification;
 using Dalamud.Interface.Textures;
 using Dalamud.Interface.Utility;
+using Dalamud.Interface.Utility.Raii;
 using Dalamud.Interface.Windowing;
 using TrouvailleXIV.Collectables;
 using TrouvailleXIV.Localization;
@@ -41,8 +42,33 @@ public sealed class MainWindow : Window
         /// <summary>Duties only: those of the total the character can enter, completed or not.</summary>
         public int Unlocked;
 
-        /// <summary>Items passing every filter, in display order.</summary>
+        /// <summary>Items passing every filter, in the order of the collection: what the grid shows, and what is counted as shown.</summary>
         public List<Collectable> Visible = [];
+
+        /// <summary>
+        /// The rows of the table, in display order: each of those items under each of its sources
+        /// that passes the filters, so an item with several sources has several rows.
+        /// </summary>
+        public List<Collectable> Rows { get; private set; } = [];
+
+        /// <summary>
+        /// For each row, the number of the run of rows of one item it is in, counted from the top:
+        /// the rows of an item that follow each other are striped as one.
+        /// </summary>
+        public List<int> Runs { get; private set; } = [];
+
+        public void SetRows(List<Collectable> rows)
+        {
+            Rows = rows;
+            Runs = new List<int>(rows.Count);
+            var run = -1;
+            for (var i = 0; i < rows.Count; i++)
+            {
+                if (i == 0 || rows[i].Entry != rows[i - 1].Entry)
+                    run++;
+                Runs.Add(run);
+            }
+        }
     }
 
     private static readonly TimeSpan OwnedRefreshInterval = TimeSpan.FromSeconds(2);
@@ -108,6 +134,9 @@ public sealed class MainWindow : Window
     private IDisposable? themeScope;
     private DateTime nextOwnedRefresh = DateTime.MinValue;
     private bool dirty = true;
+
+    // The item whose row was under the mouse on the last frame: its other rows are lit with it.
+    private Collectable? hoveredEntry;
 
     // The item whose context menu is open, and whether it was asked for on this frame.
     private Collectable? contextItem;
@@ -367,7 +396,12 @@ public sealed class MainWindow : Window
         kindsWithSources = catalog.KindsWithSources;
         foreach (var kind in kinds)
         {
-            var scope = catalog.Of(kind).Where(InScope).ToList();
+            // The filters are asked of each source of an entry: an entry is kept when one of them passes,
+            // with a row for each that does, and is counted once.
+            var rows = catalog.SourcesOf(kind).Where(InScope).ToList();
+            if (show != Show.All)
+                rows = rows.Where(c => c.Owned == (show == Show.Owned)).ToList();
+            var scope = catalog.Of(kind).Where(c => c.Sources.Any(InScope)).ToList();
             var slice = new Slice
             {
                 Total = scope.Count,
@@ -375,6 +409,7 @@ public sealed class MainWindow : Window
                 Unlocked = kind == CollectionKind.Duties ? scope.Count(c => c.DutyUnlocked) : 0,
                 Visible = show == Show.All ? scope : scope.Where(c => c.Owned == (show == Show.Owned)).ToList(),
             };
+            slice.SetRows(rows);
             slices[kind] = slice;
 
             // A single section says no more than the collection does.
@@ -386,12 +421,14 @@ public sealed class MainWindow : Window
             foreach (var section in sections)
             {
                 var part = scope.Where(c => c.Section == section).ToList();
-                sectionSlices[section] = new Slice
+                var sectionSlice = new Slice
                 {
                     Total = part.Count,
                     Owned = part.Count(c => c.Owned),
                     Visible = slice.Visible.Where(c => c.Section == section).ToList(),
                 };
+                sectionSlice.SetRows(rows.Where(c => c.Section == section).ToList());
+                sectionSlices[section] = sectionSlice;
             }
         }
 
@@ -429,10 +466,12 @@ public sealed class MainWindow : Window
             _ => (a, b) => Loc.Comparer.Compare(a.Name, b.Name),
         };
 
+        // The sort keeps the order of the rows it finds equal: the rows of one item stay together,
+        // its own source first, under a sort on what they share (its number, its name, its patch).
         var shown = Shown(kind);
-        var list = shown.Visible;
+        var list = shown.Rows;
         var sorted = sortAscending ? list.OrderBy(c => c, Comparer<Collectable>.Create(compare)) : list.OrderByDescending(c => c, Comparer<Collectable>.Create(compare));
-        shown.Visible = sorted.ToList();
+        shown.SetRows(sorted.ToList());
     }
 
     /// <summary>How many times the entry can still be done before the next reset, -1 when nothing limits it or it is not open yet.</summary>
@@ -1293,7 +1332,7 @@ public sealed class MainWindow : Window
                 DrawIcons(slice.Visible);
                 break;
             case CollectionView.Table:
-                DrawTable(kind, slice.Visible);
+                DrawTable(kind, slice);
                 break;
         }
     }
@@ -1358,8 +1397,12 @@ public sealed class MainWindow : Window
     /// <summary>Where the last column of each table starts, from the left of the table: the width of the columns before it.</summary>
     private readonly Dictionary<CollectionKind, float> lastColumnStart = [];
 
-    private void DrawTable(CollectionKind kind, List<Collectable> items)
+    /// <summary>How much of its opacity a row keeps of what the row above it already shows: the same item, under another source.</summary>
+    private const float RepeatedAlpha = 0.4f;
+
+    private void DrawTable(CollectionKind kind, Slice slice)
     {
+        var items = slice.Rows;
         var cards = kind == CollectionKind.TripleTriadCards;
         var duties = kind == CollectionKind.Duties;
         // The sizing policy is named: the default one changes with ScrollX, which would reset the widths.
@@ -1496,7 +1539,27 @@ public sealed class MainWindow : Window
         if (mouseY < ImGui.GetWindowPos().Y + ImGui.GetTextLineHeight() + (cellPadding * 2))
             mouseY = float.MinValue;
 
+        // The stripes go by item, not by row: the rows of one item that follow each other are one block.
+        var stripe = ImGui.GetColorU32(ImGuiCol.TableRowBg);
+        var stripeAlt = ImGui.GetColorU32(ImGuiCol.TableRowBgAlt);
+
+        // What a row repeats of the row above is drawn fainter, while this is on.
+        var faded = false;
+        var fullAlpha = ImGui.GetStyle().Alpha;
+        void Fade(bool on)
+        {
+            if (on == faded)
+                return;
+
+            if (on)
+                ImGui.PushStyleVar(ImGuiStyleVar.Alpha, fullAlpha * RepeatedAlpha);
+            else
+                ImGui.PopStyleVar();
+            faded = on;
+        }
+
         // Only the rows on screen are drawn. The clipper measures the first row and takes the others to be as tall.
+        Collectable? hoveredNow = null;
         var clipper = ImGui.ImGuiListClipper();
         clipper.Begin(items.Count);
         while (clipper.Step())
@@ -1504,19 +1567,38 @@ public sealed class MainWindow : Window
             for (var index = clipper.DisplayStart; index < clipper.DisplayEnd; index++)
             {
                 var item = items[index];
+                var entry = item.Entry;
+
+                // The same item as the row above, under another of its sources.
+                var repeated = index > 0 && items[index - 1].Entry == entry;
                 ImGui.TableNextRow();
+                ImGui.TableSetBgColor(ImGuiTableBgTarget.RowBg0, slice.Runs[index] % 2 == 0 ? stripe : stripeAlt);
+
+                // The rows of one item have the same ids without this.
+                using var rowId = ImRaii.PushId(item.SourceNumber);
                 ImGui.TableNextColumn();
                 var rowTop = ImGui.GetCursorScreenPos().Y - cellPadding;
                 if (mouseY >= rowTop && mouseY < rowTop + rowHeight)
                 {
                     ImGui.TableSetBgColor(ImGuiTableBgTarget.RowBg1, Theme.U32(Theme.Secondary, 0.12f));
                     ContextMenuOnRightClick(item);
+                    hoveredNow = entry;
+                }
+                else if (entry == hoveredEntry)
+                {
+                    // Another row of the item under the mouse, wherever the sort put it.
+                    ImGui.TableSetBgColor(ImGuiTableBgTarget.RowBg1, Theme.U32(Theme.Secondary, 0.06f));
                 }
 
+                Fade(repeated);
                 CentredOnIcon(iconOffset);
                 Icon(item, iconSize, dimIfMissing: true);
                 if (ImGui.IsItemHovered())
+                {
+                    Fade(false);
                     Tooltip(item);
+                    Fade(repeated);
+                }
 
                 ImGui.TableNextColumn();
                 CentredOnIcon(textOffset);
@@ -1530,17 +1612,33 @@ public sealed class MainWindow : Window
 
                     // An entry an item unlocks: its name opens the tooltip of that item. The icon keeps the one of the entry.
                     if (item.ItemId != 0 && ImGui.IsItemHovered())
+                    {
+                        Fade(false);
                         ItemTooltip(item.ItemId);
+                    }
+                }
+
+                // What follows the name is of the row, not of the item: never fainter.
+                Fade(false);
+                if (item.SourceCount > 1)
+                {
+                    // Which of the sources of the item the row is: "2/3". Hovering it lists them all.
+                    ImGui.SameLine(0, 6 * Scale);
+                    Theme.Badge($"{item.SourceNumber}/{item.SourceCount}", Theme.Secondary);
+                    if (ImGui.IsItemHovered())
+                        SourcesTooltip(entry);
                 }
 
                 if (item.TimeLimited)
                 {
-                    // An hourglass after the name of an entry that is time limited.
+                    // An hourglass after the name of an entry whose source is time limited.
                     ImGui.SameLine(0, 6 * Scale);
                     Theme.Icon(FontAwesomeIcon.HourglassHalf, Theme.Warn);
                     if (ImGui.IsItemHovered())
                         ImGui.SetTooltip(Loc.TimeLimited);
                 }
+
+                Fade(repeated);
 
                 ImGui.TableNextColumn();
                 CentredOnIcon(textOffset);
@@ -1615,6 +1713,7 @@ public sealed class MainWindow : Window
 
                 if (hasSource)
                 {
+                    Fade(false);
                     ImGui.TableNextColumn();
                     CentredOnIcon(iconOffset);
                     SourceIcon(item.SourceType, iconSize);
@@ -1622,11 +1721,15 @@ public sealed class MainWindow : Window
 
                 if (hasTradeable)
                 {
+                    Fade(repeated);
                     ImGui.TableNextColumn();
                     CentredOnIcon(textOffset);
                     if (item.Tradeable)
                         Theme.Icon(FontAwesomeIcon.Check, Theme.TextMuted);
                 }
+
+                // From here on, the source of the row.
+                Fade(false);
 
                 if (huntingLog)
                 {
@@ -1692,6 +1795,21 @@ public sealed class MainWindow : Window
         clipper.End();
         clipper.Destroy();
         ImGui.EndTable();
+        hoveredEntry = hoveredNow;
+    }
+
+    /// <summary>The tooltip of the "2/3" of a row: every source of the item, as the tooltip of the item shows them.</summary>
+    private static void SourcesTooltip(Collectable entry)
+    {
+        ImGui.BeginTooltip();
+        ImGui.TextColored(Theme.TextMuted, Loc.SourceCount(entry.SourceCount));
+        foreach (var source in entry.Sources)
+        {
+            ImGui.Separator();
+            TooltipSource(source);
+        }
+
+        ImGui.EndTooltip();
     }
 
     // ---------------------------------------------------------------- shared pieces
@@ -1811,8 +1929,11 @@ public sealed class MainWindow : Window
         }
     }
 
-    /// <summary>The room between two lines of <see cref="DrawSourceItemsBox"/>.</summary>
-    private static float SourceItemLineGap => MathF.Round(3 * Scale);
+    /// <summary>
+    /// The room between two lines of a cell that lists things one under the other: the treasure
+    /// maps, the destinations of a voyage, the retainer ventures, the quests of a society.
+    /// </summary>
+    private static float LineGap => MathF.Round(3 * Scale);
 
     /// <summary>
     /// The items a source starts from in a cell, the treasure maps: its lines in a box as tall as
@@ -1822,7 +1943,7 @@ public sealed class MainWindow : Window
     private static void DrawSourceItemsBox(Collectable item, float width, float height)
     {
         // A little room between the lines: the icons, as tall as the text, would touch.
-        var gap = SourceItemLineGap;
+        var gap = LineGap;
         ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, new Vector2(ImGui.GetStyle().ItemSpacing.X, gap));
         if (ImGui.BeginChild($"##from{item.Kind}{item.Id}", new Vector2(width, height)))
         {
@@ -1943,12 +2064,12 @@ public sealed class MainWindow : Window
     /// <param name="width">The width of the box: that of the column, so the scroll bars line up on its right.</param>
     private static void DrawQuestSteps(Collectable item, float width, float height)
     {
-        var line = ImGui.GetTextLineHeight();
+        // A little room between the lines, as in every cell that lists things one under the other.
+        var line = ImGui.GetTextLineHeight() + LineGap;
         var numberWidth = QuestRankWidth(item);
         var nameAt = numberWidth + DetailGap + CurrencyIconSize + DetailGap;
 
-        // The lines touch: the box holds a whole number of them.
-        ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, new Vector2(ImGui.GetStyle().ItemSpacing.X, 0));
+        ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, new Vector2(ImGui.GetStyle().ItemSpacing.X, LineGap));
         if (ImGui.BeginChild($"##questSteps{item.Kind}{item.Id}", new Vector2(width, height)))
         {
             var index = 0;
@@ -2010,11 +2131,12 @@ public sealed class MainWindow : Window
     /// </summary>
     private static void DrawSourceLinesBox(Collectable item, SourceLines source, float width, float height)
     {
-        // The lines touch: the box holds a whole number of them.
-        ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, new Vector2(ImGui.GetStyle().ItemSpacing.X, 0));
+        // A little room between the lines, as in every cell that lists things one under the other.
+        var gap = LineGap;
+        ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, new Vector2(ImGui.GetStyle().ItemSpacing.X, gap));
         if (ImGui.BeginChild($"##lines{item.Kind}{item.Id}", new Vector2(width, height)))
         {
-            var spare = height - (source.Lines.Count * ImGui.GetTextLineHeight());
+            var spare = height - (source.Lines.Count * ImGui.GetTextLineHeight()) - ((source.Lines.Count - 1) * gap);
             if (spare > 0)
                 ImGui.SetCursorPosY(MathF.Round(spare / 2));
             DrawSourceLines(source, interactive: true);
@@ -2028,9 +2150,9 @@ public sealed class MainWindow : Window
     /// A source written on several lines, the lowest ranks or levels first: a voyage, one
     /// destination per line; a retainer venture, one venture per line. The icon of the source,
     /// which stands for its kind and names it when hovered, what the line asks for (the rank of
-    /// the vessel, the level of the retainer), lined up on the right, its name (the sector, the
-    /// venture), then its tail, fainter (the map, the class and the chance). In a cell, what is
-    /// too long for the room left is cut.
+    /// the vessel, the level of the retainer), lined up on the right, its group, fainter (the map of
+    /// a submarine), its name (the sector, the venture), the names lined up, then its tail, fainter
+    /// (the class and the chance). In a cell, what is too long for the room left is cut.
     /// </summary>
     private static void DrawSourceLines(SourceLines source, bool interactive)
     {
@@ -2039,7 +2161,9 @@ public sealed class MainWindow : Window
         var gap = DetailGap * 2;
 
         // Lines that ask for nothing have no column to keep for it.
-        var nameOffset = leadWidth > 0 ? leadWidth + gap : 0f;
+        var groupOffset = leadWidth > 0 ? leadWidth + gap : 0f;
+        var groupWidth = source.Lines.Max(l => ImGui.CalcTextSize(l.Group).X);
+        var nameOffset = groupOffset + (groupWidth > 0 ? groupWidth + gap : 0f);
         foreach (var line in source.Lines)
         {
             var left = ImGui.GetCursorPosX();
@@ -2056,6 +2180,13 @@ public sealed class MainWindow : Window
             {
                 ImGui.SetCursorPosX(left + leadWidth - ImGui.CalcTextSize(line.Lead).X);
                 ImGui.TextColored(Theme.TextFaint, line.Lead);
+                ImGui.SameLine(0, 0);
+            }
+
+            if (line.Group.Length > 0)
+            {
+                ImGui.SetCursorPosX(left + groupOffset);
+                ImGui.TextColored(Theme.TextFaint, line.Group);
                 ImGui.SameLine(0, 0);
             }
 
@@ -2104,10 +2235,11 @@ public sealed class MainWindow : Window
 
     /// <summary>
     /// The tallest source of a collection: the lists draw only the rows on screen, which have to
-    /// be as tall as each other. Two lines where entries have places, one elsewhere.
+    /// be as tall as each other. Two lines where entries have places, with the room two lines that
+    /// follow each other have between them, one elsewhere.
     /// </summary>
     private float SourceDetailHeight(CollectionKind kind)
-        => ImGui.GetTextLineHeight() * (kindsWithPlaces.Contains(kind) ? 2 : 1);
+        => kindsWithPlaces.Contains(kind) ? (ImGui.GetTextLineHeight() * 2) + LineGap : ImGui.GetTextLineHeight();
 
     /// <summary>The icon of a currency: as high as the line of text it sits in.</summary>
     private static float CurrencyIconSize => ImGui.GetTextLineHeight();
@@ -2633,11 +2765,25 @@ public sealed class MainWindow : Window
         // The patch next to the state, or the expansion when the patch is not known.
         var patch = item.Patch != null ? Loc.PatchNumber(PatchLabel(item.Patch))
             : item.Expansion != 0 ? Loc.Expansion(item.Expansion) : string.Empty;
-        if (patch.Length > 0)
+        // The state, then the patch and the other attributes, as badges side by side.
+        void Attribute(string label, Vector4 color)
         {
             ImGui.SameLine(0, 4 * Scale);
-            Theme.Badge(patch, Theme.Secondary);
+            Theme.Badge(label, color);
         }
+
+        if (patch.Length > 0)
+            Attribute(patch, Theme.Secondary);
+        if (item.CardStars > 0)
+            Attribute($"{item.CardType}, {Loc.Stars(item.CardStars)}", Theme.TextMuted);
+        if (item.LogEntry.Length > 0)
+            Attribute(item.LogEntry, Theme.TextMuted);
+        if (item.Tradeable)
+            Attribute(Loc.Tradeable, Theme.Good);
+        if (item.Entry.Sources.All(source => source.TimeLimited))
+            Attribute(Loc.TimeLimited, Theme.Warn);
+        if (item.Unobtainable)
+            Attribute(Loc.NoLongerObtainable, Theme.Bad);
 
         ImGui.EndGroup();
 
@@ -2653,28 +2799,13 @@ public sealed class MainWindow : Window
 
         ImGui.Separator();
 
-        TooltipSource(item);
-
-        // The other attributes, as badges side by side.
-        var first = true;
-        void Attribute(string label, Vector4 color)
+        // Every source of the entry, its own first, a line between two: the grid has this tooltip alone to show them.
+        foreach (var source in item.Entry.Sources)
         {
-            if (!first)
-                ImGui.SameLine(0, 4 * Scale);
-            first = false;
-            Theme.Badge(label, color);
+            if (source != item.Entry)
+                ImGui.Separator();
+            TooltipSource(source);
         }
-
-        if (item.CardStars > 0)
-            Attribute($"{item.CardType}, {Loc.Stars(item.CardStars)}", Theme.TextMuted);
-        if (item.LogEntry.Length > 0)
-            Attribute(item.LogEntry, Theme.TextMuted);
-        if (item.Tradeable)
-            Attribute(Loc.Tradeable, Theme.Good);
-        if (item.TimeLimited)
-            Attribute(Loc.TimeLimited, Theme.Warn);
-        if (item.Unobtainable)
-            Attribute(Loc.NoLongerObtainable, Theme.Bad);
 
         if (item.DutyLoot.Count > 0)
             DutyLootList(item.DutyLoot);
@@ -2759,7 +2890,7 @@ public sealed class MainWindow : Window
 
     /// <summary>
     /// In the tooltip: the large picture of the item, no wider than the description and no taller
-    /// than <see cref="TooltipImageHeight"/>. Nothing is drawn until the picture is loaded.
+    /// than <see cref="TooltipImageHeight"/>, under a line. Nothing is drawn until the picture is loaded.
     /// </summary>
     private static void TooltipImage(uint imageId)
     {
@@ -2769,6 +2900,7 @@ public sealed class MainWindow : Window
 
         // Pictures come square, wide or tall: each is fitted in the same box, never enlarged past it.
         var fit = Math.Min(TooltipTextWidth * Scale / wrap.Width, TooltipImageHeight * Scale / wrap.Height);
+        ImGui.Separator();
         ImGui.Image(wrap.Handle, new Vector2(MathF.Round(wrap.Width * fit), MathF.Round(wrap.Height * fit)));
     }
 

@@ -17,7 +17,8 @@ namespace TrouvailleXIV.Collectables;
 internal static class SupplementalSources
 {
     /// <summary>
-    /// Records a source for every collectable unlocked by an item. The lowest priority wins.
+    /// Records a source for every collectable unlocked by an item. The lowest priority is the source
+    /// of the entry, the others those of its alternates.
     /// The duty is the ContentFinderCondition row of a source that is a duty, 0 for any other source.
     /// The lines are where the item comes back from, for a source that is a voyage or a retainer venture.
     /// The items the source starts from are the treasure maps, for a source that is a treasure hunt.
@@ -144,17 +145,28 @@ internal static class SupplementalSources
                     setItem(found.Key, 55, SourceType.TreasureHunt, string.Empty, from: maps);
             }
 
+            // The data set lists some loot twice: as loot, and under what the item it comes from is found in
+            // ("Pilgrim's Traverse"). The second says more, and is the one kept.
+            var placed = supplements.Where(row => row.ItemSupplementSource != ItemSupplementSource.Loot)
+                .Select(row => (row.ItemId, row.SourceItemId)).ToHashSet();
+
             foreach (var row in supplements)
             {
                 if (treasureMaps.Contains(row.SourceItemId))
                     continue;
+                if (row.ItemSupplementSource == ItemSupplementSource.Loot && placed.Contains((row.ItemId, row.SourceItemId)))
+                    continue;
 
-                var type = row.ItemSupplementSource switch
+                // What the container of the Island Sanctuary holds comes from the island, whatever the data set files it under.
+                var type = row.SourceItemId == ManualData.SanctuaryContainer ? SourceType.IslandSanctuary : row.ItemSupplementSource switch
                 {
                     ItemSupplementSource.PalaceOfTheDead or ItemSupplementSource.HeavenOnHigh or ItemSupplementSource.EurekaOrthos or ItemSupplementSource.PilgrimsTraverse => SourceType.DeepDungeon,
                     ItemSupplementSource.Anemos or ItemSupplementSource.Pagos or ItemSupplementSource.Pyros or ItemSupplementSource.Hydatos or ItemSupplementSource.Logogram => SourceType.Eureka,
                     ItemSupplementSource.Bozja => SourceType.Bozja,
                     ItemSupplementSource.Oizys or ItemSupplementSource.Auxesia => SourceType.CosmicExploration,
+
+                    // Found in an item that is opened: a coffer, a materiel container, a gift box.
+                    ItemSupplementSource.Coffer or ItemSupplementSource.Loot => SourceType.Coffer,
                     _ => SourceType.Other,
                 };
                 var from = items.GetRowOrDefault(row.SourceItemId)?.Name.ExtractText() ?? string.Empty;
@@ -170,7 +182,9 @@ internal static class SupplementalSources
                     ItemSupplementSource.Bozja => row.SourceItemId == ManualData.ZadnorLockbox ? ManualData.ZadnorZone : ManualData.BozjaZone,
                     ItemSupplementSource.Oizys => ManualData.OizysZone,
                     ItemSupplementSource.Auxesia => ManualData.AuxesiaZone,
-                    _ => 0,
+
+                    // The container of the Island Sanctuary is earned and opened on the island.
+                    _ => row.SourceItemId == ManualData.SanctuaryContainer ? ManualData.IslandSanctuaryZone : 0,
                 });
                 // A deep dungeon is entered through an NPC: that is its place, and the detail still names it.
                 var entrance = row.ItemSupplementSource switch
@@ -352,7 +366,7 @@ internal static class SupplementalSources
             var names = string.Join(", ", map.Select(d => $"{d.Name} ({Loc.RankNamed(d.Rank, string.Empty)})"));
             return map.Key.Length > 0 ? Loc.Labelled(map.Key, names) : names;
         });
-        var lines = known.Select(d => new SourceLine(Loc.RankNamed(d.Rank, string.Empty), d.Name, d.Map)).ToList();
+        var lines = known.Select(d => new SourceLine(Loc.RankNamed(d.Rank, string.Empty), d.Name, string.Empty, d.Map)).ToList();
         setItem(itemId, 60, SourceType.Voyages, $"{name} - {string.Join(" - ", maps)}", lines: new SourceLines(name, icon, lines));
     }
 

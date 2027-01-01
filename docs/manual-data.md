@@ -15,7 +15,7 @@ The constants that name a row or a value of a sheet once and for all (an `ItemAc
 | `ClientPatches` | The patch of the custom deliveries clients (`SatisfactionNpc` row) the data set dates wrong | A new client shows a wrong patch | The patch of the first thing the client asks for is shown |
 | `CurrencySources` | The currencies (`Item` rows) that say more about a shop than "Purchase": the `SourceType` a shop that takes one gets (PvP, hunts...) | A patch adds a currency of one of those kinds | The shop is a plain purchase |
 | `NumberedCurrencies` | The currencies the shops of `NumberedCurrencyShop` name by a number, with the item each is (poetics, scrips) | A patch changes the scrips or adds a number | The price has its amount alone, without the currency |
-| `CurrencyKeepers` | For a currency (`Item` row), the NPC (`ENpcResident` row) that keeps the shops paid in it, for the shops neither the sheets nor the data set tie to an NPC: the horrendous hoarder of the Island Sanctuary for both cowries | An entry sold for a currency of its own has an empty Location, its shop being opened by a script | The entry has its shop and its price in Where, without a place |
+| `CurrencyKeepers` | For a currency (`Item` row), the NPC (`ENpcResident` row) that keeps the shops paid in it, for the shops neither the sheets nor the data set tie to an NPC: the horrendous hoarder of the Island Sanctuary for both cowries and the vegetal voucher | An entry sold for a currency of its own has an empty Location, its shop being opened by a script | The entry has its shop and its price in Where, without a place |
 
 ## Texts that follow the data set
 
@@ -24,8 +24,8 @@ These are not tables of the game, but they are written by hand as well and fall 
 | Where | Holds | Until updated |
 |---|---|---|
 | `Loc.Supplement` and `Loc.FieldOpCoffer` in `TrouvailleXIV/Localization/Loc.Strings.cs` | The name of each kind of source the data set lists (`ItemSupplementSource`, `FieldOpType`), and the place some of them stand for | A new kind shows the name of its enum value, in English |
-| The switch of `ItemSupplementSource` in `SupplementalSources.cs` | The `SourceType` of each kind of source of the data set | A new kind is an Other source |
-| The zones of the kinds of source (`AnemosZone`...) and `ZadnorLockbox` in `ManualData.cs`, and the two switches of `SupplementalSources.cs` that use them | The zone (`TerritoryType` row) a kind of source of the data set stands for, which is the place of the entry; the item that tells the lockboxes of Zadnor from those of Bozja | A new kind has no place, and keeps its zone in Where |
+| The switch of `ItemSupplementSource` in `SupplementalSources.cs` | The `SourceType` of each kind of source of the data set: a deep dungeon, Eureka, Bozja, Cosmic Exploration, and Coffer for what is found in an item that is opened (the coffers and the loot) | A new kind is an Other source |
+| The zones of the kinds of source (`AnemosZone`...), `ZadnorLockbox`, `SanctuaryContainer` and `IslandSanctuaryZone` in `ManualData.cs`, and the two switches of `SupplementalSources.cs` that use them | The zone (`TerritoryType` row) a kind of source of the data set stands for, which is the place of the entry; the item that tells the lockboxes of Zadnor from those of Bozja; the container of the Island Sanctuary, which the data set files under no zone, and the island that is its place | A new kind has no place, and keeps its zone in Where |
 | The deep dungeons of the kinds of source (`PalaceOfTheDead`...) in `ManualData.cs`, and the switch of `SupplementalSources.cs` that uses them | The deep dungeon (`DeepDungeon` row) a kind of source of the data set stands for, whose entrance is the place of the entry | An entry found in a new deep dungeon has no place |
 
 ## Known gaps

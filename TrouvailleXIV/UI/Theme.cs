@@ -125,13 +125,15 @@ public static class Theme
     {
         SourceType.Achievement => 61830,
         SourceType.Bozja => 61838,
-        SourceType.CosmicExploration => 65112, // The Cosmocredit item
+        SourceType.CosmicExploration => 61852,
+        SourceType.IslandSanctuary => 61847,
+        SourceType.Coffer => 61843,
         SourceType.Crafting => 61816,
         SourceType.DeepDungeon => 61824,
         SourceType.Dungeon => 61801,
         SourceType.Duty => 61803, // Guildhests
         SourceType.Eureka => 61833,
-        SourceType.Event => 61848,
+        SourceType.Event => 61826,
         SourceType.Fate => 61809,
         SourceType.GoldSaucer => 61820,
         SourceType.Hunts => 61819,
