@@ -29,6 +29,7 @@ public sealed class CollectableCatalog
 
     private const uint OrchestrionRollIcon = 25945;
     private const uint CardIconOffset = 87000;
+    private const uint RetiredIcon = 786;
 
     public static readonly CollectionKind[] Kinds = Enum.GetValues<CollectionKind>();
 
@@ -164,7 +165,8 @@ public sealed class CollectableCatalog
 
         Section(log, "fashion accessories", () =>
         {
-            foreach (var row in data.GetExcelSheet<Ornament>().Where(r => r.RowId != 0 && r.Icon != 0).OrderBy(r => r.Order))
+            // The spectacles that became glasses in 7.0 are still in the sheet, with the "retired" icon.
+            foreach (var row in data.GetExcelSheet<Ornament>().Where(r => r.RowId != 0 && r.Icon != 0 && r.Icon != RetiredIcon).OrderBy(r => r.Order))
                 Add(CollectionKind.FashionAccessories, row.RowId, Title(row.Singular.ExtractText(), row.Pronoun), row.Icon, u => u.IsOrnamentUnlocked(row), ItemFor(FashionAccessoryAction, row.RowId));
         });
 
