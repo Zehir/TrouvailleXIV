@@ -98,6 +98,9 @@ public sealed class MainWindow : Window
     private IReadOnlySet<CollectionKind> kindsWithVendors = new HashSet<CollectionKind>();
     private IReadOnlySet<CollectionKind> kindsWithSources = new HashSet<CollectionKind>();
     private IReadOnlyList<CollectionKind> kinds = [];
+
+    /// <summary>The kinds shown, filed under their group: the tree of the sidebar and of the overview.</summary>
+    private IReadOnlyList<(CollectionGroup Group, List<CollectionKind> Kinds)> groups = [];
     private IDisposable? themeScope;
     private DateTime nextOwnedRefresh = DateTime.MinValue;
     private bool dirty = true;
@@ -338,6 +341,7 @@ public sealed class MainWindow : Window
 
         // A kind with no entry at all has no slice: nothing in the window shows it.
         kinds = catalog.KindsPresent;
+        groups = kinds.GroupBy(CollectionGroups.Of).OrderBy(g => g.Key).Select(g => (g.Key, g.ToList())).ToList();
         kindsWithTradeable = catalog.KindsWithTradeable;
         kindsWithPlaces = catalog.KindsWithPlaces;
         kindsWithProgress = catalog.KindsWithProgress;
@@ -708,52 +712,95 @@ public sealed class MainWindow : Window
 
     private static float SidebarLineHeight => ImGui.GetTextLineHeight() + (3 * Scale) + SidebarBarHeight + (SidebarPad * 2);
 
-    /// <summary>The sidebar's lines: the overview (no kind), then one per collection.</summary>
-    private List<(CollectionKind? Kind, string Label, string Count)> SidebarEntries()
+    /// <summary>What a child of a group is pushed to the right by.</summary>
+    private static float SidebarIndent => 12 * Scale;
+
+    private static float SidebarGroupHeight => ImGui.GetTextLineHeight() + (SidebarPad * 2);
+
+    /// <summary>A line of the sidebar: the overview (no group, no kind), a group (no kind) or a collection of a group.</summary>
+    private readonly record struct SidebarLine(CollectionGroup? Group, CollectionKind? Kind, string Label, string Count, float Fraction, bool Dimmed);
+
+    private string SidebarCount(int owned, int total, int visible) => show switch
+    {
+        Show.Owned => Loc.CountOwned(visible),
+        Show.Missing => Loc.CountMissing(visible),
+        _ => $"{owned}/{total}",
+    };
+
+    /// <summary>
+    /// The sidebar's lines: the overview, then each group followed by its collections. The
+    /// collections of a folded group are there too: the sidebar is as wide folded as unfolded.
+    /// </summary>
+    private List<SidebarLine> SidebarEntries()
     {
         var owned = slices.Values.Sum(s => s.Owned);
         var total = slices.Values.Sum(s => s.Total);
-        var entries = new List<(CollectionKind? Kind, string Label, string Count)> { (null, Loc.Overview, $"{Percent(owned, total)}%") };
+        var entries = new List<SidebarLine> { new(null, null, Loc.Overview, $"{Percent(owned, total)}%", Fraction(owned, total), false) };
 
-        foreach (var kind in kinds)
+        foreach (var (group, members) in groups)
         {
-            var slice = slices[kind];
-            var count = show switch
+            var groupOwned = members.Sum(k => slices[k].Owned);
+            var groupTotal = members.Sum(k => slices[k].Total);
+            var groupVisible = members.Sum(k => slices[k].Visible.Count);
+            entries.Add(new(group, null, Loc.Group(group), SidebarCount(groupOwned, groupTotal, groupVisible), Fraction(groupOwned, groupTotal), groupVisible == 0));
+
+            foreach (var kind in members)
             {
-                Show.Owned => Loc.CountOwned(slice.Visible.Count),
-                Show.Missing => Loc.CountMissing(slice.Visible.Count),
-                _ => $"{slice.Owned}/{slice.Total}",
-            };
-            entries.Add((kind, Loc.Collection(kind), count));
+                var slice = slices[kind];
+                entries.Add(new(group, kind, Loc.Collection(kind), SidebarCount(slice.Owned, slice.Total, slice.Visible.Count), Fraction(slice.Owned, slice.Total), slice.Visible.Count == 0));
+            }
         }
 
         return entries;
     }
 
     /// <summary>Wide enough for the icon, the longest name and its count side by side, whatever the language.</summary>
-    private static float SidebarWidth(List<(CollectionKind? Kind, string Label, string Count)> entries)
+    private static float SidebarWidth(List<SidebarLine> entries)
     {
         var icon = SidebarLineHeight - (SidebarPad * 2);
-        var text = entries.Max(e => ImGui.CalcTextSize(e.Label).X + ImGui.CalcTextSize(e.Count).X);
-        var line = (SidebarPad * 3) + icon + text + (14 * Scale);
+        var line = 0f;
+        foreach (var entry in entries)
+        {
+            var text = ImGui.CalcTextSize(entry.Label).X + ImGui.CalcTextSize(entry.Count).X + (14 * Scale);
+            var lead = entry.Kind != null ? SidebarIndent + icon : entry.Group != null ? ImGui.GetFontSize() : icon;
+            line = Math.Max(line, (SidebarPad * 3) + lead + text);
+        }
+
         return Math.Max(230 * Scale, line + (Theme.Px(6) * 2) + ImGui.GetStyle().ScrollbarSize);
     }
 
-    private void DrawSidebar(List<(CollectionKind? Kind, string Label, string Count)> entries)
+    private void DrawSidebar(List<SidebarLine> entries)
     {
         ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, Theme.Px(8, 2));
-        foreach (var (kind, label, count) in entries)
+        foreach (var entry in entries)
         {
-            var owned = kind is { } k ? slices[k].Owned : slices.Values.Sum(s => s.Owned);
-            var total = kind is { } t ? slices[t].Total : slices.Values.Sum(s => s.Total);
-            var dimmed = kind is { } d && slices[d].Visible.Count == 0;
-            var icon = kind is { } i ? KindIcon(i) : OverviewIcon;
-            if (SidebarEntry(icon, label, count, kind?.ToString() ?? "overview", Fraction(owned, total), selected == kind, dimmed))
-                Select(kind);
+            if (entry.Group is not { } group)
+            {
+                if (SidebarEntry(OverviewIcon, entry.Label, entry.Count, "overview", entry.Fraction, selected == null, false))
+                    Select(null);
 
-            // The overview stands apart from the collections.
-            if (kind == null)
+                // The overview stands apart from the collections.
                 Theme.Rule();
+                continue;
+            }
+
+            var collapsed = configuration.CollapsedGroups.Contains(group);
+            if (entry.Kind is not { } kind)
+            {
+                // Folded over the collection on screen, the group is what shows where the user is.
+                var holdsSelection = collapsed && selected is { } s && CollectionGroups.Of(s) == group;
+                if (SidebarGroup(entry.Label, entry.Count, group.ToString(), collapsed, holdsSelection, entry.Dimmed))
+                    ToggleGroup(group);
+                continue;
+            }
+
+            if (collapsed)
+                continue;
+
+            ImGui.Indent(SidebarIndent);
+            if (SidebarEntry(KindIcon(kind), entry.Label, entry.Count, kind.ToString(), entry.Fraction, selected == kind, entry.Dimmed))
+                Select(kind);
+            ImGui.Unindent(SidebarIndent);
         }
 
         ImGui.PopStyleVar();
@@ -763,6 +810,50 @@ public sealed class MainWindow : Window
     {
         selected = kind;
         dirty = true;
+
+        // A collection opened from the overview shows in the sidebar too.
+        if (kind is { } k && configuration.CollapsedGroups.Remove(CollectionGroups.Of(k)))
+            configuration.Save();
+    }
+
+    private static void ToggleGroup(CollectionGroup group)
+    {
+        if (!configuration.CollapsedGroups.Remove(group))
+            configuration.CollapsedGroups.Add(group);
+        configuration.Save();
+    }
+
+    /// <summary>The line of a group: a chevron, its name and the count of its collections together. A click folds or unfolds it.</summary>
+    private static bool SidebarGroup(string label, string count, string id, bool collapsed, bool active, bool dimmed)
+    {
+        var pad = SidebarPad;
+        var size = new Vector2(ImGui.GetContentRegionAvail().X, SidebarGroupHeight);
+        var pos = ImGui.GetCursorScreenPos();
+
+        if (dimmed)
+            ImGui.PushStyleVar(ImGuiStyleVar.Alpha, ImGui.GetStyle().Alpha * 0.4f);
+
+        var clicked = ImGui.InvisibleButton($"##group{id}", size);
+        var hovered = ImGui.IsItemHovered();
+
+        var draw = ImGui.GetWindowDrawList();
+        if (hovered)
+            draw.AddRectFilled(pos, pos + size, Theme.U32(Theme.SurfaceHover, 0.7f), Theme.Px(6));
+
+        var textY = MathF.Round(pos.Y + pad);
+        var slot = ImGui.GetFontSize();
+        var chevron = collapsed ? FontAwesomeIcon.ChevronRight : FontAwesomeIcon.ChevronDown;
+        var chevronX = MathF.Round(pos.X + pad + ((slot - Theme.IconWidth(chevron)) / 2));
+        Theme.DrawIcon(draw, new Vector2(chevronX, textY), chevron, active ? Theme.Accent : Theme.TextFaint);
+
+        var countSize = ImGui.CalcTextSize(count);
+        draw.AddText(new Vector2(MathF.Round(pos.X + (pad * 2) + slot), textY), Theme.U32(active ? Theme.AccentBright : hovered ? Theme.Text : Theme.TextMuted), label);
+        draw.AddText(new Vector2(MathF.Round(pos.X + size.X - pad - countSize.X), textY), Theme.U32(Theme.TextFaint), count);
+
+        if (dimmed)
+            ImGui.PopStyleVar();
+
+        return clicked;
     }
 
     private static bool SidebarEntry(uint icon, string label, string count, string id, float fraction, bool active, bool dimmed)
@@ -847,29 +938,44 @@ public sealed class MainWindow : Window
         var columns = Math.Max(1, (int)((available + spacing) / (minTileWidth + spacing)));
         var tileSize = new Vector2(MathF.Floor((available - (spacing * (columns - 1))) / columns), tileHeight);
 
-        var index = 0;
-        foreach (var kind in kinds)
+        foreach (var (group, members) in groups)
         {
-            var slice = slices[kind];
-            if (index++ % columns != 0)
-                ImGui.SameLine();
+            // The name of the group and its share, above its tiles.
+            var groupOwned = members.Sum(k => slices[k].Owned);
+            var groupTotal = members.Sum(k => slices[k].Total);
+            ImGui.Dummy(new Vector2(0, 4 * Scale));
+            ImGui.TextColored(Theme.TextMuted, Loc.Group(group));
+            ImGui.SameLine();
+            ImGui.TextColored(Theme.TextFaint, $"{Percent(groupOwned, groupTotal)}%");
 
-            var dimmed = slice.Visible.Count == 0;
-            if (dimmed)
-                ImGui.PushStyleVar(ImGuiStyleVar.Alpha, ImGui.GetStyle().Alpha * 0.4f);
-
-            var pos = ImGui.GetCursorScreenPos();
-            if (ImGui.InvisibleButton($"##tile{kind}", tileSize))
-                Select(kind);
-            var hovered = ImGui.IsItemHovered();
-            if (hovered)
-                ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
-
-            DrawTile(kind, slice, pos, tileSize, hovered);
-
-            if (dimmed)
-                ImGui.PopStyleVar();
+            var index = 0;
+            foreach (var kind in members)
+                DrawTileButton(kind, index++ % columns != 0, tileSize);
         }
+    }
+
+    /// <summary>The tile of a collection on the overview, as a button that opens it.</summary>
+    private void DrawTileButton(CollectionKind kind, bool sameLine, Vector2 tileSize)
+    {
+        var slice = slices[kind];
+        if (sameLine)
+            ImGui.SameLine();
+
+        var dimmed = slice.Visible.Count == 0;
+        if (dimmed)
+            ImGui.PushStyleVar(ImGuiStyleVar.Alpha, ImGui.GetStyle().Alpha * 0.4f);
+
+        var pos = ImGui.GetCursorScreenPos();
+        if (ImGui.InvisibleButton($"##tile{kind}", tileSize))
+            Select(kind);
+        var hovered = ImGui.IsItemHovered();
+        if (hovered)
+            ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+
+        DrawTile(kind, slice, pos, tileSize, hovered);
+
+        if (dimmed)
+            ImGui.PopStyleVar();
     }
 
     /// <summary>A collection on the overview: icon, name, percentage, progress bar with its counts and status, on a card.</summary>

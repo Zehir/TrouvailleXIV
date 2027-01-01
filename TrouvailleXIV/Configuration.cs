@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using Dalamud.Configuration;
+using TrouvailleXIV.Collectables;
 
 namespace TrouvailleXIV;
 
@@ -19,6 +21,9 @@ public class Configuration : IPluginConfiguration
 
     /// <summary>How the currency of a price is shown. The icon alone gives the name when hovered.</summary>
     public CurrencyDisplay CurrencyDisplay { get; set; } = CurrencyDisplay.Both;
+
+    /// <summary>The groups of collections folded in the sidebar of the main window.</summary>
+    public HashSet<CollectionGroup> CollapsedGroups { get; set; } = [];
 
     public void Save() => Plugin.PluginInterface.SavePluginConfig(this);
 }

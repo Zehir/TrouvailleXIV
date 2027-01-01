@@ -40,6 +40,37 @@ public enum CollectionKind
 }
 
 /// <summary>
+/// The branches of the tree the collections are filed under, in the order the sidebar and the
+/// overview show them. These are keys: the text shown for each one is in Loc.Group.
+/// </summary>
+public enum CollectionGroup
+{
+    Character,
+    TripleTriad,
+    Exploration,
+    Combat,
+    FieldOperations,
+    Crafting,
+}
+
+public static class CollectionGroups
+{
+    /// <summary>The group a collection is filed under. Within a group, the collections keep the order of <see cref="CollectionKind"/>.</summary>
+    public static CollectionGroup Of(CollectionKind kind) => kind switch
+    {
+        CollectionKind.TripleTriadCards or CollectionKind.TripleTriadNpcs => CollectionGroup.TripleTriad,
+        CollectionKind.SightseeingLog or CollectionKind.AetherCurrents or CollectionKind.Quests or CollectionKind.Aetherytes
+            or CollectionKind.AlliedSocieties => CollectionGroup.Exploration,
+        CollectionKind.HuntingLog or CollectionKind.BeastmasterBestiary or CollectionKind.Duties or CollectionKind.BlueMagic
+            or CollectionKind.VariantDungeonRecords => CollectionGroup.Combat,
+        CollectionKind.BozjaFieldNotes or CollectionKind.EurekaLogosActions or CollectionKind.PhantomJobs => CollectionGroup.FieldOperations,
+        CollectionKind.CraftingLog or CollectionKind.GatheringLog or CollectionKind.FishingLog or CollectionKind.FishGuide
+            or CollectionKind.MasterRecipeBooks or CollectionKind.FolkloreBooks or CollectionKind.CustomDeliveries => CollectionGroup.Crafting,
+        _ => CollectionGroup.Character,
+    };
+}
+
+/// <summary>
 /// The kinds of source, as used by the Source filter and the Source badges.
 /// These are keys: the text shown for each one is in Loc.Source.
 /// </summary>

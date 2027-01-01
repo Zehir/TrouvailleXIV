@@ -279,6 +279,17 @@ public static partial class Loc
     };
 
     /// <summary>The type given to Triple Triad cards that have none.</summary>
+    public static string Group(CollectionGroup group) => group switch
+    {
+        CollectionGroup.Character => T("Character", "Personnage", "Charakter", "キャラクター"),
+        CollectionGroup.TripleTriad => T("Triple Triad", "Triple Triade", "Triple Triad", "トリプルトライアド"),
+        CollectionGroup.Exploration => T("Exploration", "Exploration", "Erkundung", "探検"),
+        CollectionGroup.Combat => T("Combat", "Combat", "Kampf", "バトル"),
+        CollectionGroup.FieldOperations => Group(SourceGroup.FieldOperations),
+        CollectionGroup.Crafting => Group(SourceGroup.Crafting),
+        _ => group.ToString(),
+    };
+
     public static string CardTypeNormal => T("Normal", "Normal", "Normal", "ノーマル");
 
     /// <summary>The name given to the hairstyle of the Ceremony of Eternal Bonding, which no item names.</summary>
