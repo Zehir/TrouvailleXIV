@@ -907,7 +907,10 @@ public sealed class MainWindow : Window
         var iconSize = 28 * IconScale;
         ImGui.TableSetupScrollFreeze(0, 1);
         ImGui.TableSetupColumn("##icon", ImGuiTableColumnFlags.WidthFixed | ImGuiTableColumnFlags.NoSort | ImGuiTableColumnFlags.NoResize, iconSize);
-        ImGui.TableSetupColumn($"{Loc.ColumnName}###name", ImGuiTableColumnFlags.WidthStretch | ImGuiTableColumnFlags.DefaultSort, 2f, (uint)SortKey.Name);
+        // Only the last column stretches: ImGui then gives a resized column its new width and pushes the ones
+        // to its right, the last one taking up the difference. A stretch column further left would make every
+        // column after it trade its width with its neighbour instead.
+        ImGui.TableSetupColumn($"{Loc.ColumnName}###name", ImGuiTableColumnFlags.WidthFixed | ImGuiTableColumnFlags.DefaultSort, Theme.Px(240), (uint)SortKey.Name);
         ImGui.TableSetupColumn($"{Loc.ColumnOwned}###owned", ImGuiTableColumnFlags.WidthFixed, 0f, (uint)SortKey.Owned);
         if (cards)
         {
