@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using Dalamud.Game.Config;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
+using Dalamud.Interface.ImGuiNotification;
 using Dalamud.Interface.Textures;
 using Dalamud.Interface.Utility;
 using Dalamud.Interface.Windowing;
@@ -27,7 +28,7 @@ public sealed class MainWindow : Window
 
     private enum Trade { Any, Tradeable, Untradeable }
 
-    private enum SortKey { Name, Owned, CardType, CardStars, Patch, Source, Tradeable, Where }
+    private enum SortKey { Name, Owned, CardType, CardStars, LogEntry, Patch, Source, Tradeable, Where }
 
     /// <summary>What the lists show for one collection, under the current search and filters.</summary>
     private sealed class Slice
@@ -57,6 +58,8 @@ public sealed class MainWindow : Window
         [CollectionKind.Glasses] = 92,
         [CollectionKind.Bardings] = 49, // Companion
         [CollectionKind.FramerKits] = 88, // Portraits
+        [CollectionKind.HuntingLog] = 21,
+        [CollectionKind.BeastmasterBestiary] = 96,
     };
 
     private readonly Task<CollectableCatalog> loading;
@@ -292,6 +295,7 @@ public sealed class MainWindow : Window
             SortKey.Owned => (a, b) => b.Owned.CompareTo(a.Owned),
             SortKey.CardType => (a, b) => Loc.Comparer.Compare(a.CardType, b.CardType),
             SortKey.CardStars => (a, b) => a.CardStars.CompareTo(b.CardStars),
+            SortKey.LogEntry => (a, b) => a.Id.CompareTo(b.Id), // ids follow the logs, then their entries
             SortKey.Patch => (a, b) => (a.Patch ?? 0).CompareTo(b.Patch ?? 0),
             SortKey.Source => (a, b) => Loc.Comparer.Compare(Loc.Source(a.SourceType), Loc.Source(b.SourceType)),
             SortKey.Tradeable => (a, b) => b.Tradeable.CompareTo(a.Tradeable),
@@ -853,23 +857,35 @@ public sealed class MainWindow : Window
     {
         var cards = kind == CollectionKind.TripleTriadCards;
         var flags = ImGuiTableFlags.Sortable | ImGuiTableFlags.RowBg | ImGuiTableFlags.ScrollY | ImGuiTableFlags.BordersInnerH | ImGuiTableFlags.Resizable;
-        if (!ImGui.BeginTable("##items", cards ? 9 : 7, flags))
+        var huntingLog = kind == CollectionKind.HuntingLog;
+
+        // The two bestiaries have no item: nothing to trade, and no patch worth a column.
+        var hasItems = kind is not (CollectionKind.HuntingLog or CollectionKind.BeastmasterBestiary);
+        var columns = 4 + (cards ? 2 : 0) + (huntingLog ? 1 : 0) + (hasItems ? 2 : 0);
+        if (!ImGui.BeginTable($"##items{kind}", columns, flags))
             return;
 
         var iconSize = 28 * IconScale;
         ImGui.TableSetupScrollFreeze(0, 1);
-        ImGui.TableSetupColumn("##icon", ImGuiTableColumnFlags.WidthFixed | ImGuiTableColumnFlags.NoSort | ImGuiTableColumnFlags.NoResize, iconSize);
+        // The icon tells whether the item is owned (it is dimmed when missing): its column sorts on that.
+        ImGui.TableSetupColumn("##icon", ImGuiTableColumnFlags.WidthFixed | ImGuiTableColumnFlags.NoResize, iconSize, (uint)SortKey.Owned);
         ImGui.TableSetupColumn($"{Loc.ColumnName}###name", ImGuiTableColumnFlags.WidthStretch | ImGuiTableColumnFlags.DefaultSort, 2f, (uint)SortKey.Name);
-        ImGui.TableSetupColumn($"{Loc.ColumnOwned}###owned", ImGuiTableColumnFlags.WidthFixed, 0f, (uint)SortKey.Owned);
         if (cards)
         {
             ImGui.TableSetupColumn($"{Loc.ColumnCardType}###cardType", ImGuiTableColumnFlags.WidthFixed, 0f, (uint)SortKey.CardType);
             ImGui.TableSetupColumn($"{Loc.ColumnRarity}###rarity", ImGuiTableColumnFlags.WidthFixed, 0f, (uint)SortKey.CardStars);
         }
 
-        ImGui.TableSetupColumn($"{Loc.ColumnPatch}###patch", ImGuiTableColumnFlags.WidthFixed, 0f, (uint)SortKey.Patch);
+        if (huntingLog)
+            ImGui.TableSetupColumn($"{Loc.ColumnLogEntry}###logEntry", ImGuiTableColumnFlags.WidthFixed, 0f, (uint)SortKey.LogEntry);
+
+        if (hasItems)
+            ImGui.TableSetupColumn($"{Loc.ColumnPatch}###patch", ImGuiTableColumnFlags.WidthFixed, 0f, (uint)SortKey.Patch);
+
         ImGui.TableSetupColumn($"{Loc.ColumnSource}###source", ImGuiTableColumnFlags.WidthFixed, 0f, (uint)SortKey.Source);
-        ImGui.TableSetupColumn($"{Loc.ColumnTradeable}###tradeable", ImGuiTableColumnFlags.WidthFixed, 0f, (uint)SortKey.Tradeable);
+        if (hasItems)
+            ImGui.TableSetupColumn($"{Loc.ColumnTradeable}###tradeable", ImGuiTableColumnFlags.WidthFixed, 0f, (uint)SortKey.Tradeable);
+
         ImGui.TableSetupColumn($"{Loc.ColumnWhere}###where", ImGuiTableColumnFlags.WidthStretch, 3f, (uint)SortKey.Where);
         ImGui.TableHeadersRow();
 
@@ -882,23 +898,27 @@ public sealed class MainWindow : Window
             dirty = true; // re-sorted on the next frame
         }
 
-        // The icon makes the row taller than a line of text: centre the text and the badges on it.
-        var textOffset = Math.Max(0f, (iconSize - ImGui.GetTextLineHeight()) / 2);
-        var badgeOffset = Math.Max(0f, (iconSize - Theme.BadgeSize(string.Empty).Y) / 2);
-
-        // Every row is as tall as its icon: enough to know which one is under the mouse.
         var cellPadding = ImGui.GetStyle().CellPadding.Y;
-        var rowHeight = iconSize + (cellPadding * 2);
+        var badgeHeight = Theme.BadgeSize(string.Empty).Y;
         var mouseY = ImGui.IsWindowHovered() ? ImGui.GetMousePos().Y : float.MinValue;
 
         foreach (var item in items)
         {
+            // A row is as tall as its icon, or as its source when that takes two lines. Everything
+            // in it is centred on that height, which also tells which row is under the mouse.
+            var detailHeight = SourceDetailHeight(item);
+            var content = Math.Max(iconSize, detailHeight);
+            var textOffset = Math.Max(0f, (content - ImGui.GetTextLineHeight()) / 2);
+            var badgeOffset = Math.Max(0f, (content - badgeHeight) / 2);
+            var rowHeight = content + (cellPadding * 2);
+
             ImGui.TableNextRow();
             ImGui.TableNextColumn();
             var rowTop = ImGui.GetCursorScreenPos().Y - cellPadding;
             if (mouseY >= rowTop && mouseY < rowTop + rowHeight)
                 ImGui.TableSetBgColor(ImGuiTableBgTarget.RowBg1, Theme.U32(Theme.Secondary, 0.12f));
 
+            CentredOnIcon((content - iconSize) / 2);
             Icon(item, iconSize, dimIfMissing: true);
             if (ImGui.IsItemHovered())
                 Tooltip(item);
@@ -906,11 +926,6 @@ public sealed class MainWindow : Window
             ImGui.TableNextColumn();
             CentredOnIcon(textOffset);
             ImGui.TextUnformatted(item.Name);
-
-            ImGui.TableNextColumn();
-            CentredOnIcon(textOffset);
-            if (item.Owned)
-                Theme.Icon(FontAwesomeIcon.Check, Theme.Good);
 
             if (cards)
             {
@@ -922,9 +937,19 @@ public sealed class MainWindow : Window
                 ImGui.TextUnformatted(item.CardStars.ToString());
             }
 
-            ImGui.TableNextColumn();
-            CentredOnIcon(textOffset);
-            ImGui.TextUnformatted(PatchLabel(item.Patch));
+            if (huntingLog)
+            {
+                ImGui.TableNextColumn();
+                CentredOnIcon(textOffset);
+                ImGui.TextUnformatted(item.LogEntry);
+            }
+
+            if (hasItems)
+            {
+                ImGui.TableNextColumn();
+                CentredOnIcon(textOffset);
+                ImGui.TextUnformatted(PatchLabel(item.Patch));
+            }
 
             ImGui.TableNextColumn();
             CentredOnIcon(badgeOffset);
@@ -935,14 +960,17 @@ public sealed class MainWindow : Window
                 Theme.Badge(Loc.TimeLimited, Theme.Warn);
             }
 
-            ImGui.TableNextColumn();
-            CentredOnIcon(textOffset);
-            if (item.Tradeable)
-                Theme.Icon(FontAwesomeIcon.Check, Theme.TextMuted);
+            if (hasItems)
+            {
+                ImGui.TableNextColumn();
+                CentredOnIcon(textOffset);
+                if (item.Tradeable)
+                    Theme.Icon(FontAwesomeIcon.Check, Theme.TextMuted);
+            }
 
             ImGui.TableNextColumn();
-            CentredOnIcon(textOffset);
-            ImGui.TextColored(Theme.TextMuted, item.SourceDetail);
+            CentredOnIcon((content - detailHeight) / 2);
+            DrawSourceDetail(item, interactive: true);
         }
 
         ImGui.EndTable();
@@ -957,7 +985,6 @@ public sealed class MainWindow : Window
         }
 
         var iconSize = 28 * IconScale;
-        var textOffset = Math.Max(0f, (iconSize - ImGui.GetTextLineHeight()) / 2);
         var groups = items.GroupBy(c => c.SourceType).OrderByDescending(g => g.Count());
         foreach (var group in groups)
         {
@@ -966,17 +993,33 @@ public sealed class MainWindow : Window
 
             foreach (var item in group)
             {
+                // A line is as tall as its icon, or as its source when that takes two lines;
+                // each part is centred on that height.
+                var detailHeight = SourceDetailHeight(item);
+                var content = Math.Max(iconSize, detailHeight);
+                var top = ImGui.GetCursorPosY();
+
+                ImGui.SetCursorPosY(top + ((content - iconSize) / 2));
                 Icon(item, iconSize, dimIfMissing: true);
                 if (ImGui.IsItemHovered())
                     Tooltip(item);
                 ImGui.SameLine();
-                CentredOnIcon(textOffset);
+                ImGui.SetCursorPosY(top + ((content - ImGui.GetTextLineHeight()) / 2));
                 ImGui.TextUnformatted(item.Name);
-                if (item.SourceDetail.Length > 0)
+                if (item.LogEntry.Length > 0)
                 {
-                    ImGui.SameLine(ImGui.GetWindowContentRegionMax().X - ImGui.CalcTextSize(item.SourceDetail).X);
-                    CentredOnIcon(textOffset);
-                    ImGui.TextColored(Theme.TextMuted, item.SourceDetail);
+                    ImGui.SameLine();
+                    ImGui.SetCursorPosY(top + ((content - ImGui.GetTextLineHeight()) / 2));
+                    ImGui.TextColored(Theme.TextFaint, item.LogEntry);
+                }
+
+                // On the right: the detail of the source.
+                var detailWidth = SourceDetailWidth(item, interactive: true);
+                if (detailWidth > 0)
+                {
+                    ImGui.SameLine(ImGui.GetWindowContentRegionMax().X - detailWidth);
+                    ImGui.SetCursorPosY(top + ((content - detailHeight) / 2));
+                    DrawSourceDetail(item, interactive: true);
                 }
             }
 
@@ -1051,6 +1094,147 @@ public sealed class MainWindow : Window
             ? texture.GetWrapOrEmpty().Handle
             : null;
 
+    private const uint AetheryteIcon = 60453;
+
+    private static float DetailGap => 4 * Scale;
+
+    /// <summary>The room <see cref="DrawSourceDetail"/> takes, 0 when it has nothing to show.</summary>
+    private static float SourceDetailWidth(Collectable item, bool interactive)
+    {
+        var width = item.SourceDetail.Length > 0 ? ImGui.CalcTextSize(item.SourceDetail).X : 0f;
+        if (item.SourceSubDetail.Length > 0)
+            width = Math.Max(width, ImGui.CalcTextSize(item.SourceSubDetail).X);
+        if (item.SourceIsPlace)
+            width += Theme.IconWidth(FontAwesomeIcon.MapMarkerAlt) + DetailGap;
+        if (interactive && item.AetheryteId != 0)
+            width += ImGui.GetTextLineHeight() + DetailGap;
+        if (item.Progress != null)
+            width += ProgressWidth(item) + (width > 0 ? ImGui.GetStyle().ItemSpacing.X : 0f);
+        return width;
+    }
+
+    /// <summary>The height <see cref="DrawSourceDetail"/> takes: one line of text, two with a place inside the zone.</summary>
+    private static float SourceDetailHeight(Collectable item)
+        => ImGui.GetTextLineHeight() * (item.SourceSubDetail.Length > 0 ? 2 : 1);
+
+    /// <summary>
+    /// Where an item comes from: its progress when it is earned little by little, a shortcut to
+    /// the closest aetheryte, then the place or the text of the source, with the place inside
+    /// the zone on a second line. The shortcut is left out where it cannot be clicked (tooltips).
+    /// </summary>
+    private static void DrawSourceDetail(Collectable item, bool interactive)
+    {
+        var first = true;
+        void Next(float spacing)
+        {
+            if (!first)
+                ImGui.SameLine(0, spacing);
+            first = false;
+        }
+
+        if (item.Progress != null)
+        {
+            Next(0);
+            DrawProgress(item);
+        }
+
+        if (interactive && item.AetheryteId != 0)
+        {
+            Next(ImGui.GetStyle().ItemSpacing.X);
+            TeleportButton(item);
+            ImGui.SameLine(0, DetailGap);
+        }
+        else if (item.SourceIsPlace || item.SourceDetail.Length > 0)
+        {
+            Next(ImGui.GetStyle().ItemSpacing.X);
+        }
+
+        if (item.SourceIsPlace)
+        {
+            Theme.Icon(FontAwesomeIcon.MapMarkerAlt, Theme.TextFaint);
+            ImGui.SameLine(0, DetailGap);
+        }
+
+        if (item.SourceSubDetail.Length == 0)
+        {
+            if (item.SourceDetail.Length > 0)
+                ImGui.TextColored(Theme.TextMuted, item.SourceDetail);
+            return;
+        }
+
+        // Two lines with nothing between them, so the pair is exactly two lines of text high.
+        ImGui.BeginGroup();
+        ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, Vector2.Zero);
+        ImGui.TextColored(Theme.TextMuted, item.SourceDetail);
+        ImGui.TextColored(Theme.TextFaint, item.SourceSubDetail);
+        ImGui.PopStyleVar();
+        ImGui.EndGroup();
+    }
+
+    /// <summary>The aetheryte symbol of the map, as high as a line of text: a click teleports to the item's aetheryte.</summary>
+    private static void TeleportButton(Collectable item)
+    {
+        var size = new Vector2(ImGui.GetTextLineHeight());
+        var pos = ImGui.GetCursorScreenPos();
+        ImGui.PushID($"teleport{item.Kind}{item.Id}");
+        var clicked = ImGui.InvisibleButton("##teleport", size);
+        ImGui.PopID();
+
+        var hovered = ImGui.IsItemHovered();
+        if (GameIcon(AetheryteIcon) is { } texture)
+            ImGui.GetWindowDrawList().AddImage(texture, pos, pos + size, Vector2.Zero, Vector2.One, Theme.U32(Vector4.One, hovered ? 1f : 0.75f));
+
+        if (hovered)
+        {
+            ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+            ImGui.SetTooltip(Loc.TeleportTo(item.AetheryteName));
+        }
+
+        if (clicked && !Teleporter.TryTeleport(item.AetheryteId))
+            Plugin.Notifications.AddNotification(new Notification { Content = Loc.TeleporterNeeded, Type = NotificationType.Warning });
+    }
+
+    private static float ProgressBarWidth => 56 * Scale;
+
+    private static float ProgressGap => 6 * Scale;
+
+    /// <summary>How far the character is with an item earned little by little, and the text saying so: "2/3".</summary>
+    private static (int Done, string Label) ProgressOf(Collectable item)
+    {
+        var done = 0;
+        if (Plugin.ClientState.IsLoggedIn)
+        {
+            try
+            {
+                done = Math.Clamp(item.Progress?.Invoke() ?? 0, 0, item.ProgressGoal);
+            }
+            catch (Exception)
+            {
+                // Not available right now: shown as not started.
+            }
+        }
+
+        return (done, $"{done}/{item.ProgressGoal}");
+    }
+
+    private static float ProgressWidth(Collectable item)
+        => ProgressBarWidth + ProgressGap + ImGui.CalcTextSize(ProgressOf(item).Label).X;
+
+    /// <summary>A small bar followed by its figures, on one line of text.</summary>
+    private static void DrawProgress(Collectable item)
+    {
+        var (done, label) = ProgressOf(item);
+        var fraction = Fraction(done, item.ProgressGoal);
+        var pos = ImGui.GetCursorScreenPos();
+        var line = ImGui.GetTextLineHeight();
+        var height = 6 * Scale;
+        var top = MathF.Round(pos.Y + ((line - height) / 2));
+        var draw = ImGui.GetWindowDrawList();
+        Theme.DrawBar(draw, new Vector2(pos.X, top), new Vector2(pos.X + ProgressBarWidth, top + height), fraction, Theme.ProgressColor(fraction));
+        draw.AddText(new Vector2(MathF.Round(pos.X + ProgressBarWidth + ProgressGap), pos.Y), Theme.U32(Theme.TextMuted), label);
+        ImGui.Dummy(new Vector2(ProgressBarWidth + ProgressGap + ImGui.CalcTextSize(label).X, line));
+    }
+
     /// <summary>Moves the text about to be drawn down, so it sits in the middle of the icon of its row.</summary>
     private static void CentredOnIcon(float offset) => ImGui.SetCursorPosY(ImGui.GetCursorPosY() + offset);
 
@@ -1069,10 +1253,10 @@ public sealed class MainWindow : Window
         ImGui.Separator();
 
         Theme.Badge(Loc.Source(item.SourceType), Theme.SourceColor(item.SourceType));
-        if (item.SourceDetail.Length > 0)
+        if (SourceDetailWidth(item, interactive: false) > 0)
         {
             ImGui.SameLine();
-            ImGui.TextColored(Theme.TextMuted, item.SourceDetail);
+            DrawSourceDetail(item, interactive: false);
         }
 
         // The other attributes, as badges side by side.
@@ -1089,6 +1273,8 @@ public sealed class MainWindow : Window
             Attribute(Loc.PatchNumber(PatchLabel(item.Patch)), Theme.Secondary);
         if (item.CardStars > 0)
             Attribute($"{item.CardType}, {Loc.Stars(item.CardStars)}", Theme.TextMuted);
+        if (item.LogEntry.Length > 0)
+            Attribute(item.LogEntry, Theme.TextMuted);
         if (item.Tradeable)
             Attribute(Loc.Tradeable, Theme.Good);
         if (item.TimeLimited)

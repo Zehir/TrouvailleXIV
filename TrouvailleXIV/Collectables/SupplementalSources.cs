@@ -151,7 +151,7 @@ internal static class SupplementalSources
 
                 var monster = monsters.GetRowOrDefault(row.BNpcNameId);
                 var name = monster is { } m ? Loc.Noun(m.Singular.ExtractText(), m.Pronoun) : string.Empty;
-                setItem(row.ItemId, 65, SourceType.Other, name.Length > 0 ? Loc.DroppedBy(name) : Loc.MonsterDrop);
+                setItem(row.ItemId, 65, SourceType.Monsters, name.Length > 0 ? Loc.DroppedBy(name) : Loc.MonsterDrop);
             }
         });
 

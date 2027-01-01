@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Linq;
 using Dalamud.Game;
 using Dalamud.Plugin.Services;
+using Lumina.Excel;
 using Lumina.Excel.Sheets;
 using TrouvailleXIV.Localization;
 
@@ -39,6 +40,21 @@ public sealed class CollectableCatalog
     private const byte DutyCondition = 4;
     private const byte FramerKitCondition = 9;
     private const byte RankedFramerKitCondition = 11;
+
+    // Hunting log: the row ids of MonsterNote are the class (or a million times the grand company)
+    // followed by the number of the entry, from 1. The logs of the grand companies come after
+    // those of the first eight classes in the game client.
+    private const uint HuntingLogClassFactor = 10000;
+    private const uint HuntingLogCompanyFactor = 1000000;
+    private const int FirstCompanyHuntingLog = 7;
+    private const uint Rogue = 29;
+
+    // MapMarker.DataType of the markers that stand for an aetheryte.
+    private const byte AetheryteMarker = 3;
+
+    // Columns of the XBMPet sheet, which Lumina does not describe yet.
+    private const int BeastmasterPetColumn = 0;
+    private const int BeastmasterIconColumn = 4;
 
     public static readonly CollectionKind[] Kinds = Enum.GetValues<CollectionKind>();
 
@@ -261,6 +277,83 @@ public sealed class CollectableCatalog
             }
         });
 
+        Section(log, "hunting log", () =>
+        {
+            // One collectable per monster to slay: an entry of the log asks for up to four of them.
+            var classes = data.GetExcelSheet<ClassJob>();
+            var aetherytes = new AetheryteFinder(data);
+            foreach (var row in data.GetExcelSheet<MonsterNote>())
+            {
+                var company = row.RowId >= HuntingLogCompanyFactor;
+                var owner = row.RowId / (company ? HuntingLogCompanyFactor : HuntingLogClassFactor);
+                var number = (int)(row.RowId % HuntingLogClassFactor) - 1;
+                var index = company ? FirstCompanyHuntingLog + (int)owner : (int)(classes.GetRowOrDefault(owner)?.MonsterNote.RowId ?? uint.MaxValue);
+                if (number < 0 || index < 0)
+                    continue;
+
+                var (rank, position) = (number / HuntingLog.EntriesPerRank, number % HuntingLog.EntriesPerRank);
+                var entryName = row.Name.ExtractText();
+
+                // The grand companies have fewer ranks than the classes: their last rows have no target.
+                for (var i = 0; i < row.MonsterNoteTarget.Count; i++)
+                {
+                    if (row.MonsterNoteTarget[i].RowId == 0 || row.MonsterNoteTarget[i].ValueNullable is not { } target || target.BNpcName.ValueNullable is not { } monster)
+                        continue;
+
+                    var monsterName = Title(monster.Singular.ExtractText(), monster.Pronoun);
+                    if (monsterName.Length == 0)
+                        continue;
+
+                    var (slot, kills) = (i, row.Count[i]);
+                    var collectable = Add(
+                        CollectionKind.HuntingLog, (row.RowId * 10) + (uint)i, monsterName, (uint)Math.Max(0, target.Icon),
+                        _ => HuntingLog.Kills(index, rank, position, slot, kills) >= kills, null);
+                    if (collectable == null)
+                        continue;
+
+                    collectable.LogEntry = entryName;
+                    collectable.Progress = () => HuntingLog.Kills(index, rank, position, slot, kills);
+                    collectable.ProgressGoal = kills;
+
+                    // The zone, then the place inside it as the log of the game gives them. The monsters
+                    // that have no zone (those of a dungeon) only have the place.
+                    var places = target.PlaceNameZone.Take(1).Concat(target.PlaceNameLocation.Take(1))
+                        .Select(place => place.ValueNullable?.Name.ExtractText() ?? string.Empty)
+                        .Where(place => place.Length > 0).Distinct().ToList();
+                    collectable.SourceType = SourceType.Monsters;
+                    collectable.SourceDetail = places.ElementAtOrDefault(0) ?? string.Empty;
+                    collectable.SourceSubDetail = places.ElementAtOrDefault(1) ?? string.Empty;
+                    collectable.SourceIsPlace = places.Count > 0;
+
+                    var zone = target.PlaceNameZone.FirstOrDefault(place => place.RowId != 0).RowId;
+                    var location = target.PlaceNameLocation.FirstOrDefault(place => place.RowId != 0).RowId;
+                    if (aetherytes.Nearest(zone, location) is { } aetheryte)
+                    {
+                        collectable.AetheryteId = aetheryte.RowId;
+                        collectable.AetheryteName = aetheryte.PlaceName.ValueNullable?.Name.ExtractText() ?? string.Empty;
+                    }
+
+                    // The log came with A Realm Reborn, the rogue's with the class.
+                    collectable.Patch = !company && owner == Rogue ? 2.4m : 2.0m;
+                }
+            }
+        });
+
+        Section(log, "beastmaster bestiary", () =>
+        {
+            // Lumina's definition of the sheet does not match the game data: it is read by column.
+            var names = data.GetExcelSheet<Pet>();
+            foreach (var row in data.Excel.GetSheet<RawRow>(name: "XBMPet"))
+            {
+                if (row.RowId == 0)
+                    continue;
+
+                var id = row.RowId;
+                var name = names.GetRowOrDefault((uint)Math.Max(0, row.ReadInt32Column(BeastmasterPetColumn)))?.Name.ExtractText() ?? string.Empty;
+                Add(CollectionKind.BeastmasterBestiary, row.RowId, Title(name, 0), row.ReadUInt32Column(BeastmasterIconColumn), _ => BeastmasterPets.IsUnlocked(id), null);
+            }
+        });
+
         SourceFinder.Fill(catalog, data, log);
 
         catalog.SourceTypesPresent = catalog.All.Select(c => c.SourceType).Distinct()
@@ -269,6 +362,55 @@ public sealed class CollectableCatalog
             .OrderBy(s => s, Loc.Comparer).ToList();
         catalog.ExpansionsPresent = catalog.All.Select(c => c.Expansion).Where(e => e != 0).Distinct().OrderBy(e => e).ToList();
         return catalog;
+    }
+
+    /// <summary>
+    /// Finds the aetheryte closest to a place of a zone, going by the markers of the zone's map:
+    /// the aetherytes and the named places are both on it.
+    /// </summary>
+    private sealed class AetheryteFinder(IDataManager data)
+    {
+        private readonly Dictionary<uint, List<MapMarker>> markersByZone = [];
+
+        public Aetheryte? Nearest(uint zone, uint location)
+        {
+            if (zone == 0)
+                return null;
+
+            if (!markersByZone.TryGetValue(zone, out var markers))
+                markersByZone[zone] = markers = MarkersOf(zone);
+
+            var candidates = markers.Where(m => m.DataType == AetheryteMarker).ToList();
+            if (candidates.Count == 0)
+                return null;
+
+            // Without a marker for the place, any aetheryte of the zone is as good as another.
+            var chosen = candidates[0];
+            if (location != 0 && markers.Where(m => m.PlaceNameSubtext.RowId == location).Cast<MapMarker?>().FirstOrDefault() is { } place)
+                chosen = candidates.MinBy(m => Math.Pow(m.X - place.X, 2) + Math.Pow(m.Y - place.Y, 2));
+
+            return data.GetExcelSheet<Aetheryte>().GetRowOrDefault(chosen.DataKey.RowId);
+        }
+
+        /// <summary>The markers of the first map of the zone that shows an aetheryte one can teleport to.</summary>
+        private List<MapMarker> MarkersOf(uint zone)
+        {
+            var allMarkers = data.GetSubrowExcelSheet<MapMarker>();
+            var aetherytes = data.GetExcelSheet<Aetheryte>();
+            foreach (var territory in data.GetExcelSheet<TerritoryType>().Where(t => t.PlaceName.RowId == zone))
+            {
+                if (territory.Map.ValueNullable is not { } map || !allMarkers.HasRow(map.MapMarkerRange))
+                    continue;
+
+                var markers = allMarkers.GetRow(map.MapMarkerRange)
+                    .Where(m => m.DataType != AetheryteMarker || aetherytes.GetRowOrDefault(m.DataKey.RowId) is { IsAetheryte: true })
+                    .ToList();
+                if (markers.Any(m => m.DataType == AetheryteMarker))
+                    return markers;
+            }
+
+            return [];
+        }
     }
 
     /// <summary>Runs one loading step; a sheet that fails to read must not take the others down.</summary>

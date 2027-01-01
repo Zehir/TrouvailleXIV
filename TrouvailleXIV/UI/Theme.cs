@@ -233,6 +233,15 @@ public static class Theme
         ImGui.PopFont();
     }
 
+    /// <summary>The width <see cref="Icon"/> takes for a glyph.</summary>
+    public static float IconWidth(FontAwesomeIcon icon)
+    {
+        ImGui.PushFont(UiBuilder.IconFont);
+        var width = ImGui.CalcTextSize(icon.ToIconString()).X;
+        ImGui.PopFont();
+        return width;
+    }
+
     /// <summary>A FontAwesome glyph on a draw list.</summary>
     public static void DrawIcon(ImDrawListPtr draw, Vector2 pos, FontAwesomeIcon icon, Vector4 color)
     {
