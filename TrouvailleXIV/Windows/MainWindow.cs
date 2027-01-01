@@ -28,7 +28,7 @@ public sealed class MainWindow : Window
 
     private enum Trade { Any, Tradeable, Untradeable }
 
-    private enum SortKey { Name, Owned, CardType, CardStars, LogEntry, Patch, Source, Tradeable, Where, DutyLoot, Location, Progress, Currency, Vendor, Rank, Id }
+    private enum SortKey { Name, Owned, CardType, CardStars, LogEntry, Patch, Source, Tradeable, Where, DutyLoot, Location, Progress, Currency, Vendor, Rank, Allowance, Id }
 
     /// <summary>What the lists show for one collection, under the current search and filters.</summary>
     private sealed class Slice
@@ -381,6 +381,7 @@ public sealed class MainWindow : Window
             SortKey.Progress => (a, b) => ProgressFraction(a).CompareTo(ProgressFraction(b)),
             SortKey.Currency => (a, b) => a.CurrencyHeld.CompareTo(b.CurrencyHeld),
             SortKey.Vendor => (a, b) => Loc.Comparer.Compare(PlaceSortText(a.Vendors), PlaceSortText(b.Vendors)),
+            SortKey.Allowance => (a, b) => AllowanceLeft(a).CompareTo(AllowanceLeft(b)),
             SortKey.Rank => (a, b) => ProgressOf(a).Done.CompareTo(ProgressOf(b).Done),
             _ => (a, b) => Loc.Comparer.Compare(a.Name, b.Name),
         };
@@ -389,6 +390,9 @@ public sealed class MainWindow : Window
         var sorted = sortAscending ? list.OrderBy(c => c, Comparer<Collectable>.Create(compare)) : list.OrderByDescending(c => c, Comparer<Collectable>.Create(compare));
         slices[kind].Visible = sorted.ToList();
     }
+
+    /// <summary>How many times the entry can still be done before the next reset, -1 when nothing limits it or it is not open yet.</summary>
+    private static int AllowanceLeft(Collectable c) => c.Allowance != null && ProgressOf(c).Done > 0 ? c.Allowance() : -1;
 
     /// <summary>Owned first, then, for duties, unlocked before locked.</summary>
     private static int OwnedRank(Collectable c) => c.Owned ? 2 : c.DutyUnlocked ? 1 : 0;
@@ -944,6 +948,20 @@ public sealed class MainWindow : Window
             Theme.Badge(Loc.DutiesUnlockedCount(slice.Unlocked, slice.Total), Theme.Secondary);
         }
 
+        // What the game still lets the character do before the next reset, whatever the entry.
+        var allowance = !Plugin.ClientState.IsLoggedIn ? null : kind switch
+        {
+            CollectionKind.AlliedSocieties => Loc.DailyQuestsLeft(AlliedSocietyState.DailyQuestsLeft(), AlliedSocietyState.DailyQuests),
+            CollectionKind.CustomDeliveries => Loc.WeeklyDeliveriesLeft(CustomDeliveryState.WeeklyDeliveriesLeft(), CustomDeliveryState.WeeklyDeliveries),
+            _ => null,
+        };
+        if (allowance != null)
+        {
+            ImGui.SameLine();
+            Place(badgeHeight);
+            Theme.Badge(allowance, Theme.Secondary);
+        }
+
         if (shown != slice.Total)
         {
             ImGui.SameLine();
@@ -1061,7 +1079,11 @@ public sealed class MainWindow : Window
         var alliedSocieties = kind == CollectionKind.AlliedSocieties;
 
         // The source of an allied society and of a client of the custom deliveries is always a quest: not worth a column.
-        var hasSource = !alliedSocieties && kind != CollectionKind.CustomDeliveries;
+        var customDeliveries = kind == CollectionKind.CustomDeliveries;
+        var hasSource = !alliedSocieties && !customDeliveries;
+
+        // What is left before the next reset: the quests of the day for a society, the deliveries of the week for a client.
+        var hasAllowance = alliedSocieties || customDeliveries;
 
         // A column that would be empty on every row of the collection is left out. The hunting log
         // knows its patches, but they are only the two of A Realm Reborn: not worth a column.
@@ -1075,7 +1097,7 @@ public sealed class MainWindow : Window
 
         // The hunting log always has its Location column, as its last one. The others have it before Where.
         var hasLocation = !huntingLog && kindsWithPlaces.Contains(kind);
-        var columns = 4 + (alliedSocieties ? 1 : 0) + (hasSource ? 1 : 0) + (cards ? 2 : 0) + (duties ? 1 : 0) + (huntingLog ? 1 : 0) + (hasPatch ? 1 : 0) + (hasTradeable ? 1 : 0) + (hasProgress ? 1 : 0) + (hasCurrency ? 1 : 0) + (hasLocation ? 1 : 0) + (hasVendors ? 1 : 0);
+        var columns = 4 + (alliedSocieties ? 1 : 0) + (hasAllowance ? 1 : 0) + (hasSource ? 1 : 0) + (cards ? 2 : 0) + (duties ? 1 : 0) + (huntingLog ? 1 : 0) + (hasPatch ? 1 : 0) + (hasTradeable ? 1 : 0) + (hasProgress ? 1 : 0) + (hasCurrency ? 1 : 0) + (hasLocation ? 1 : 0) + (hasVendors ? 1 : 0);
 
         // One table per collection: they do not have the same columns.
         if (!ImGui.BeginTable($"##items{kind}", columns, flags))
@@ -1099,6 +1121,10 @@ public sealed class MainWindow : Window
         // Whether the entry is owned: a check, or for a duty its state, which also tells unlocked from locked.
         // What is earned little by little is completed rather than owned.
         ImGui.TableSetupColumn($"{(duties ? Loc.ColumnDutyState : hasProgress ? Loc.Completed : Loc.Owned)}###owned", ImGuiTableColumnFlags.WidthFixed, 0f, (uint)SortKey.Owned);
+        // What the entry still allows before the next reset, right after whether its ranks are done.
+        if (hasAllowance)
+            ImGui.TableSetupColumn($"{Loc.ColumnQuota}###allowance", ImGuiTableColumnFlags.WidthFixed, 0f, (uint)SortKey.Allowance);
+
         if (duties)
         {
             ImGui.TableSetupColumn($"{Loc.ColumnDutyLoot}###dutyLoot", ImGuiTableColumnFlags.WidthFixed, 0f, (uint)SortKey.DutyLoot);
@@ -1240,6 +1266,19 @@ public sealed class MainWindow : Window
                 {
                     CentredOnIcon(textOffset);
                     Theme.Icon(FontAwesomeIcon.Check, Theme.Good);
+                }
+
+                if (hasAllowance)
+                {
+                    // Empty until the society is met, or the deliveries to the client are open.
+                    ImGui.TableNextColumn();
+                    if (AllowanceLeft(item) is >= 0 and var left)
+                    {
+                        CentredOnIcon(textOffset);
+                        ImGui.TextColored(left > 0 ? Theme.Good : Theme.TextMuted, $"{left} / {item.AllowanceGoal}");
+                        if (ImGui.IsItemHovered())
+                            ImGui.SetTooltip(alliedSocieties ? Loc.ColumnDailyQuestsHint : Loc.ColumnDeliveriesHint);
+                    }
                 }
 
                 if (cards)

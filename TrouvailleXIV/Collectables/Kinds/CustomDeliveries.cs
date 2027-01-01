@@ -60,6 +60,12 @@ public sealed partial class CollectableCatalog
 
             client.Progress = () => CustomDeliveryState.Rank(index);
             client.ProgressGoal = goal;
+
+            // What is left of the week for this client alone: the deliveries of the week, all
+            // clients together, can run out first.
+            var perWeek = (int)row.DeliveriesPerWeek;
+            client.Allowance = () => CustomDeliveryState.DeliveriesLeft(index, perWeek);
+            client.AllowanceGoal = perWeek;
             client.SourceType = SourceType.Quest;
             if (row.QuestRequired.RowId != 0 && row.QuestRequired.ValueNullable is { } quest)
             {
@@ -112,6 +118,29 @@ public sealed partial class CollectableCatalog
 /// </summary>
 internal static unsafe class CustomDeliveryState
 {
+    /// <summary>How many deliveries a character can make in a week, all clients together.</summary>
+    public const int WeeklyDeliveries = 12;
+
+    /// <summary>How many of them the character can still make this week.</summary>
+    public static int WeeklyDeliveriesLeft()
+    {
+        var manager = SatisfactionSupplyManager.Instance();
+        return manager == null ? 0 : Math.Clamp((int)manager->GetRemainingAllowances(), 0, WeeklyDeliveries);
+    }
+
+    /// <param name="client">The SatisfactionNpc row, from 0 for the first client.</param>
+    /// <param name="perWeek">How many deliveries that client takes in a week.</param>
+    /// <returns>How many deliveries that client still takes this week.</returns>
+    public static int DeliveriesLeft(int client, int perWeek)
+    {
+        var manager = SatisfactionSupplyManager.Instance();
+        if (manager == null)
+            return 0;
+
+        var used = manager->UsedAllowances;
+        return client >= 0 && client < used.Length ? Math.Clamp(perWeek - used[client], 0, perWeek) : 0;
+    }
+
     /// <param name="client">The SatisfactionNpc row, from 0 for the first client.</param>
     /// <returns>The satisfaction rank, 0 while the deliveries to that client are not open.</returns>
     public static int Rank(int client)

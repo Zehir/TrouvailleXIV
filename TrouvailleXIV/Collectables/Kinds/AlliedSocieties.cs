@@ -63,6 +63,11 @@ public sealed partial class CollectableCatalog
             .Where(q => q.BeastTribe.RowId != 0 && !q.IsRepeatable && q.RepeatIntervalType == 0 && q.Name.ExtractText().Length > 0)
             .ToLookup(q => q.BeastTribe.RowId);
 
+        // The daily quests of each society: the ones accepted today count against its day.
+        var dailyQuests = data.GetExcelSheet<Quest>()
+            .Where(q => q.BeastTribe.RowId != 0 && q.IsRepeatable)
+            .ToDictionary(q => (ushort)q.RowId, q => q.BeastTribe.RowId);
+
         foreach (var row in data.GetExcelSheet<BeastTribe>())
         {
             if (row.RowId == 0 || row.MaxRank == 0)
@@ -139,6 +144,11 @@ public sealed partial class CollectableCatalog
                 continue;
 
             society.Progress = () => AlliedSocietyState.Standing(id, highestRank, alliedQuest);
+
+            // What is left of the day for this society alone: the daily quests of the day, all
+            // societies together, can run out first.
+            society.Allowance = () => AlliedSocietyState.DailyQuestsLeft(id, dailyQuests);
+            society.AllowanceGoal = AlliedSocietyState.DailyQuestsPerSociety;
 
             // The quests on the way, by the rank they lead to: a quest asks for the rank before.
             // The quests the societies of an expansion share lead to the last step. Within a rank,
@@ -221,6 +231,38 @@ public sealed partial class CollectableCatalog
 /// </summary>
 internal static unsafe class AlliedSocietyState
 {
+    /// <summary>How many daily quests of the allied societies a character can accept in a day, all societies together.</summary>
+    public const int DailyQuests = 12;
+
+    /// <summary>How many daily quests one society gives in a day.</summary>
+    public const int DailyQuestsPerSociety = 3;
+
+    /// <param name="society">The BeastTribe row.</param>
+    /// <param name="dailyQuests">The society of each daily quest, by the low half of its Quest row, as the game client keeps it.</param>
+    /// <returns>How many daily quests that society still gives today: those the character has not accepted since the reset.</returns>
+    public static int DailyQuestsLeft(uint society, Dictionary<ushort, uint> dailyQuests)
+    {
+        var quests = QuestManager.Instance();
+        if (quests == null)
+            return 0;
+
+        var accepted = 0;
+        foreach (var quest in quests->DailyQuests)
+        {
+            if (quest.QuestId != 0 && dailyQuests.TryGetValue(quest.QuestId, out var tribe) && tribe == society)
+                accepted++;
+        }
+
+        return Math.Max(0, DailyQuestsPerSociety - accepted);
+    }
+
+    /// <summary>How many of them the character can still accept today.</summary>
+    public static int DailyQuestsLeft()
+    {
+        var quests = QuestManager.Instance();
+        return quests == null ? 0 : (int)Math.Min(quests->GetBeastTribeAllowance(), DailyQuests);
+    }
+
     /// <summary>How much of a currency the character holds, wherever it is kept.</summary>
     public static int Held(uint item)
     {
