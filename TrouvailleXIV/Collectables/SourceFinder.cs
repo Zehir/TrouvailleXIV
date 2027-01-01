@@ -58,7 +58,7 @@ internal static class SourceFinder
         var items = data.GetExcelSheet<Item>();
 
         // The duty is the ContentFinderCondition row of a source that is a duty, 0 for any other source.
-        void Set(Collectable c, int priority, SourceType type, string detail, bool timeLimited = false, uint duty = 0, Price? price = null, IReadOnlyList<Place>? places = null, uint quest = 0, uint recipe = 0, uint recipeJob = 0)
+        void Set(Collectable c, int priority, SourceType type, string detail, bool timeLimited = false, uint duty = 0, Price? price = null, IReadOnlyList<Place>? places = null, uint quest = 0, uint recipe = 0, uint recipeJob = 0, Voyage? voyage = null)
         {
             if (rank.TryGetValue(c, out var current) && current <= priority)
             {
@@ -86,12 +86,13 @@ internal static class SourceFinder
             c.SourceQuestId = quest;
             c.SourceRecipe = recipe;
             c.SourceRecipeJob = recipe != 0 ? recipeJob : 0;
+            c.SourceVoyage = voyage;
         }
 
-        void SetItem(uint itemId, int priority, SourceType type, string detail, bool timeLimited = false, uint duty = 0, Price? price = null, IReadOnlyList<Place>? places = null, uint quest = 0, uint recipe = 0, uint recipeJob = 0)
+        void SetItem(uint itemId, int priority, SourceType type, string detail, bool timeLimited = false, uint duty = 0, Price? price = null, IReadOnlyList<Place>? places = null, uint quest = 0, uint recipe = 0, uint recipeJob = 0, Voyage? voyage = null)
         {
             foreach (var c in byItem[itemId])
-                Set(c, priority, type, detail, timeLimited, duty, price, places, quest, recipe, recipeJob);
+                Set(c, priority, type, detail, timeLimited, duty, price, places, quest, recipe, recipeJob, voyage);
         }
 
         // Where the NPCs of the shops stand. Not needed until a shop sells a collectable.
@@ -260,7 +261,7 @@ internal static class SourceFinder
         });
 
         // The supplemental sources name no quest.
-        SupplementalSources.Fill(catalog, data, log, byItem, (itemId, priority, type, detail, timeLimited, duty, price, places) => SetItem(itemId, priority, type, detail, timeLimited, duty, price, places));
+        SupplementalSources.Fill(catalog, data, log, byItem, (itemId, priority, type, detail, timeLimited, duty, price, places, voyage) => SetItem(itemId, priority, type, detail, timeLimited, duty, price, places, voyage: voyage));
 
         CollectableCatalog.Section(log, "card acquisition hints", () =>
         {

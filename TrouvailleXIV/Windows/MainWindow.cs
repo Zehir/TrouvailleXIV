@@ -1570,6 +1570,13 @@ public sealed class MainWindow : Window
                     continue;
                 }
 
+                if (item.SourceVoyage is { } voyage)
+                {
+                    // The destinations of a voyage, one per line, stand for the text of the source.
+                    DrawVoyageBox(item, voyage, Math.Max(1f, ImGui.GetContentRegionAvail().X), content);
+                    continue;
+                }
+
                 // The places have their own column: only the text of the source is left here.
                 CentredOnIcon(textOffset);
                 DrawSourceText(item, interactive: true);
@@ -1839,6 +1846,71 @@ public sealed class MainWindow : Window
 
         ImGui.EndChild();
         ImGui.PopStyleVar();
+    }
+
+    /// <summary>
+    /// A voyage in a cell: its lines in a box as tall as the row and as wide as the column, which
+    /// scrolls on its own when the destinations are more than it holds. Fewer lines than the row
+    /// is tall are centred in it.
+    /// </summary>
+    private static void DrawVoyageBox(Collectable item, Voyage voyage, float width, float height)
+    {
+        // The lines touch: the box holds a whole number of them.
+        ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, new Vector2(ImGui.GetStyle().ItemSpacing.X, 0));
+        if (ImGui.BeginChild($"##voyage{item.Kind}{item.Id}", new Vector2(width, height)))
+        {
+            var spare = height - (voyage.Destinations.Count * ImGui.GetTextLineHeight());
+            if (spare > 0)
+                ImGui.SetCursorPosY(MathF.Round(spare / 2));
+            DrawVoyage(voyage, interactive: true);
+        }
+
+        ImGui.EndChild();
+        ImGui.PopStyleVar();
+    }
+
+    /// <summary>
+    /// A voyage, one destination per line, the lowest ranks first: the icon of the vessel, which
+    /// stands for the kind of voyage and names it when hovered, the rank the vessel needs, the
+    /// ranks lined up on the right, the sector, then the map it is on. In a cell, what is too
+    /// long for the room left is cut.
+    /// </summary>
+    private static void DrawVoyage(Voyage voyage, bool interactive)
+    {
+        var iconWidth = voyage.IconId != 0 ? CurrencyIconSize + DetailGap : 0f;
+        var rankWidth = voyage.Destinations.Max(d => ImGui.CalcTextSize(Loc.RankNamed(d.Rank, string.Empty)).X);
+        var gap = DetailGap * 2;
+        foreach (var destination in voyage.Destinations)
+        {
+            var left = ImGui.GetCursorPosX();
+            if (voyage.IconId != 0)
+            {
+                Icon(voyage.IconId, CurrencyIconSize, Vector4.One);
+                if (interactive && ImGui.IsItemHovered())
+                    ImGui.SetTooltip(voyage.Name);
+                ImGui.SameLine(0, 0);
+                left += iconWidth;
+            }
+
+            var rank = Loc.RankNamed(destination.Rank, string.Empty);
+            ImGui.SetCursorPosX(left + rankWidth - ImGui.CalcTextSize(rank).X);
+            ImGui.TextColored(Theme.TextFaint, rank);
+            ImGui.SameLine(0, 0);
+            ImGui.SetCursorPosX(left + rankWidth + gap);
+            ImGui.TextColored(Theme.TextMuted, interactive ? Truncated(destination.Name, ImGui.GetContentRegionAvail().X) : destination.Name);
+            if (destination.Map.Length == 0)
+                continue;
+
+            // The map after the sector, as long as some room is left for it.
+            ImGui.SameLine(0, gap);
+            var room = ImGui.GetContentRegionAvail().X;
+            if (!interactive)
+                ImGui.TextColored(Theme.TextFaint, destination.Map);
+            else if (room > ImGui.CalcTextSize(Ellipsis).X)
+                ImGui.TextColored(Theme.TextFaint, Truncated(destination.Map, room));
+            else
+                ImGui.NewLine();
+        }
     }
 
     private const string Ellipsis = "...";
@@ -2474,8 +2546,15 @@ public sealed class MainWindow : Window
             DrawProgress(item);
         }
 
-        var textWidth = SourceTextWidth(item, interactive: false);
-        if (textWidth > 0)
+        var textWidth = item.SourceVoyage != null ? 0f : SourceTextWidth(item, interactive: false);
+        if (item.SourceVoyage is { } voyage)
+        {
+            // The kind of voyage after the badge, as nothing can be hovered here, then every destination on a line of its own.
+            Flow(ImGui.CalcTextSize(voyage.Name).X, spacing);
+            ImGui.TextColored(Theme.TextMuted, voyage.Name);
+            DrawVoyage(voyage, interactive: false);
+        }
+        else if (textWidth > 0)
         {
             // A text longer than a whole line wraps like the description.
             Flow(textWidth, spacing);

@@ -19,8 +19,9 @@ internal static class SupplementalSources
     /// <summary>
     /// Records a source for every collectable unlocked by an item. The lowest priority wins.
     /// The duty is the ContentFinderCondition row of a source that is a duty, 0 for any other source.
+    /// The voyage is where the item comes back from, for a source that is a voyage.
     /// </summary>
-    public delegate void SetItemSource(uint itemId, int priority, SourceType type, string detail, bool timeLimited = false, uint duty = 0, Price? price = null, IReadOnlyList<Place>? places = null);
+    public delegate void SetItemSource(uint itemId, int priority, SourceType type, string detail, bool timeLimited = false, uint duty = 0, Price? price = null, IReadOnlyList<Place>? places = null, Voyage? voyage = null);
 
     public static void Fill(CollectableCatalog catalog, IDataManager data, IPluginLog log, ILookup<uint, Collectable> byItem, SetItemSource setItem)
     {
@@ -131,16 +132,35 @@ internal static class SupplementalSources
 
         CollectableCatalog.Section(log, "voyages", () =>
         {
-            foreach (var row in Load<SubmarineDrop>(CsvLoader.SubmarineDropResourceName))
+            // An item is brought back from several sectors: they are gathered first, to name them all at once.
+            // The icon of a hull stands for the vessel.
+            var submarineIcon = (uint)(items.GetRowOrDefault(SubmarineHullItem)?.Icon ?? 0);
+            var airshipIcon = (uint)(items.GetRowOrDefault(AirshipHullItem)?.Icon ?? 0);
+
+            var sectors = data.GetExcelSheet<SubmarineExploration>();
+            var submarine = Load<SubmarineDrop>(CsvLoader.SubmarineDropResourceName)
+                .Where(row => byItem.Contains(row.ItemId))
+                .ToLookup(row => row.ItemId, row => row.SubmarineExplorationId);
+            foreach (var drops in submarine)
             {
-                if (byItem.Contains(row.ItemId))
-                    setItem(row.ItemId, 60, SourceType.Voyages, Loc.SubmarineVoyage);
+                var destinations = drops.Distinct()
+                    .Select(id => sectors.GetRowOrDefault(id))
+                    .OfType<SubmarineExploration>()
+                    .Select(s => new VoyageDestination(Loc.Capitalized(s.Map.ValueNullable?.Name.ExtractText() ?? string.Empty), Loc.Capitalized(s.Destination.ExtractText()), s.RankReq));
+                SetVoyage(setItem, drops.Key, Loc.SubmarineVoyage, submarineIcon, destinations);
             }
 
-            foreach (var row in Load<AirshipDrop>(CsvLoader.AirshipDropResourceName))
+            var points = data.GetExcelSheet<AirshipExplorationPoint>();
+            var airship = Load<AirshipDrop>(CsvLoader.AirshipDropResourceName)
+                .Where(row => byItem.Contains(row.ItemId))
+                .ToLookup(row => row.ItemId, row => row.AirshipExplorationPointId);
+            foreach (var drops in airship)
             {
-                if (byItem.Contains(row.ItemId))
-                    setItem(row.ItemId, 60, SourceType.Voyages, Loc.AirshipVoyage);
+                var destinations = drops.Distinct()
+                    .Select(id => points.GetRowOrDefault(id))
+                    .OfType<AirshipExplorationPoint>()
+                    .Select(p => new VoyageDestination(string.Empty, Loc.Capitalized(p.Name.ExtractText()), p.RankReq));
+                SetVoyage(setItem, drops.Key, Loc.AirshipVoyage, airshipIcon, destinations);
             }
         });
 
@@ -183,6 +203,32 @@ internal static class SupplementalSources
                 }
             }
         });
+    }
+
+    // Items whose icon stands for a kind of voyage: the first hull of each vessel.
+    private const uint SubmarineHullItem = 21794; // Shark-class Pressure Hull
+    private const uint AirshipHullItem = 10156;   // Bronco-type Hull
+
+    /// <summary>
+    /// Records a voyage as the source of an item: the destinations it comes back from, the lowest
+    /// ranks first, drawn one per line. The detail holds them as one text, for the sort:
+    /// "Submarine voyage - Deep-sea Site: The Ivory Shoals (Rank 1), Deep-sea Site 2 (Rank 4) - Sea of Ash: ...".
+    /// </summary>
+    private static void SetVoyage(SetItemSource setItem, uint itemId, string name, uint icon, IEnumerable<VoyageDestination> destinations)
+    {
+        var known = destinations.Where(d => d.Name.Length > 0).OrderBy(d => d.Rank).ToList();
+        if (known.Count == 0)
+        {
+            setItem(itemId, 60, SourceType.Voyages, name);
+            return;
+        }
+
+        var maps = known.GroupBy(d => d.Map).Select(map =>
+        {
+            var names = string.Join(", ", map.Select(d => $"{d.Name} ({Loc.RankNamed(d.Rank, string.Empty)})"));
+            return map.Key.Length > 0 ? Loc.Labelled(map.Key, names) : names;
+        });
+        setItem(itemId, 60, SourceType.Voyages, $"{name} - {string.Join(" - ", maps)}", voyage: new Voyage(name, icon, known));
     }
 
     private static SourceType DutyType(ContentFinderCondition duty) => duty.ContentType.RowId switch

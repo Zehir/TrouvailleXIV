@@ -197,6 +197,12 @@ public sealed class Collectable
     /// <summary>Where exactly it comes from, already in the interface language.</summary>
     public string SourceDetail { get; set; } = string.Empty;
 
+    /// <summary>
+    /// Where the item comes back from, when the source is a voyage of a submarine or an airship:
+    /// drawn one destination per line, after the icon of the vessel, in place of <see cref="SourceDetail"/>, which still holds them as one text.
+    /// </summary>
+    public Voyage? SourceVoyage { get; set; }
+
     /// <summary>What it costs, when the source is a shop that names its currency. Shown after <see cref="SourceDetail"/>.</summary>
     public Price? Price { get; set; }
 
@@ -406,3 +412,15 @@ public sealed record Price(string Amount, string Currency, uint IconId, string T
 /// <param name="RankName">The name of that rank: "Friendly".</param>
 /// <param name="Quests">The quests, in the order they are done.</param>
 public sealed record QuestStep(int Rank, string RankName, IReadOnlyList<Collectable> Quests);
+
+/// <summary>A voyage of the company workshop an item comes back from.</summary>
+/// <param name="Name">The kind of voyage: "Submarine voyage".</param>
+/// <param name="IconId">The icon that stands for the kind of voyage: that of a hull of the vessel. 0 when there is none.</param>
+/// <param name="Destinations">Where the item is found, the lowest ranks first. Never empty.</param>
+public sealed record Voyage(string Name, uint IconId, IReadOnlyList<VoyageDestination> Destinations);
+
+/// <summary>A destination of a voyage.</summary>
+/// <param name="Map">The map the sector of a submarine is on: "Deep-sea Site". Empty for an airship.</param>
+/// <param name="Name">The sector: "The Ivory Shoals".</param>
+/// <param name="Rank">The rank the vessel needs to go there.</param>
+public sealed record VoyageDestination(string Map, string Name, int Rank);

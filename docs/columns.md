@@ -67,7 +67,7 @@ Where is shown everywhere but for `HuntingLog`, with a content that depends on t
 
 | Collection | Source | Where |
 |---|---|---|
-| `Mounts`, `Minions`, `TripleTriadCards`, `Emotes`, `Hairstyles`, `OrchestrionRolls`, `FashionAccessories`, `Glasses`, `Bardings` | Varies per item | Detail of the source, found by `SourceFinder` and `SupplementalSources`. For a shop: its name, then the price. For a craft: the recipe, then the class and the level of the recipe, "Magitek Predator Identification Key - Blacksmith - Lv.  60", as a button that opens the crafting log (see "Crafting Log button" below) |
+| `Mounts`, `Minions`, `TripleTriadCards`, `Emotes`, `Hairstyles`, `OrchestrionRolls`, `FashionAccessories`, `Glasses`, `Bardings` | Varies per item | Detail of the source, found by `SourceFinder` and `SupplementalSources`. For a shop: its name, then the price. For a craft: the recipe, then the class and the level of the recipe, "Magitek Predator Identification Key - Blacksmith - Lv.  60", as a button that opens the crafting log (see "Crafting Log button" below). For a voyage (`SourceVoyage`), several lines in place of the text: see "Voyages" below |
 | `FramerKits` | For a framer's kit, varies per item as above. For a portrait or plate element that comes without a kit, read from its `BannerCondition`: Quest, the type of the duty (Raid for an ultimate), Other when the game only gives a hint, Unknown when it gives nothing | For a framer's kit, as above. For an element, what it is, as the portrait and plate editors name it ("Portrait: Frame", "Plate: Backing"...: the `Loc` strings of `Loc.FramerKits.cs`), then after " - " the quest, the duty or the hint |
 | `Duties` | Dungeon, trial, raid... from the content type | Content type and required level |
 | `TripleTriadNpcs` | Always Gold Saucer | Where the opponent stands |
@@ -104,6 +104,14 @@ The variant dungeons are entered from a window of their own, the V&C Dungeon Fin
 ## Crafting Log button
 
 When the source is a craft (`SourceType.Crafting` found from the `Recipe` sheet, for any collection whose entry is unlocked by a crafted item), or when the entry is a recipe (`CraftingLog`), Where starts with the framed icon of the class that crafts it (`SourceRecipeJob`, a `ClassJob` row) and the `SourceDetail` after it form one button, drawn as the Duty Finder button is: a click on either opens the crafting log of the game on the recipe (`RecipeLog.Open`, with `SourceRecipe`, the `Recipe` row). For a crafted item the detail is the recipe, named as its result is, then the class and the level of the recipe; when several classes have a recipe for the item, the first of the sheet is the one shown. The context menu of the entry has the same action, which the grid view relies on. The tooltip, which cannot be clicked, shows the text alone.
+
+## Voyages
+
+When the source is a voyage of a submarine or an airship (`SourceType.Voyages`), `SourceVoyage` holds the kind of voyage and the destinations the item comes back from, by the data set of the voyage drops, the lowest ranks first: for each, the sector, the map it is on (a submarine only: an airship has one map) and the rank the vessel needs (`RankReq` of the sheet). Where draws them on several lines (`DrawVoyage`) in place of the text of the source, one destination per line: the icon of the vessel (`Voyage.IconId`: the icon of the item that is its first hull, a submarine or an airship), which stands for the kind of voyage and names it, "Submarine voyage", when hovered; the rank, "Rank 4", the ranks lined up on the right; the sector; then the map, fainter. What is too long for the column is cut, with "..." at its end.
+
+The cell is a box as tall as the row and as wide as the column (`DrawVoyageBox`), as the quests of an allied society are: it scrolls on its own when the lines are more than the row holds, its scroll bar on the right of the column, and fewer lines than the row is tall are centred in it. The tooltip, where nothing can be hovered, writes the kind of voyage after the badge of the source, then every destination on a line of its own, whole.
+
+`SourceDetail` still holds the same as one text, which Where sorts on: "Submarine voyage - Deep-sea Site: The Ivory Shoals (Rank 1), Deep-sea Site 2 (Rank 4)". A voyage none of whose destinations the sheets name has no `SourceVoyage`: the kind of voyage alone, as plain text.
 
 ## Places of a shop
 

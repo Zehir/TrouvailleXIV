@@ -349,6 +349,9 @@ public static partial class Loc
 
     public static string AirshipVoyage => T("Airship voyage", "Expédition d'aéronef", "Luftschifferkundung", "飛空艇ボイジャー");
 
+    /// <summary>"Deep-sea Site: The Ivory Shoals (Rank 1)": the destinations of a voyage, after the map they are on.</summary>
+    public static string Labelled(string label, string text) => T($"{label}: {text}", $"{label} : {text}", $"{label}: {text}", $"{label}: {text}");
+
     public static string DroppedBy(string monster) => T($"Dropped by {monster}", $"Butin : {monster}", $"Beute: {monster}", $"ドロップ: {monster}");
 
     public static string MonsterDrop => T("Monster drop", "Butin de monstre", "Monsterbeute", "モンスタードロップ");
