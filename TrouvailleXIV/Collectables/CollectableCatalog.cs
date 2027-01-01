@@ -13,8 +13,10 @@ namespace TrouvailleXIV.Collectables;
 /// Every collectable of the game, read from the game's own data sheets.
 /// Sources come from those sheets (shops, achievements, quests, recipes) and from the
 /// LuminaSupplemental data set (duty drops, online store, patches...).
+///
+/// The kinds added after the first ones each have their loader in a file of their own, under Kinds.
 /// </summary>
-public sealed class CollectableCatalog
+public sealed partial class CollectableCatalog
 {
     // ItemAction.Action values of the items that unlock a collectable when used.
     private const uint MountAction = 1322;
@@ -44,9 +46,25 @@ public sealed class CollectableCatalog
 
     private readonly Dictionary<CollectionKind, List<Collectable>> byKind = Kinds.ToDictionary(k => k, _ => new List<Collectable>());
 
+    // What the loaders work with. The items are only kept while loading.
+    private readonly IDataManager data;
+    private readonly IPluginLog log;
+    private readonly bool titleCase;
+    private readonly Dictionary<(uint Action, uint Key), Item> unlockItems = [];
+
+    private CollectableCatalog(IDataManager data, IPluginLog log)
+    {
+        this.data = data;
+        this.log = log;
+        titleCase = data.Language == ClientLanguage.English;
+    }
+
     public IReadOnlyList<Collectable> Of(CollectionKind kind) => byKind[kind];
 
     public IEnumerable<Collectable> All => Kinds.SelectMany(k => byKind[k]);
+
+    /// <summary>The kinds with at least one entry: the others are not shown anywhere.</summary>
+    public IReadOnlyList<CollectionKind> KindsPresent { get; private set; } = [];
 
     /// <summary>The source types in use, in the order of their names in the interface language.</summary>
     public IReadOnlyList<SourceType> SourceTypesPresent { get; private set; } = [];
@@ -57,11 +75,59 @@ public sealed class CollectableCatalog
 
     public static CollectableCatalog Load(IDataManager data, IPluginLog log)
     {
-        var catalog = new CollectableCatalog();
-        var titleCase = data.Language == ClientLanguage.English;
+        var catalog = new CollectableCatalog(data, log);
+        catalog.LoadKinds();
+        SourceFinder.Fill(catalog, data, log);
 
+        catalog.KindsPresent = Kinds.Where(k => catalog.byKind[k].Count > 0).ToList();
+        catalog.SourceTypesPresent = catalog.All.Select(c => c.SourceType).Distinct()
+            .OrderBy(s => s == SourceType.Unknown).ThenBy(Loc.Source, Loc.Comparer).ToList();
+        catalog.CardTypesPresent = catalog.Of(CollectionKind.TripleTriadCards).Select(c => c.CardType).Distinct()
+            .OrderBy(s => s, Loc.Comparer).ToList();
+        catalog.ExpansionsPresent = catalog.All.Select(c => c.Expansion).Where(e => e != 0).Distinct().OrderBy(e => e).ToList();
+        return catalog;
+    }
+
+    /// <summary>
+    /// Adds one entry to a kind, in display order. Returns null, and adds nothing, when it has no name.
+    /// The item is the one that unlocks it when used, if any: the sources of that item become its own.
+    /// </summary>
+    private Collectable? Add(CollectionKind kind, uint id, string name, uint icon, Func<IUnlockState, bool> isUnlocked, Item? item = null, string cardType = "", int cardStars = 0)
+    {
+        if (string.IsNullOrWhiteSpace(name))
+            return null;
+
+        var collectable = new Collectable
+        {
+            Kind = kind,
+            Id = id,
+            Name = name,
+            IconId = icon,
+            IsUnlocked = isUnlocked,
+            ItemId = item?.RowId ?? 0,
+            Tradeable = item is { IsUntradable: false } && item.Value.ItemSearchCategory.RowId != 0,
+            CardType = cardType,
+            CardStars = cardStars,
+        };
+        byKind[kind].Add(collectable);
+        return collectable;
+    }
+
+    /// <summary>
+    /// The sheets hold some names as common nouns ("company chocobo"). English gets title case;
+    /// the other languages only a capital, after German declension markers are resolved.
+    /// Gender is the sheet's Pronoun column.
+    /// </summary>
+    private string Title(string singular, int gender) => titleCase
+        ? CultureInfo.InvariantCulture.TextInfo.ToTitleCase(singular)
+        : Loc.Capitalized(Loc.Noun(singular, gender));
+
+    /// <summary>The item that unlocks something when used, from its ItemAction type and what it unlocks.</summary>
+    private Item? ItemFor(uint action, uint key) => unlockItems.TryGetValue((action, key), out var item) ? item : null;
+
+    private void LoadKinds()
+    {
         // Items that unlock something, keyed by what they unlock.
-        var unlockItems = new Dictionary<(uint Action, uint Key), Item>();
         var framerKitItems = new List<Item>();
         foreach (var item in data.GetExcelSheet<Item>())
         {
@@ -82,35 +148,6 @@ public sealed class CollectableCatalog
                     break;
             }
         }
-
-        Item? ItemFor(uint action, uint key) => unlockItems.TryGetValue((action, key), out var item) ? item : null;
-
-        Collectable? Add(CollectionKind kind, uint id, string name, uint icon, Func<IUnlockState, bool> isUnlocked, Item? item, string cardType = "", int cardStars = 0)
-        {
-            if (string.IsNullOrWhiteSpace(name))
-                return null;
-
-            var collectable = new Collectable
-            {
-                Kind = kind,
-                Id = id,
-                Name = name,
-                IconId = icon,
-                IsUnlocked = isUnlocked,
-                ItemId = item?.RowId ?? 0,
-                Tradeable = item is { IsUntradable: false } && item.Value.ItemSearchCategory.RowId != 0,
-                CardType = cardType,
-                CardStars = cardStars,
-            };
-            catalog.byKind[kind].Add(collectable);
-            return collectable;
-        }
-
-        // The sheets hold these names as common nouns ("company chocobo"). English gets title case;
-        // the other languages only a capital, after German declension markers are resolved.
-        string Title(string singular, int gender) => titleCase
-            ? CultureInfo.InvariantCulture.TextInfo.ToTitleCase(singular)
-            : Loc.Capitalized(Loc.Noun(singular, gender));
 
         Section(log, "mounts", () =>
         {
@@ -261,14 +298,17 @@ public sealed class CollectableCatalog
             }
         });
 
-        SourceFinder.Fill(catalog, data, log);
+        // One file per kind under Kinds.
+        Section(log, "Triple Triad NPCs", LoadTripleTriadNpcs);
+        Section(log, "sightseeing log", LoadSightseeingLog);
+        Section(log, "crafting log", LoadCraftingLog);
+        Section(log, "gathering log", LoadGatheringLog);
+        Section(log, "fishing log", LoadFishingLog);
+        Section(log, "fish guide", LoadFishGuide);
+        Section(log, "duties", LoadDuties);
 
-        catalog.SourceTypesPresent = catalog.All.Select(c => c.SourceType).Distinct()
-            .OrderBy(s => s == SourceType.Unknown).ThenBy(Loc.Source, Loc.Comparer).ToList();
-        catalog.CardTypesPresent = catalog.Of(CollectionKind.TripleTriadCards).Select(c => c.CardType).Distinct()
-            .OrderBy(s => s, Loc.Comparer).ToList();
-        catalog.ExpansionsPresent = catalog.All.Select(c => c.Expansion).Where(e => e != 0).Distinct().OrderBy(e => e).ToList();
-        return catalog;
+        unlockItems.Clear();
+        unlockItems.TrimExcess();
     }
 
     /// <summary>Runs one loading step; a sheet that fails to read must not take the others down.</summary>

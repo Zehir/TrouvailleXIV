@@ -15,6 +15,13 @@ public enum CollectionKind
     Glasses,
     Bardings,
     FramerKits,
+    TripleTriadNpcs,
+    SightseeingLog,
+    CraftingLog,
+    GatheringLog,
+    FishingLog,
+    FishGuide,
+    Duties,
 }
 
 /// <summary>
