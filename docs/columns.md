@@ -145,9 +145,11 @@ A shop source keeps its price apart from `SourceDetail`, in `Price`: the amount,
 
 | Setting | Cell |
 |---|---|
-| Icon | "Shop - 30,000" then the icon of the currency, which gives its name when hovered |
+| Icon | "Shop - 30,000" then the icon of the currency, which shows the tooltip of the item when hovered |
 | Name | "Shop - 30,000 MGP", as text only |
 | Both (default) | "Shop - 30,000", the icon, then the name |
+
+Hovering a currency, its icon or its name after the icon, in a price or in the Currency column, opens the tooltip of the item (`ItemTooltip` in `MainWindow.cs`): laid out as the one of the game: its icon and its name; its category, with on the right how many the character holds out of a stack ("836/999 (Total: 836)"); under a line, what the game says of it, whether it is unique or untradable, and what a vendor gives for it ("Sells for 1 gil", or "Unsellable"). The words are the game's own, from the Addon sheet, filled in by the string evaluator of Dalamud. It is made after the tooltip of the game, which cannot be used itself: the game draws its own windows under those of the plugins. Every currency is an item (`Price.ItemId`), gil included; one that is not would show its name alone. With the Name setting the price is one text, with nothing to hover.
 
 A currency without an icon is written as its name. In the tooltip of an item, which cannot be hovered, Icon is shown as Both. A special shop cost below `FirstRealCostItem` is not an item but a currency number: `SourceFinder` turns it into its item for tomestone shops (the `TomestonesItem` sheet) and for the shops of `NumberedCurrencies` (poetics and scrips). A number it does not know has no `Price`: its amount alone stays in `SourceDetail`. The online store price, in USD, is plain text as well.
 
@@ -169,7 +171,9 @@ In a cell, the block is two links. The symbol and the name of the zone are one: 
 
 The tooltip, which cannot be clicked, draws the same block as plain text, with the symbol before every place.
 
-The context menu of an entry has nothing about its places: the links of the cells replace its former "Teleport to" and "Show on map" entries. The grid view, which has no cells, cannot teleport or show a place on the map.
+The context menu of an entry has the same actions, after a separator (`PlaceMenuItems`): "Teleport to" each aetheryte its places and its vendors are reached from, once each, then "Show on map" for each spot (an NPC, an aether current, the aetheryte itself). An aetheryte the character is not attuned to has no teleport, in the menu as in the cell. The grid view, which has no cells, relies on the menu.
+
+A right click on a currency, in a price or in the Currency column, opens the menu of the currency in place of the one of the row (`DrawCurrencyContextMenu`): its name to copy and a link to the item in the chat log, where only the player sees it.
 
 ## Other views
 

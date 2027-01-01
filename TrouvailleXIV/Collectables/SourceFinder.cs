@@ -200,7 +200,7 @@ internal static class SourceFinder
                             amount = Number(cost.CurrencyCost);
                             if (costId != 0 && items.GetRowOrDefault(costId) is { } currency && currency.Name.ExtractText() is { Length: > 0 } costName)
                             {
-                                price = new Price(amount, costName, currency.Icon, $"{amount} {costName}");
+                                price = new Price(amount, costName, currency.Icon, $"{amount} {costName}", costId);
                                 amount = string.Empty;
                             }
 
@@ -229,7 +229,7 @@ internal static class SourceFinder
 
                     var seasonal = shop is { FestivalId: not 0 };
                     var cost = items.GetRowOrDefault(itemId)?.PriceMid ?? 0;
-                    var price = cost > 0 ? new Price(Number(cost), gilName, gil?.Icon ?? 0, Loc.Gil(Number(cost))) : null;
+                    var price = cost > 0 ? new Price(Number(cost), gilName, gil?.Icon ?? 0, Loc.Gil(Number(cost)), gil != null ? GilItem : 0) : null;
                     SetItem(itemId, 30, seasonal ? SourceType.Event : SourceType.Purchase, shop?.Name.ExtractText() ?? string.Empty, seasonal, price: price, places: ShopPlaces(shopItems.RowId));
                 }
             }

@@ -4,6 +4,7 @@ using System.Linq;
 using System.Numerics;
 using System.Threading.Tasks;
 using Dalamud.Game.Config;
+using Dalamud.Game.Text.Evaluator;
 using Dalamud.Game.Text.SeStringHandling;
 using Dalamud.Game.Text.SeStringHandling.Payloads;
 using Dalamud.Bindings.ImGui;
@@ -1723,13 +1724,178 @@ public sealed class MainWindow : Window
         ImGui.SameLine(0, DetailGap);
         Icon(item.Price!.IconId, CurrencyIconSize, Vector4.One);
         if (interactive && ImGui.IsItemHovered())
-            ImGui.SetTooltip(item.Price.Currency);
+            CurrencyTooltip(item.Price);
 
         if (after.Length > 0)
         {
             ImGui.SameLine(0, DetailGap);
             ImGui.TextColored(Theme.TextMuted, after);
+            if (interactive && ImGui.IsItemHovered())
+                CurrencyTooltip(item.Price);
         }
+    }
+
+    /// <summary>
+    /// What hovering a currency shows: the tooltip of the item, or its name alone when the
+    /// currency is not an item.
+    /// </summary>
+    private static void CurrencyTooltip(Price currency)
+    {
+        if (currency.ItemId == 0 || !ItemTooltip(currency.ItemId))
+            ImGui.SetTooltip(currency.Currency);
+
+        // A right click opens the menu of the currency in place of the one of the row.
+        if (ImGui.IsMouseReleased(ImGuiMouseButton.Right))
+            currencyRightClicked = currency;
+    }
+
+    private static Price? currencyRightClicked;
+    private Price? contextCurrency;
+
+    /// <summary>
+    /// The menu a right click on a currency opens: its name to copy and, when it is an item, a
+    /// link to it in the chat log, where only the player sees it. Drawn once, by the window, as
+    /// the menu of an entry is.
+    /// </summary>
+    private void DrawCurrencyContextMenu()
+    {
+        if (currencyRightClicked is { } clicked)
+        {
+            // The row under the mouse has asked for its own menu: the currency takes its place.
+            contextCurrency = clicked;
+            currencyRightClicked = null;
+            openContextMenu = false;
+            ImGui.OpenPopup("##currencyContext");
+        }
+
+        if (contextCurrency is not { } currency)
+            return;
+
+        if (!ImGui.BeginPopup("##currencyContext"))
+        {
+            contextCurrency = null;
+            return;
+        }
+
+        ImGui.TextColored(Theme.TextMuted, currency.Currency);
+        ImGui.Separator();
+
+        if (ImGui.MenuItem(Loc.CopyName))
+            ImGui.SetClipboardText(currency.Currency);
+
+        if (currency.ItemId != 0 && ImGui.MenuItem(Loc.LinkInChat))
+            Plugin.ChatGui.Print(SeString.CreateItemLink(currency.ItemId, false));
+
+        ImGui.EndPopup();
+    }
+
+    /// <summary>What the tooltip of an item shows of it that does not change, read from the game data once.</summary>
+    /// <param name="Flags">"Unique", "Untradable", in the game's own words, side by side.</param>
+    /// <param name="Price">What a vendor gives for it, or that none buys it, in the game's own words: "Sells for 1 gil".</param>
+    private sealed record ItemSummary(string Name, uint IconId, string Category, string Description, string Flags, string Price, uint StackSize);
+
+    private static readonly Dictionary<uint, ItemSummary?> ItemSummaries = [];
+
+    // Rows of the Addon sheet the item tooltip of the game takes its words from.
+    private const uint AddonSellsFor = 484;
+    private const uint AddonUnique = 494;
+    private const uint AddonUntradable = 495;
+    private const uint AddonUnsellable = 503;
+    private const uint AddonHeldOfStack = 569;
+
+    /// <summary>A text of the Addon sheet, with its numbers filled in: "Sells for 1 gil". Empty when the game cannot write it.</summary>
+    private static string AddonText(uint row, params uint[] numbers)
+    {
+        try
+        {
+            var parameters = numbers.Select(number => new SeStringParameter(number)).ToArray();
+            return SourceFinder.Clean(Plugin.SeStringEvaluator.EvaluateFromAddon(row, parameters).ExtractText());
+        }
+        catch (Exception)
+        {
+            return string.Empty;
+        }
+    }
+
+    private static ItemSummary? SummaryOf(uint itemId)
+    {
+        if (ItemSummaries.TryGetValue(itemId, out var summary))
+            return summary;
+
+        if (Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Item>().GetRowOrDefault(itemId) is { } row && row.Name.ExtractText() is { Length: > 0 } name)
+        {
+            var flags = new List<string>();
+            if (row.IsUnique)
+                flags.Add(AddonText(AddonUnique));
+            if (row.IsUntradable)
+                flags.Add(AddonText(AddonUntradable));
+
+            summary = new ItemSummary(
+                Loc.Capitalized(name), row.Icon,
+                row.ItemUICategory.ValueNullable?.Name.ExtractText() ?? string.Empty,
+                SourceFinder.Clean(row.Description.ExtractText()),
+                string.Join("   ", flags.Where(flag => flag.Length > 0)),
+                row.PriceLow > 0 ? AddonText(AddonSellsFor, row.PriceLow) : AddonText(AddonUnsellable),
+                row.StackSize);
+        }
+
+        ItemSummaries[itemId] = summary;
+        return summary;
+    }
+
+    /// <summary>
+    /// The tooltip of an item of the game the window names without it being an entry (a
+    /// currency), laid out as the one the game has: its icon and its name; its category, with on
+    /// the right how many the character holds out of a stack; under a line, what the game says of
+    /// it, whether it is unique or untradable, and what a vendor gives for it. The words are the
+    /// game's own (the Addon sheet). The game's own tooltip cannot be used: the game draws it
+    /// under the windows of the plugins. False when the item is not in the sheet.
+    /// </summary>
+    private static bool ItemTooltip(uint itemId)
+    {
+        if (SummaryOf(itemId) is not { } summary)
+            return false;
+
+        ImGui.BeginTooltip();
+        var width = TooltipTextWidth * Scale;
+        var left = ImGui.GetCursorPosX();
+
+        // The name, centred on the icon.
+        var iconSize = 40 * Scale;
+        var top = ImGui.GetCursorPosY();
+        Icon(summary.IconId, iconSize, Vector4.One);
+        ImGui.SameLine();
+        ImGui.SetCursorPosY(top + MathF.Round((iconSize - ImGui.GetTextLineHeight()) / 2));
+        ImGui.TextUnformatted(summary.Name);
+        ImGui.SetCursorPosY(top + iconSize + ImGui.GetStyle().ItemSpacing.Y);
+
+        // The category, and on the right how many are held: "836/999 (Total: 836)".
+        ImGui.TextUnformatted(summary.Category);
+        var (held, total) = AlliedSocietyState.HeldAndTotal(itemId);
+        var count = AddonText(AddonHeldOfStack, (uint)held, summary.StackSize, (uint)total);
+        if (count.Length == 0)
+            count = $"{held}/{summary.StackSize}";
+        ImGui.SameLine(Math.Max(left + width - ImGui.CalcTextSize(count).X, ImGui.GetCursorPosX() + ImGui.CalcTextSize(summary.Category).X + DetailGap));
+        ImGui.TextUnformatted(count);
+
+        // A line as wide as the text, whatever the tooltip holds.
+        ImGui.Separator();
+        ImGui.Dummy(new Vector2(width, 0));
+
+        ImGui.PushTextWrapPos(left + width);
+        if (summary.Description.Length > 0)
+            ImGui.TextUnformatted(summary.Description);
+        if (summary.Flags.Length > 0)
+            ImGui.TextColored(Theme.TextMuted, summary.Flags);
+        if (summary.Price.Length > 0)
+        {
+            ImGui.Spacing();
+            ImGui.TextUnformatted(summary.Price);
+        }
+
+        ImGui.PopTextWrapPos();
+        ImGui.EndTooltip();
+        return true;
     }
 
     /// <summary>
@@ -1749,12 +1915,14 @@ public sealed class MainWindow : Window
         ImGui.SameLine(0, DetailGap);
         Icon(currency.IconId, CurrencyIconSize, Vector4.One);
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip(currency.Currency);
+            CurrencyTooltip(currency);
 
         if (display == CurrencyDisplay.Both)
         {
             ImGui.SameLine(0, DetailGap);
             ImGui.TextColored(Theme.TextMuted, currency.Currency);
+            if (ImGui.IsItemHovered())
+                CurrencyTooltip(currency);
         }
     }
 
@@ -1833,6 +2001,8 @@ public sealed class MainWindow : Window
     /// </summary>
     private void DrawContextMenu()
     {
+        DrawCurrencyContextMenu();
+
         if (questRightClicked is { } clicked)
         {
             contextItem = clicked;
@@ -1881,7 +2051,52 @@ public sealed class MainWindow : Window
                 QuestJournal.Link(linked.QuestId, linked.Name);
         }
 
+        PlaceMenuItems(item);
         ImGui.EndPopup();
+    }
+
+    /// <summary>
+    /// In the menu of an entry, what its places allow, those of Location then those of Vendor: a
+    /// teleport to each aetheryte they are reached from, once each, then the map on each spot
+    /// (an NPC, an aether current, the aetheryte itself). Nothing for an entry without a place.
+    /// </summary>
+    private static void PlaceMenuItems(Collectable item)
+    {
+        var places = item.Places.Concat(item.Vendors).ToList();
+        if (places.Count == 0 && item.SourceSpot == null)
+            return;
+
+        var separated = false;
+        void Separate()
+        {
+            if (!separated)
+                ImGui.Separator();
+            separated = true;
+        }
+
+        foreach (var place in places.Where(p => p.AetheryteId != 0).DistinctBy(p => p.AetheryteId))
+        {
+            Separate();
+            if (ImGui.MenuItem(Loc.TeleportTo(place.AetheryteName)))
+                PlaceBlock.Teleport(place);
+        }
+
+        if (item.SourceSpot is { } own)
+        {
+            Separate();
+            if (ImGui.MenuItem(Loc.ShowOnMap(item.SourceSpotLabel)))
+                PlaceBlock.ShowOnMap(own);
+        }
+
+        foreach (var place in places)
+        {
+            if (place.Spot is not { } spot || place.Detail.Length == 0)
+                continue;
+
+            Separate();
+            if (ImGui.MenuItem(Loc.ShowOnMap(place.Detail)))
+                PlaceBlock.ShowOnMap(spot);
+        }
     }
 
     /// <summary>How far the character is with an item earned little by little, and the text saying so: "2/3".</summary>

@@ -134,7 +134,7 @@ public sealed partial class CollectableCatalog
                         {
                             held = count;
                             society.CurrencyHeld = count;
-                            society.Currency = HeldCurrency(count, currencyName, money.Icon);
+                            society.Currency = HeldCurrency(count, currencyName, money.Icon, money.RowId);
                         }
                     }
 
@@ -180,7 +180,7 @@ public sealed partial class CollectableCatalog
             // Nothing held until the character is known: the column is there from the start.
             if (currency is { } paidIn)
             {
-                society.Currency = HeldCurrency(0, currencyName, paidIn.Icon);
+                society.Currency = HeldCurrency(0, currencyName, paidIn.Icon, paidIn.RowId);
 
                 // The vendor of the society is the shop paid in its currency.
                 if (shopsByCurrency.TryGetValue(paidIn.RowId, out var shops) && shops.Select(shop => LocateShops().Places(shop)).FirstOrDefault(found => found.Count > 0) is { } vendors)
@@ -190,10 +190,10 @@ public sealed partial class CollectableCatalog
     }
 
     /// <summary>An amount of a currency the character holds, written as a price is.</summary>
-    private static Price HeldCurrency(int count, string currency, uint icon)
+    private static Price HeldCurrency(int count, string currency, uint icon, uint item)
     {
         var amount = count.ToString("N0", CultureInfo.InvariantCulture);
-        return new Price(amount, currency, icon, $"{amount} {currency}");
+        return new Price(amount, currency, icon, $"{amount} {currency}", item);
     }
 
     /// <summary>
@@ -268,6 +268,20 @@ internal static unsafe class AlliedSocietyState
     {
         var inventory = InventoryManager.Instance();
         return inventory == null ? 0 : inventory->GetInventoryItemCount(item);
+    }
+
+    /// <summary>
+    /// How many of an item the character holds, as the tooltip of the game counts them: those of
+    /// normal quality, then the total with those of high quality.
+    /// </summary>
+    public static (int Held, int Total) HeldAndTotal(uint item)
+    {
+        var inventory = InventoryManager.Instance();
+        if (inventory == null)
+            return (0, 0);
+
+        var normal = inventory->GetInventoryItemCount(item);
+        return (normal, normal + inventory->GetInventoryItemCount(item, true));
     }
 
     /// <summary>The first of these quests the character has not completed, with the id 0 when all are.</summary>

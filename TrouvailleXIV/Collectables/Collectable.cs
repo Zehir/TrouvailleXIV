@@ -341,7 +341,8 @@ public sealed record MapSpot(uint TerritoryId, uint MapId, float X, float Y);
 /// <param name="Currency">The full name of the currency, shown when its icon is hovered.</param>
 /// <param name="IconId">The icon of the currency, 0 if there is none.</param>
 /// <param name="Text">The price written out, amount and currency: "30,000 MGP".</param>
-public sealed record Price(string Amount, string Currency, uint IconId, string Text);
+/// <param name="ItemId">The currency as a row of the Item sheet, for the tooltip the game has of it. 0 when it is not an item.</param>
+public sealed record Price(string Amount, string Currency, uint IconId, string Text, uint ItemId = 0);
 
 /// <summary>The quests to complete to reach a rank, as the entries the quests collection has of them.</summary>
 /// <param name="Rank">The rank the quests lead to, from 1.</param>
