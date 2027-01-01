@@ -254,6 +254,15 @@ public sealed class Collectable
     /// <summary>What <see cref="Progress"/> has to reach.</summary>
     public int ProgressGoal { get; set; }
 
+    /// <summary>
+    /// For what the game only lets the character do so many times before a reset (the deliveries
+    /// to a client, each week): how many times are left, asked of the game client. Null for the others.
+    /// </summary>
+    public Func<int>? Allowance { get; set; }
+
+    /// <summary>What <see cref="Allowance"/> starts from at each reset.</summary>
+    public int AllowanceGoal { get; set; }
+
     /// <summary>Hunting log only: the entry of the log that asks for this monster, "Gladiator 01".</summary>
     public string LogEntry { get; set; } = string.Empty;
 
