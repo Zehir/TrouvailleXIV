@@ -1,9 +1,127 @@
+using System;
+using System.Globalization;
+using System.Linq;
+using FFXIVClientStructs.FFXIV.Client.Game;
+using FFXIVClientStructs.FFXIV.Client.Game.UI;
+using Lumina.Excel.Sheets;
+using TrouvailleXIV.Localization;
+
 namespace TrouvailleXIV.Collectables;
 
 public sealed partial class CollectableCatalog
 {
-    /// <summary>The allied societies. Not loaded yet.</summary>
+    // BeastTribe.MaxRank of the first four societies of A Realm Reborn: their reputation stops at
+    // Trusted, and the quests they share then take them rank by rank to the last one, Allied.
+    private const byte TrustedRank = 4;
+
+    /// <summary>
+    /// The allied societies, one entry each. The progress is the rank reached out of the highest
+    /// the society has, and Where names that rank.
+    /// </summary>
     private void LoadAlliedSocieties()
     {
+        var ranks = data.GetExcelSheet<BeastReputationRank>();
+        var lastRank = (int)ranks.Max(r => r.RowId);
+        var aetherytes = new AetheryteFinder(data);
+        foreach (var row in data.GetExcelSheet<BeastTribe>())
+        {
+            if (row.RowId == 0 || row.MaxRank == 0)
+                continue;
+
+            // The highest rank the game keeps for the society. From Heavensward on, the last rank
+            // earned by reputation has a name of its own (Bloodsworn), and Allied is one step more,
+            // not a rank: it comes with the quest the societies of an expansion share, where there
+            // is one.
+            var byReputation = row.MaxRank != TrustedRank;
+            var highestRank = byReputation ? Math.Min(row.MaxRank, lastRank) : lastRank;
+            var alliedQuest = byReputation ? row.IntersocietalQuest.RowId : 0;
+            var goal = highestRank + (alliedQuest != 0 ? 1 : 0);
+
+            // The name of each step, from 0 (the society is not met yet, which has no name).
+            var names = new string[goal + 1];
+            names[0] = string.Empty;
+            for (var step = 1; step <= goal; step++)
+            {
+                names[step] = ranks.GetRowOrDefault((uint)Math.Min(step, lastRank)) is not { } rank ? string.Empty
+                    : step == lastRank && byReputation ? rank.AlliedNames.ExtractText()
+                    : rank.Name.ExtractText();
+            }
+
+            // German has the singular in Name and the plural, which the game lists them by, apart.
+            var id = row.RowId;
+            var plural = row.Plural.ExtractText();
+            Collectable? society = null;
+            society = Add(
+                CollectionKind.AlliedSocieties, id, Loc.Capitalized(plural.Length > 0 ? plural : row.Name.ExtractText()), row.Icon,
+                _ =>
+                {
+                    // The rank changes with the character: its name is brought up to date with the rest of the state.
+                    var standing = AlliedSocietyState.Standing(id, highestRank, alliedQuest);
+                    if (society != null)
+                        society.SourceDetail = names[standing];
+
+                    return standing >= goal;
+                });
+            if (society == null)
+                continue;
+
+            society.Progress = () => AlliedSocietyState.Standing(id, highestRank, alliedQuest);
+            society.ProgressGoal = goal;
+            society.SourceType = SourceType.Quest;
+
+            // ExVersion starts at 0 for A Realm Reborn (2.x).
+            society.ExpansionWithoutPatch = (int)row.Expansion.RowId + 2;
+            if (row.Level.RowId != 0 && row.Level.ValueNullable is { } level && NpcPlace(level, aetherytes) is { } place)
+                society.Places = [place];
+        }
+    }
+
+    /// <summary>
+    /// The place of an NPC the sheets give as a Level row: its zone, then its name and its map
+    /// coordinates, with the closest aetheryte. Null when the row is not an NPC on a known map.
+    /// </summary>
+    private Place? NpcPlace(Level level, AetheryteFinder aetherytes)
+    {
+        if (level.Type != ENpcLevel || level.Territory.ValueNullable is not { } territory || (level.Map.ValueNullable ?? territory.Map.ValueNullable) is not { SizeFactor: not 0 } map)
+            return null;
+
+        // The vertical axis of a map is the Z axis of the world.
+        var (x, y) = (MapCoordinate(level.X, map.OffsetX, map.SizeFactor), MapCoordinate(level.Z, map.OffsetY, map.SizeFactor));
+        var zone = territory.PlaceName.ValueNullable?.Name.ExtractText() ?? string.Empty;
+        if (zone.Length == 0)
+            zone = map.PlaceName.ValueNullable?.Name.ExtractText() ?? string.Empty;
+
+        var name = data.GetExcelSheet<ENpcResident>().GetRowOrDefault(level.Object.RowId) is { } resident ? NpcName(resident.Singular.ExtractText(), resident.Pronoun) : string.Empty;
+        var coordinates = string.Create(CultureInfo.InvariantCulture, $"({x:0.0}, {y:0.0})");
+        var detail = name.Length == 0 ? coordinates : $"{name} {coordinates}";
+        if (zone.Length == 0)
+            (zone, detail) = (detail, string.Empty);
+
+        var aetheryte = aetherytes.Nearest(territory, map, x, y);
+        return new Place(zone, detail, aetheryte?.RowId ?? 0, aetheryte?.PlaceName.ValueNullable?.Name.ExtractText() ?? string.Empty)
+        {
+            Spot = new MapSpot(territory.RowId, map.RowId, (float)x, (float)y),
+        };
+    }
+}
+
+/// <summary>
+/// The standing of the character with the allied societies, which the unlock state of Dalamud
+/// does not cover: it is read from the game client, which holds it wherever the character is.
+/// </summary>
+internal static unsafe class AlliedSocietyState
+{
+    /// <param name="society">The BeastTribe row.</param>
+    /// <param name="highestRank">The highest rank the game keeps for that society.</param>
+    /// <param name="alliedQuest">The quest that makes the society an ally once at that rank, 0 if there is none.</param>
+    /// <returns>The rank reached, from 0, or one more than the highest once allied by the quest.</returns>
+    public static int Standing(uint society, int highestRank, uint alliedQuest)
+    {
+        var player = PlayerState.Instance();
+        if (player == null)
+            return 0;
+
+        var rank = Math.Min(player->GetBeastTribeRank((byte)society), highestRank);
+        return rank == highestRank && alliedQuest != 0 && QuestManager.IsQuestComplete(alliedQuest) ? rank + 1 : rank;
     }
 }

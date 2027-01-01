@@ -18,26 +18,27 @@ Collections are named by their `CollectionKind`. Headers are the `Loc.Column*` s
 | 8 | Patch | `ColumnPatch` | collections with a known patch, **except** `HuntingLog` (see below) | `Patch` as "6.4"; "3.x" when only the expansion is known (`ExpansionWithoutPatch`: a mount given by a quest, without an item); empty when unknown | `Patch`, or the expansion when there is no patch: "3.x" sorts with 3.0 | fixed, auto |
 | 9 | Source | `ColumnSource` | all | Badge of the `SourceType` (its game icon from `Theme.SourceIcon`, then its name), then a "time limited" badge when `TimeLimited` | `Source` (the badge's text) | fixed, auto |
 | 10 | Tradeable | `ColumnTradeable` | collections with a tradeable entry (see below) | A check when `Tradeable` | `Tradeable` | fixed, auto |
-| 11 | Progress | `Progress` | **only** `HuntingLog` | Kill progress: a small bar, then "2/3" | `Progress` (the share done) | fixed, auto |
-| 12 | Location | `ColumnLocation` | collections with an entry that has places (see below) | Every place of `Places`, side by side: teleport button (the aetheryte symbol, when the place has an aetheryte), then the zone with, on a second line, the place in the zone (`HuntingLog`), the NPC and its coordinates (shops) or the coordinates of the current (`AetherCurrents`); the zone alone for `BlueMagic` and `Aetherytes` | `Location` (first place: zone, then second line) | stretch for `HuntingLog`, fixed, auto for the others |
-| 13 | Where | `ColumnWhere` | all **except** `HuntingLog`, whose progress and place have their own columns | When the entry has a duty the Duty Finder lists (`FinderDuty`: see below), a button that opens the Duty Finder on it. Then `SourceDetail`, then the `Price` when the source is a shop (see below). Never the places: they are in Location | `Where` (`SourceText`: the detail and the price as text) | stretch |
+| 11 | Progress | `Progress` | collections with an entry earned little by little (see below) | How far the character is, out of `ProgressGoal`: a small bar, then "2/3". Kills for `HuntingLog`, ranks for `AlliedSocieties` and `CustomDeliveries` | `Progress` (the share done) | fixed, auto |
+| 12 | Location | `ColumnLocation` | collections with an entry that has places (see below) | Every place of `Places`, side by side: teleport button (the aetheryte symbol, when the place has an aetheryte), then the zone with, on a second line, the place in the zone (`HuntingLog`), the NPC and its coordinates (shops, the quest giver of an allied society, the client of custom deliveries) or the coordinates of the current (`AetherCurrents`); the zone alone for `BlueMagic` and `Aetherytes` | `Location` (first place: zone, then second line) | stretch for `HuntingLog`, fixed, auto for the others |
+| 13 | Where | `ColumnWhere` | all **except** `HuntingLog`, whose place is its last column | When the entry has a duty the Duty Finder lists (`FinderDuty`: see below), a button that opens the Duty Finder on it. Then `SourceDetail`, then the `Price` when the source is a shop (see below). Never the places: they are in Location | `Where` (`SourceText`: the detail and the price as text) | stretch |
 
 Only the last column stretches, Location for `HuntingLog` and Where for the others: see the comment in `DrawTable` before moving it.
 
 ## Columns left out when they would be empty
 
-Patch, Tradeable and Location are not tied to a list of collections. The catalog works out, once loaded, which collections have at least one entry with a known patch (`KindsWithPatch`), one tradeable entry (`KindsWithTradeable`) or one entry with places (`KindsWithPlaces`), and `DrawTable` shows the column for those only. The filters do not change this: the column stays when the rows on screen happen to be empty.
+Patch, Tradeable, Progress and Location are not tied to a list of collections. The catalog works out, once loaded, which collections have at least one entry with a known patch (`KindsWithPatch`), one tradeable entry (`KindsWithTradeable`), one entry with a `Progress` (`KindsWithProgress`) or one entry with places (`KindsWithPlaces`), and `DrawTable` shows the column for those only. The filters do not change this: the column stays when the rows on screen happen to be empty.
 
 With the current data, that leaves out:
 
 | Column | Not shown for | Why |
 |---|---|---|
-| Patch | `FishingLog`, `TripleTriadNpcs`, `Duties`, `BeastmasterBestiary`, `VariantDungeonRecords`, `AetherCurrents`, `IslandSanctuary`, `Aetherytes` | Nothing sets `Patch`. At best they know their expansion (`ExpansionWithoutPatch`). |
+| Patch | `FishingLog`, `TripleTriadNpcs`, `Duties`, `BeastmasterBestiary`, `VariantDungeonRecords`, `AetherCurrents`, `IslandSanctuary`, `Aetherytes`, `AlliedSocieties`, `CustomDeliveries` | Nothing sets `Patch`. At best they know their expansion (`ExpansionWithoutPatch`). |
 | Patch | `HuntingLog` | The one hard-coded exception: it sets `Patch`, but only to 2.0 or 2.4, not worth a column. |
 | Location | `TripleTriadNpcs`, `SightseeingLog`, `CraftingLog`, `GatheringLog`, `FishingLog`, `FishGuide`, `BeastmasterBestiary`, `Duties`, `VariantDungeonRecords`, `IslandSanctuary` | Nothing sets `Places`: no entry has an unlocking item a shop could sell, and their own place, when they have one, is text in Where. |
-| Tradeable | `CraftingLog`, `GatheringLog`, `FishingLog`, `FishGuide`, `SightseeingLog`, `TripleTriadNpcs`, `Duties`, `HuntingLog`, `BeastmasterBestiary`, `BlueMagic`, `VariantDungeonRecords`, `AetherCurrents`, `IslandSanctuary`, `Aetherytes` | No unlocking item (`ItemId` is 0), so `Tradeable` stays false. |
+| Tradeable | `CraftingLog`, `GatheringLog`, `FishingLog`, `FishGuide`, `SightseeingLog`, `TripleTriadNpcs`, `Duties`, `HuntingLog`, `BeastmasterBestiary`, `BlueMagic`, `VariantDungeonRecords`, `AetherCurrents`, `IslandSanctuary`, `Aetherytes`, `AlliedSocieties`, `CustomDeliveries` | No unlocking item (`ItemId` is 0), so `Tradeable` stays false. |
+| Progress | all **except** `HuntingLog`, `AlliedSocieties`, `CustomDeliveries` | Nothing sets `Progress`: their entries are simply owned or not. |
 
-A collection that starts setting `Patch`, `Tradeable` or `Places` gets the column without a change to the table: update the lists above. The rows of a collection with a Location column are two lines of text high.
+A collection that starts setting `Patch`, `Tradeable`, `Progress` (with its `ProgressGoal`) or `Places` gets the column without a change to the table: update the lists above. An entry with a `Progress` is owned once it reaches its `ProgressGoal`: its `IsUnlocked` says so. Only `HuntingLog` trades Where for its Location: the other collections with a Progress column keep Where as their last column. The rows of a collection with a Location column are two lines of text high.
 
 ## What the shared columns hold per collection
 
@@ -65,8 +66,8 @@ Source is shown everywhere and Where everywhere but for `HuntingLog`, with a con
 | `EurekaLogosActions` | Not loaded: the logos log cannot be read (see below) | — |
 | `PhantomJobs` | Not loaded: the job levels can only be read inside the Occult Crescent (see below) | — |
 | `VariantDungeonRecords` | Always Dungeon | The variant dungeon and the number of the record in its survey record: "The Sil'dihn Subterrane - No. 03". No Duty Finder button: the Duty Finder does not list the variant dungeons |
-| `AlliedSocieties` | Not implemented yet | Not implemented yet |
-| `CustomDeliveries` | Not implemented yet | Not implemented yet |
+| `AlliedSocieties` | Always Quest | The name of the rank reached, empty before the society is met. The rank out of the highest is in Progress, the quest giver in Location |
+| `CustomDeliveries` | Always Quest | The quest that opens the deliveries. The satisfaction rank out of the highest is in Progress, the client in Location |
 | `IslandSanctuary` | Always Other | Kind of thing, then the permit that unlocks it: "Landmark - Water Otter Fountain Permit". Only the landmarks a permit unlocks are loaded |
 
 The collections marked "Not implemented yet" have a kind and an empty loader only: with no entry, they are not shown anywhere, and the lists of the section above do not name them.
