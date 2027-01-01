@@ -111,6 +111,10 @@ A shop source keeps its price apart from `SourceDetail`, in `Price`: the amount,
 
 A currency without an icon is written as its name. In the tooltip of an item, which cannot be hovered, Icon is shown as Both. A special shop cost below `FirstRealCostItem` is not an item but a currency number: `SourceFinder` turns it into its item for tomestone shops (the `TomestonesItem` sheet) and for the shops of `NumberedCurrencies` (poetics and scrips). A number it does not know has no `Price`: its amount alone stays in `SourceDetail`. The online store price, in USD, is plain text as well.
 
+## Places in the context menu
+
+The context menu of an entry lists every place of its row, each with its teleport and "show on map": the places of Location, then under a title the vendors of Vendor, then under the name of the quest the places of the quest Where names (`SourceQuest`).
+
 ## Other views
 
 The grid view (`DrawIcons`) has no columns: it shows icons only.
