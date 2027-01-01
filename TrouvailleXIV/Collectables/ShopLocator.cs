@@ -73,7 +73,10 @@ public sealed partial class CollectableCatalog
                     continue;
 
                 var aetheryte = aetherytes.Nearest(spot.Territory, spot.Map, spot.X, spot.Y);
-                places.Add(new Place(zone, detail, aetheryte?.RowId ?? 0, aetheryte?.PlaceName.ValueNullable?.Name.ExtractText() ?? string.Empty));
+                places.Add(new Place(zone, detail, aetheryte?.RowId ?? 0, aetheryte?.PlaceName.ValueNullable?.Name.ExtractText() ?? string.Empty)
+                {
+                    Spot = new MapSpot(spot.Territory.RowId, spot.Map.RowId, (float)spot.X, (float)spot.Y),
+                });
             }
 
             return placesByShop[shopId] = places;

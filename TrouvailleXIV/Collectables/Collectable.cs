@@ -193,7 +193,16 @@ public sealed class Collectable
 /// <param name="Detail">The place inside the zone, or the NPC to see there and its coordinates: "Vendor (9.8, 11.2)". Empty if there is none.</param>
 /// <param name="AetheryteId">The aetheryte closest to the place, 0 if there is none.</param>
 /// <param name="AetheryteName">The name of that aetheryte.</param>
-public sealed record Place(string Name, string Detail, uint AetheryteId, string AetheryteName);
+public sealed record Place(string Name, string Detail, uint AetheryteId, string AetheryteName)
+{
+    /// <summary>Where the NPC of the place stands on the map, null when the place is not an NPC.</summary>
+    public MapSpot? Spot { get; init; }
+}
+
+/// <summary>A point of a map of the game, in the coordinates the map shows.</summary>
+/// <param name="TerritoryId">The TerritoryType row of the zone.</param>
+/// <param name="MapId">The Map row: a zone can have several.</param>
+public sealed record MapSpot(uint TerritoryId, uint MapId, float X, float Y);
 
 /// <summary>
 /// A price in a currency of the game, already in the interface language. The window shows the
