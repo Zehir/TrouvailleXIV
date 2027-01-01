@@ -99,6 +99,13 @@ public static partial class Loc
         return string.IsNullOrEmpty(name) ? PatchNumber($"{majorPatch}.x") : $"{name} ({majorPatch}.x)";
     }
 
+    /// <summary>"3.x Heavensward": the expansion in the filter, number first so that the list lines up.</summary>
+    public static string ExpansionFilter(int majorPatch)
+    {
+        var name = majorPatch >= 2 ? Sheet<ExVersion>()?.GetRowOrDefault((uint)(majorPatch - 2))?.Name.ExtractText() : null;
+        return string.IsNullOrEmpty(name) ? PatchNumber($"{majorPatch}.x") : $"{majorPatch}.x {name}";
+    }
+
     /// <summary>A place name in the client's language, read from the game's PlaceName sheet.</summary>
     private static string Place(uint placeNameId, string english)
         => PlaceNames.GetOrAdd(placeNameId, id =>

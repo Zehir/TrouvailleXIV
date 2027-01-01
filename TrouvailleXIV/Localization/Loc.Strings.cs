@@ -66,6 +66,21 @@ public static partial class Loc
     /// <summary>Writes a link to the unlocking item in the chat log, where only the player sees it.</summary>
     public static string LinkInChat => T("Link in chat", "Lier dans le chat", "Im Chat verlinken", "チャットにリンク");
 
+    /// <summary>The tag of a quest the character has completed, in place of "owned".</summary>
+    public static string QuestCompleted => T("Completed", "Terminée", "Abgeschlossen", "コンプリート");
+
+    /// <summary>The tag of a quest the character has neither completed nor accepted, in place of "not owned".</summary>
+    public static string QuestNotStarted => T("Not started", "Non commencée", "Nicht begonnen", "未受注");
+
+    /// <summary>The tag of a quest that is in the journal of the character: accepted, not completed yet.</summary>
+    public static string QuestInProgress => T("In progress", "En cours", "In Arbeit", "進行中");
+
+    /// <summary>Opens the journal of the game on the quest of the entry.</summary>
+    public static string OpenInJournal => T("Open in the journal", "Ouvrir dans le journal", "Im Tagebuch öffnen", "ジャーナルで開く");
+
+    /// <summary>Writes a link to the quest of the entry in the chat log, where only the player sees it.</summary>
+    public static string LinkQuestInChat => T("Link the quest in chat", "Lier la quête dans le chat", "Auftrag im Chat verlinken", "クエストをチャットにリンク");
+
     /// <summary>Puts the flag of the map where an NPC stands and opens the map: "Show on map: Vendor (9.8, 11.2)".</summary>
     public static string ShowOnMap(string npc) => T(
         $"Show on map: {npc}",

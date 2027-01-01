@@ -108,10 +108,18 @@ public sealed partial class CollectableCatalog
     /// <summary>The kinds with at least one entry that has vendors: the others have no use for a Vendor column.</summary>
     public IReadOnlySet<CollectionKind> KindsWithVendors { get; private set; } = new HashSet<CollectionKind>();
 
+    /// <summary>The kinds with at least one entry that has quests to complete rank by rank: the others have no use for a Quests column.</summary>
+    public IReadOnlySet<CollectionKind> KindsWithQuestSteps { get; private set; } = new HashSet<CollectionKind>();
+
+    /// <summary>What is left to do once every kind is loaded: what needs the entries of another kind, whatever the order they load in.</summary>
+    private readonly List<System.Action> afterKinds = [];
+
     public static CollectableCatalog Load(IDataManager data, IPluginLog log)
     {
         var catalog = new CollectableCatalog(data, log);
         catalog.LoadKinds();
+        foreach (var action in catalog.afterKinds)
+            action();
         SourceFinder.Fill(catalog, data, log);
 
         // The quest a source names, as the entry the quests collection has of it.
@@ -147,6 +155,7 @@ public sealed partial class CollectableCatalog
         catalog.KindsWithProgress = Kinds.Where(k => catalog.byKind[k].Any(c => c.Progress != null)).ToHashSet();
         catalog.KindsWithCurrency = Kinds.Where(k => catalog.byKind[k].Any(c => c.Currency != null)).ToHashSet();
         catalog.KindsWithVendors = Kinds.Where(k => catalog.byKind[k].Any(c => c.Vendors.Count > 0)).ToHashSet();
+        catalog.KindsWithQuestSteps = Kinds.Where(k => catalog.byKind[k].Any(c => c.QuestSteps.Count > 0)).ToHashSet();
         return catalog;
     }
 

@@ -87,6 +87,8 @@ public sealed partial class CollectableCatalog
                 questEntries[member.RowId] = quest;
 
             Describe(quest, () => QuestSummary(row));
+            quest.QuestId = (group?[0] ?? row).RowId;
+            quest.QuestIds = (group ?? [row]).Select(q => q.RowId).ToArray();
             quest.ImageId = row.Icon;
             quest.CompletedIconId = QuestCompletedIcon(row);
             quest.SourceType = SourceType.Quest;
