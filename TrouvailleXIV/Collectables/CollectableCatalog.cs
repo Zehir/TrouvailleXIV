@@ -95,6 +95,15 @@ public sealed partial class CollectableCatalog
         catalog.LoadKinds();
         SourceFinder.Fill(catalog, data, log);
 
+        // The duty of each entry, when the Duty Finder has it: a drop can come from a duty it does not list.
+        var finderDuties = data.GetExcelSheet<ContentFinderCondition>();
+        foreach (var c in catalog.All)
+        {
+            var duty = c.Kind == CollectionKind.Duties ? c.Id : c.SourceDuties.Count > 0 ? c.SourceDuties[0] : 0;
+            if (duty != 0 && finderDuties.GetRowOrDefault(duty) is { } row && (row.IsInDutyFinder || row.HighEndDuty))
+                c.FinderDuty = duty;
+        }
+
         catalog.KindsPresent = Kinds.Where(k => catalog.byKind[k].Count > 0).ToList();
         catalog.SourceTypesPresent = catalog.All.Select(c => c.SourceType).Distinct()
             .OrderBy(s => s == SourceType.Unknown).ThenBy(Loc.Source, Loc.Comparer).ToList();

@@ -60,6 +60,9 @@ public static partial class Loc
     /// <summary>Summons the mount or the minion, when the character has it.</summary>
     public static string Summon => T("Summon", "Appeler", "Rufen", "呼び出す");
 
+    /// <summary>Opens the Duty Finder of the game on the duty of the entry.</summary>
+    public static string OpenInDutyFinder => T("Open in the Duty Finder", "Ouvrir dans l'outil de mission", "In der Inhaltssuche öffnen", "コンテンツファインダーで開く");
+
     /// <summary>Writes a link to the unlocking item in the chat log, where only the player sees it.</summary>
     public static string LinkInChat => T("Link in chat", "Lier dans le chat", "Im Chat verlinken", "チャットにリンク");
 
