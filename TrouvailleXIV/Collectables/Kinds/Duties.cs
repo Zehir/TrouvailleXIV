@@ -33,6 +33,7 @@ public sealed partial class CollectableCatalog
     private void LoadDuties()
     {
         var instances = data.GetExcelSheet<InstanceContent>();
+        var transients = data.GetExcelSheet<ContentFinderConditionTransient>();
         var duties = data.GetExcelSheet<ContentFinderCondition>()
             .Where(r => r.ContentLinkType == InstanceContentLink && (r.IsInDutyFinder || r.HighEndDuty) && DutyContentTypes.Contains(r.ContentType.RowId))
             .OrderBy(r => Array.IndexOf(DutyContentTypes, r.ContentType.RowId)).ThenBy(r => r.SortKey).ThenBy(r => r.RowId);
@@ -50,6 +51,7 @@ public sealed partial class CollectableCatalog
             if (duty == null)
                 continue;
 
+            Describe(duty, () => transients.GetRowOrDefault(row.RowId)?.Description);
             duty.IsDutyUnlocked = u => u.IsInstanceContentUnlocked(instance);
             duty.SourceType = contentType.RowId switch
             {

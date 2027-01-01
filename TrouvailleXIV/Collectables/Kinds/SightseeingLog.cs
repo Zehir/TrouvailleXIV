@@ -26,6 +26,9 @@ public sealed partial class CollectableCatalog
 
             number++;
 
+            // The description is what the log says once the vista is found, the impression the clue it gives before.
+            Describe(vista, () => row.Description, () => row.Impression);
+
             // The log names a whole city where the territory is one of its districts: keep the name of the log.
             var zone = row.PlaceName.ValueNullable?.Name.ExtractText();
             if (string.IsNullOrEmpty(zone))

@@ -78,6 +78,7 @@ public sealed partial class CollectableCatalog
             if (entry == null)
                 continue;
 
+            Describe(entry, () => item.Description);
             var details = new List<string>();
 
             var listedBy = string.Join(", ", classes[row.RowId].Select(c => Loc.Capitalized(classNames.GetRowOrDefault(c)?.Name.ExtractText() ?? string.Empty)).Where(n => n.Length > 0));

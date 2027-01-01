@@ -5,6 +5,7 @@ using System.Linq;
 using Dalamud.Game;
 using Dalamud.Plugin.Services;
 using Lumina.Excel.Sheets;
+using Lumina.Text.ReadOnly;
 using TrouvailleXIV.Localization;
 
 namespace TrouvailleXIV.Collectables;
@@ -117,8 +118,35 @@ public sealed partial class CollectableCatalog
             CardType = cardType,
             CardStars = cardStars,
         };
+        if (item is { } unlocking)
+            Describe(collectable, () => unlocking.Description);
+
         byKind[kind].Add(collectable);
         return collectable;
+    }
+
+    /// <summary>
+    /// Gives an entry its description: the first of the texts that is not empty, read when the
+    /// tooltip asks for it. An entry added with an item has the description of that item until
+    /// this is called; the texts given here come before it.
+    /// </summary>
+    private static void Describe(Collectable? collectable, params Func<ReadOnlySeString?>[] texts)
+    {
+        if (collectable == null)
+            return;
+
+        var fallback = collectable.DescriptionSource;
+        collectable.DescriptionSource = () =>
+        {
+            foreach (var text in texts)
+            {
+                var description = SourceFinder.Clean(text()?.ExtractText() ?? string.Empty);
+                if (description.Length > 0)
+                    return description;
+            }
+
+            return fallback?.Invoke() ?? string.Empty;
+        };
     }
 
     /// <summary>
@@ -159,14 +187,23 @@ public sealed partial class CollectableCatalog
 
         Section(log, "mounts", () =>
         {
+            // The guide of the game shows the long description; the short one is what the action does.
+            var transients = data.GetExcelSheet<MountTransient>();
             foreach (var row in data.GetExcelSheet<Mount>().Where(r => r.Icon != 0 && r.Order >= 0).OrderBy(r => r.Order))
-                Add(CollectionKind.Mounts, row.RowId, Title(row.Singular.ExtractText(), row.Pronoun), row.Icon, u => u.IsMountUnlocked(row), ItemFor(MountAction, row.RowId));
+            {
+                var mount = Add(CollectionKind.Mounts, row.RowId, Title(row.Singular.ExtractText(), row.Pronoun), row.Icon, u => u.IsMountUnlocked(row), ItemFor(MountAction, row.RowId));
+                Describe(mount, () => transients.GetRowOrDefault(row.RowId)?.DescriptionEnhanced, () => transients.GetRowOrDefault(row.RowId)?.Description);
+            }
         });
 
         Section(log, "minions", () =>
         {
+            var transients = data.GetExcelSheet<CompanionTransient>();
             foreach (var row in data.GetExcelSheet<Companion>().Where(r => r.Icon != 0).OrderBy(r => r.Order))
-                Add(CollectionKind.Minions, row.RowId, Title(row.Singular.ExtractText(), row.Pronoun), row.Icon, u => u.IsCompanionUnlocked(row), ItemFor(MinionAction, row.RowId));
+            {
+                var minion = Add(CollectionKind.Minions, row.RowId, Title(row.Singular.ExtractText(), row.Pronoun), row.Icon, u => u.IsCompanionUnlocked(row), ItemFor(MinionAction, row.RowId));
+                Describe(minion, () => transients.GetRowOrDefault(row.RowId)?.DescriptionEnhanced, () => transients.GetRowOrDefault(row.RowId)?.Description);
+            }
         });
 
         Section(log, "Triple Triad cards", () =>
@@ -179,11 +216,12 @@ public sealed partial class CollectableCatalog
 
                 var resident = residents.GetRowOrDefault(row.RowId);
                 var cardType = resident?.TripleTriadCardType.ValueNullable?.Name.ExtractText() ?? string.Empty;
-                Add(
+                var card = Add(
                     CollectionKind.TripleTriadCards, row.RowId, row.Name.ExtractText(), CardIconOffset + row.RowId,
                     u => u.IsTripleTriadCardUnlocked(row), ItemFor(CardAction, row.RowId),
                     string.IsNullOrEmpty(cardType) ? Loc.CardTypeNormal : cardType,
                     resident?.TripleTriadCardRarity.ValueNullable?.Stars ?? 0);
+                Describe(card, () => row.Description);
             }
         });
 
@@ -224,15 +262,20 @@ public sealed partial class CollectableCatalog
                     continue;
 
                 var item = ItemFor(OrchestrionAction, row.RowId);
-                Add(CollectionKind.OrchestrionRolls, row.RowId, row.Name.ExtractText(), item?.Icon ?? OrchestrionRollIcon, u => u.IsOrchestrionUnlocked(row), item);
+                var roll = Add(CollectionKind.OrchestrionRolls, row.RowId, row.Name.ExtractText(), item?.Icon ?? OrchestrionRollIcon, u => u.IsOrchestrionUnlocked(row), item);
+                Describe(roll, () => row.Description);
             }
         });
 
         Section(log, "fashion accessories", () =>
         {
             // The spectacles that became glasses in 7.0 are still in the sheet, with the "retired" icon.
+            var transients = data.GetExcelSheet<OrnamentTransient>();
             foreach (var row in data.GetExcelSheet<Ornament>().Where(r => r.RowId != 0 && r.Icon != 0 && r.Icon != RetiredIcon).OrderBy(r => r.Order))
-                Add(CollectionKind.FashionAccessories, row.RowId, Title(row.Singular.ExtractText(), row.Pronoun), row.Icon, u => u.IsOrnamentUnlocked(row), ItemFor(FashionAccessoryAction, row.RowId));
+            {
+                var accessory = Add(CollectionKind.FashionAccessories, row.RowId, Title(row.Singular.ExtractText(), row.Pronoun), row.Icon, u => u.IsOrnamentUnlocked(row), ItemFor(FashionAccessoryAction, row.RowId));
+                Describe(accessory, () => transients.GetRowOrDefault(row.RowId)?.Text);
+            }
         });
 
         Section(log, "glasses", () =>
@@ -244,7 +287,8 @@ public sealed partial class CollectableCatalog
                 foreach (var glasses in row.Glasses)
                     item ??= ItemFor(GlassesAction, glasses.RowId);
 
-                Add(CollectionKind.Glasses, row.RowId, row.Name.ExtractText(), (uint)Math.Max(0, row.Icon), u => u.IsGlassesStyleUnlocked(row), item);
+                var style = Add(CollectionKind.Glasses, row.RowId, row.Name.ExtractText(), (uint)Math.Max(0, row.Icon), u => u.IsGlassesStyleUnlocked(row), item);
+                Describe(style, () => row.Glasses.Count > 0 ? row.Glasses[0].ValueNullable?.Description : null);
             }
         });
 

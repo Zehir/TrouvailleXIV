@@ -1507,6 +1507,16 @@ public sealed class MainWindow : Window
             Theme.Badge(item.Owned ? Loc.Owned : Loc.NotOwned, item.Owned ? Theme.Good : Theme.Bad);
         ImGui.EndGroup();
 
+        // What the game says of it, wrapped: the tooltip would otherwise be as wide as its longest sentence.
+        if (item.Description.Length > 0)
+        {
+            ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + (TooltipTextWidth * Scale));
+            ImGui.PushStyleColor(ImGuiCol.Text, Theme.TextMuted);
+            ImGui.TextUnformatted(item.Description);
+            ImGui.PopStyleColor();
+            ImGui.PopTextWrapPos();
+        }
+
         ImGui.Separator();
 
         Theme.Badge(Loc.Source(item.SourceType), Theme.SourceColor(item.SourceType));

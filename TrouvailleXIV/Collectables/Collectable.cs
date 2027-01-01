@@ -71,6 +71,36 @@ public sealed class Collectable
     /// <summary>Asks the game client whether the current character has this.</summary>
     public required Func<IUnlockState, bool> IsUnlocked { get; init; }
 
+    /// <summary>
+    /// Reads the description the game gives of this, already in the interface language. Null when
+    /// the game has none. Only asked for when the tooltip is shown: see <see cref="Description"/>.
+    /// </summary>
+    public Func<string>? DescriptionSource { get; set; }
+
+    private string? description;
+
+    /// <summary>The description the game gives of this, empty if there is none. Read on first use, then kept.</summary>
+    public string Description
+    {
+        get
+        {
+            if (description != null)
+                return description;
+
+            try
+            {
+                description = DescriptionSource?.Invoke() ?? string.Empty;
+            }
+            catch (Exception)
+            {
+                // A sheet that fails to read must not break the tooltip.
+                description = string.Empty;
+            }
+
+            return description;
+        }
+    }
+
     /// <summary>The item that unlocks this when used, 0 if there is none.</summary>
     public uint ItemId { get; set; }
 
