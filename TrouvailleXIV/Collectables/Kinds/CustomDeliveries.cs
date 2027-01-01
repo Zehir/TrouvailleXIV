@@ -1,17 +1,34 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
 using FFXIVClientStructs.FFXIV.Client.Game;
 using Lumina.Excel.Sheets;
+using LuminaSupplemental.Excel.Model;
+using LuminaSupplemental.Excel.Services;
 
 namespace TrouvailleXIV.Collectables;
 
 public sealed partial class CollectableCatalog
 {
+    // The sheets do not date the clients. The patch of what a client asks for stands for it, but
+    // for the clients the data set dates wrong (SatisfactionNpc row, then the patch).
+    private static readonly Dictionary<uint, decimal> ClientPatches = new() { [8] = 6.15m };
+
     /// <summary>
     /// The clients of the custom deliveries, one entry each. The progress is the satisfaction
-    /// rank out of the highest, and Where names the quest that opens the deliveries.
+    /// rank out of the highest, and Where lists the quests of the client: the one that opens the
+    /// deliveries, then the ones a rank opens.
     /// </summary>
     private void LoadCustomDeliveries()
     {
         var aetherytes = new AetheryteFinder(data);
+        var supplies = data.GetSubrowExcelSheet<SatisfactionSupply>();
+        var patches = CsvLoader.LoadResource<ItemPatch>(CsvLoader.ItemPatchResourceName, true, out _, out _, data.GameData, data.GameData.Options.DefaultExcelLanguage);
+
+        // The quests of each client: the one that opens the deliveries, then the ones that ask for a rank.
+        var clientQuests = data.GetExcelSheet<Quest>()
+            .Where(q => q.SatisfactionNpc.RowId != 0 && !q.IsRepeatable && q.RepeatIntervalType == 0 && q.Name.ExtractText().Length > 0)
+            .ToLookup(q => q.SatisfactionNpc.RowId);
         foreach (var row in data.GetExcelSheet<SatisfactionNpc>())
         {
             if (row.RowId == 0 || row.Npc.RowId == 0 || row.Npc.ValueNullable is not { } npc)
@@ -55,8 +72,38 @@ public sealed partial class CollectableCatalog
 
             if (row.Level.RowId != 0 && row.Level.ValueNullable is { } level && NpcPlace(level, aetherytes) is { } place)
                 client.Places = [place];
+
+            // The patch of the client: that of the first thing it asks for, which came with it.
+            client.Patch = ClientPatches.TryGetValue(row.RowId, out var known) ? known
+                : row.SatisfactionNpcParams
+                    .Where(rank => rank.SupplyIndex > 0 && supplies.HasRow((uint)rank.SupplyIndex))
+                    .SelectMany(rank => supplies.GetRow((uint)rank.SupplyIndex))
+                    .Select(supply => ItemPatch(patches, supply.Item.RowId))
+                    .FirstOrDefault(patch => patch != null);
+
+            // The quests by the rank they lead to: the one that opens the deliveries leads to the
+            // first rank, a quest that asks for a rank to the next. The quests that ask for the
+            // highest rank come after it is reached: they are listed with it.
+            var stepQuests = clientQuests[row.RowId]
+                .OrderBy(q => q.SatisfactionLevel).ThenBy(q => q.RowId)
+                .GroupBy(q => Math.Min(q.SatisfactionLevel + 1, goal))
+                .ToDictionary(g => g.Key, g => g.Select(q => q.RowId).ToList());
+            if (row.QuestRequired.RowId != 0 && !stepQuests.Values.Any(quests => quests.Contains(row.QuestRequired.RowId)))
+                stepQuests[1] = [row.QuestRequired.RowId, .. stepQuests.GetValueOrDefault(1) ?? []];
+
+            // The entries of the quests are only known once the quests collection is loaded. The
+            // ranks of a client have no name.
+            afterKinds.Add(() => client.QuestSteps = stepQuests
+                .OrderBy(step => step.Key)
+                .Select(step => new QuestStep(step.Key, string.Empty, step.Value.Select(QuestEntry).OfType<Collectable>().Distinct().ToList()))
+                .Where(step => step.Quests.Count > 0)
+                .ToList());
         }
     }
+
+    /// <summary>The patch an item came with, by the data set of the item patches. Null when it does not know the item.</summary>
+    private static decimal? ItemPatch(IEnumerable<ItemPatch> patches, uint item)
+        => item == 0 ? null : patches.FirstOrDefault(range => item >= range.StartItemId && item <= range.EndItemId)?.PatchNo;
 }
 
 /// <summary>

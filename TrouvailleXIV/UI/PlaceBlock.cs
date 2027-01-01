@@ -14,12 +14,15 @@ namespace TrouvailleXIV.UI;
 /// <summary>
 /// A place as the windows show it: the aetheryte symbol of the map, then the zone with, on a
 /// second line, the place inside it. Where it can be clicked, the symbol and the zone teleport
-/// to the aetheryte of the place, and the second line puts the flag of the map where the NPC of
-/// the place stands. What a place has neither of is plain text.
+/// to the aetheryte of the place, and the second line, which the flag of the map follows, puts
+/// that flag where the NPC of the place stands. What a place has neither of is plain text.
 /// </summary>
 internal static class PlaceBlock
 {
     private const uint AetheryteIcon = 60453;
+
+    // The red flag the map puts where the player asks.
+    private const uint FlagIcon = 60561;
 
     /// <summary>The aetheryte symbol: half as high again as a line of text.</summary>
     public static float IconSize => MathF.Round(ImGui.GetTextLineHeight() * 1.5f);
@@ -28,6 +31,12 @@ internal static class PlaceBlock
     public static float Gap => ImGui.GetStyle().ItemSpacing.X * 2;
 
     private static float IconGap => Theme.Px(4);
+
+    /// <summary>The flag of the map, after the second line: as high as a line of text.</summary>
+    private static float FlagSize => ImGui.GetTextLineHeight();
+
+    /// <summary>The flag is there where its line can be clicked: it says the line leads to the map.</summary>
+    private static bool HasFlag(Place place, bool interactive) => interactive && place.Detail.Length > 0 && place.Spot is not null;
 
     /// <summary>
     /// Where it can be clicked, the symbol is there only for a place an aetheryte leads to. Where
@@ -41,7 +50,7 @@ internal static class PlaceBlock
     {
         var width = ImGui.CalcTextSize(place.Name).X;
         if (place.Detail.Length > 0)
-            width = Math.Max(width, ImGui.CalcTextSize(place.Detail).X);
+            width = Math.Max(width, ImGui.CalcTextSize(place.Detail).X + (HasFlag(place, interactive) ? IconGap + FlagSize : 0f));
         return width + (HasIcon(place, interactive) ? IconSize + IconGap : 0f);
     }
 
@@ -111,14 +120,35 @@ internal static class PlaceBlock
 
         var showOnMap = false;
         var detailHovered = false;
-        if (place.Detail.Length > 0)
-            (detailHovered, showOnMap) = Link(place.Detail, Theme.TextFaint, interactive && place.Spot is not null, lit: false);
+        if (HasFlag(place, interactive))
+        {
+            // The line and its flag are one link: the room of the flag is laid out first, so the
+            // line knows whether the mouse is over it, and the flag is drawn once both are known.
+            var lineStart = ImGui.GetCursorPos();
+            ImGui.SetCursorPosX(lineStart.X + ImGui.CalcTextSize(place.Detail).X + IconGap);
+            var flagPos = ImGui.GetCursorScreenPos();
+            ImGui.PushID(id);
+            showOnMap = ImGui.InvisibleButton("##flag", new Vector2(FlagSize));
+            ImGui.PopID();
+            var flagHovered = ImGui.IsItemHovered();
+
+            ImGui.SetCursorPos(lineStart);
+            var (lineHovered, lineClicked) = Link(place.Detail, Theme.TextFaint, clickable: true, lit: flagHovered);
+            detailHovered = lineHovered || flagHovered;
+            showOnMap |= lineClicked;
+            if (Icon(FlagIcon) is { } flag)
+                ImGui.GetWindowDrawList().AddImage(flag, flagPos, flagPos + new Vector2(FlagSize), Vector2.Zero, Vector2.One, Theme.U32(Vector4.One, detailHovered ? 1f : 0.75f));
+        }
+        else if (place.Detail.Length > 0)
+        {
+            Link(place.Detail, Theme.TextFaint, clickable: false, lit: false);
+        }
 
         ImGui.PopStyleVar();
         ImGui.EndGroup();
 
         // Drawn last: whether the zone is under the mouse is only known once it is drawn.
-        if (hasIcon && Icon() is { } texture)
+        if (hasIcon && Icon(AetheryteIcon) is { } texture)
         {
             var alpha = !interactive || iconHovered || zoneHovered ? 1f : 0.75f;
             ImGui.GetWindowDrawList().AddImage(texture, iconPos, iconPos + new Vector2(IconSize), Vector2.Zero, Vector2.One, Theme.U32(Vector4.One, alpha));
@@ -173,8 +203,8 @@ internal static class PlaceBlock
         return (hovered, hovered && ImGui.IsItemClicked());
     }
 
-    private static ImTextureID? Icon()
-        => Plugin.TextureProvider.TryGetFromGameIcon(new GameIconLookup(AetheryteIcon), out var texture)
+    private static ImTextureID? Icon(uint icon)
+        => Plugin.TextureProvider.TryGetFromGameIcon(new GameIconLookup(icon), out var texture)
             ? texture.GetWrapOrEmpty().Handle
             : null;
 }
