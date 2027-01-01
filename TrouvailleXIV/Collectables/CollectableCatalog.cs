@@ -307,6 +307,8 @@ public sealed partial class CollectableCatalog
         Section(log, "gathering log", LoadGatheringLog);
         Section(log, "fishing log", LoadFishingLog);
         Section(log, "fish guide", LoadFishGuide);
+        Section(log, "hunting log", LoadHuntingLog);
+        Section(log, "Master's Bestiary", LoadBeastmasterBestiary);
         Section(log, "duties", LoadDuties);
 
         unlockItems.Clear();

@@ -161,8 +161,6 @@ public static partial class Loc
 
     public static string ColumnName => T("Name", "Nom", "Name", "名前");
 
-    public static string ColumnOwned => T("Owned", "Obtenu", "Erhalten", "修得");
-
     public static string ColumnCardType => T("Type", "Type", "Typ", "タイプ");
 
     public static string ColumnRarity => T("Rarity", "Rareté", "Seltenheit", "レアリティ");
@@ -207,6 +205,8 @@ public static partial class Loc
         CollectionKind.GatheringLog => T("Gathering Log", "Carnet de récolte", "Sammler-Notizbuch", "採集手帳"),
         CollectionKind.FishingLog => T("Fishing Log", "Carnet de pêche", "Fischer-Notizbuch", "釣り手帳"),
         CollectionKind.FishGuide => T("Fish Guide", "Nomenclature", "Fischverzeichnis", "魚類図鑑"),
+        CollectionKind.HuntingLog => T("Hunting Log", "Bestiaire", "Bestiarium", "討伐手帳"),
+        CollectionKind.BeastmasterBestiary => T("Master's Bestiary", "Bestiaire de dresseur", "Bestienbuch des Bändigers", "魔獣図鑑"),
         CollectionKind.Duties => T("Duties", "Missions", "Inhalte", "コンテンツ"),
         _ => kind.ToString(),
     };
@@ -232,6 +232,7 @@ public static partial class Loc
         SourceType.Fate => T("FATE", "ALÉA", "FATE", "F.A.T.E."),
         SourceType.GoldSaucer => T("Gold Saucer", "Gold Saucer", "Gold Saucer", "ゴールドソーサー"),
         SourceType.Hunts => T("Hunts", "Contrats de chasse", "Hohe Jagd", "モブハント"),
+        SourceType.Monsters => T("Monsters", "Monstres", "Monster", "モンスター"),
         SourceType.OccultCrescent => T("Occult Crescent", "Île de Lunule", "Kreszentia", "クレセントアイル"),
         SourceType.Other => T("Other", "Autre", "Sonstiges", "その他"),
         SourceType.Premium => T("Premium", "Payant", "Kostenpflichtig", "有料"),

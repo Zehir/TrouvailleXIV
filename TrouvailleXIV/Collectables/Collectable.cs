@@ -22,6 +22,8 @@ public enum CollectionKind
     GatheringLog,
     FishingLog,
     FishGuide,
+    HuntingLog,
+    BeastmasterBestiary,
     Duties,
 }
 
@@ -55,6 +57,7 @@ public enum SourceType
     Trial,
     Venture,
     Voyages,
+    Monsters,
 }
 
 /// <summary>One thing the player can collect: a mount, a minion, a card...</summary>
@@ -78,6 +81,18 @@ public sealed class Collectable
 
     /// <summary>Where exactly it comes from, already in the interface language.</summary>
     public string SourceDetail { get; set; } = string.Empty;
+
+    /// <summary>A second line under <see cref="SourceDetail"/>: the place inside the zone.</summary>
+    public string SourceSubDetail { get; set; } = string.Empty;
+
+    /// <summary>True when <see cref="SourceDetail"/> is the name of a place.</summary>
+    public bool SourceIsPlace { get; set; }
+
+    /// <summary>The aetheryte closest to where it is found, 0 if there is none.</summary>
+    public uint AetheryteId { get; set; }
+
+    public string AetheryteName { get; set; } = string.Empty;
+
     public bool TimeLimited { get; set; }
 
     /// <summary>Sold on the online store for real money.</summary>
@@ -98,6 +113,18 @@ public sealed class Collectable
     // Triple Triad cards only.
     public string CardType { get; init; } = string.Empty;
     public int CardStars { get; init; }
+
+    /// <summary>
+    /// For what is earned little by little (the kills of the hunting log): how far the character
+    /// is, asked of the game client. Null for everything that is simply owned or not.
+    /// </summary>
+    public Func<int>? Progress { get; set; }
+
+    /// <summary>What <see cref="Progress"/> has to reach.</summary>
+    public int ProgressGoal { get; set; }
+
+    /// <summary>Hunting log only: the entry of the log that asks for this monster, "Gladiator 01".</summary>
+    public string LogEntry { get; set; } = string.Empty;
 
     /// <summary>Last known unlock state, refreshed by the window.</summary>
     public bool Owned { get; set; }
