@@ -1403,7 +1403,7 @@ public sealed class MainWindow : Window
     private static float SourceTextWidth(Collectable item, bool interactive)
         => (HasDutyFinder(item, interactive) ? PlaceIconSize + DetailGap : 0f)
             + (item.Price != null ? PricedDetailWidth(item, interactive)
-                : item.SourceDetail.Length > 0 ? ImGui.CalcTextSize(item.SourceDetail).X : 0f);
+                : item.SourceDetail.Length > 0 ? ImGui.CalcTextSize(item.SourceDetail).X + QuestIconWidth(item) : 0f);
 
     private static bool HasDutyFinder(Collectable item, bool interactive) => interactive && item.FinderDuty != 0;
 
@@ -1434,13 +1434,44 @@ public sealed class MainWindow : Window
         }
         else if (item.SourceDetail.Length > 0)
         {
-            ImGui.TextColored(Theme.TextMuted, item.SourceDetail);
-
-            // The quest the source names: its entry of the quests collection, with its kind, what
-            // the journal says of it and where its NPC stands. A tooltip cannot open another.
-            if (interactive && item.SourceQuest != null && ImGui.IsItemHovered())
-                Tooltip(item.SourceQuest);
+            if (item.SourceQuest is { } quest)
+                DrawQuestDetail(item, quest, interactive);
+            else
+                ImGui.TextColored(Theme.TextMuted, item.SourceDetail);
         }
+    }
+
+    /// <summary>What <see cref="DrawQuestDetail"/> adds to the width of the detail: the icon of the quest and the room around it.</summary>
+    private static float QuestIconWidth(Collectable item)
+        => item.SourceQuest is { IconId: not 0 } ? CurrencyIconSize + (DetailGap * (item.SourceQuestAt > 0 ? 2 : 1)) : 0f;
+
+    /// <summary>
+    /// A detail that names a quest the quests collection holds: the icon of the kind of quest
+    /// right before its name. Hovering the icon or the name opens the tooltip of the quest, with
+    /// what the journal says of it and where its NPC stands: a tooltip cannot open another.
+    /// </summary>
+    private static void DrawQuestDetail(Collectable item, Collectable quest, bool interactive)
+    {
+        var detail = item.SourceDetail;
+        var at = Math.Clamp(item.SourceQuestAt, 0, detail.Length);
+        var hovered = false;
+        if (at > 0)
+        {
+            ImGui.TextColored(Theme.TextMuted, detail[..at].TrimEnd());
+            ImGui.SameLine(0, DetailGap);
+        }
+
+        if (quest.IconId != 0)
+        {
+            Icon(quest.IconId, CurrencyIconSize, Vector4.One);
+            hovered |= ImGui.IsItemHovered();
+            ImGui.SameLine(0, DetailGap);
+        }
+
+        ImGui.TextColored(Theme.TextMuted, detail[at..]);
+        hovered |= ImGui.IsItemHovered();
+        if (interactive && hovered)
+            Tooltip(quest);
     }
 
     /// <summary>

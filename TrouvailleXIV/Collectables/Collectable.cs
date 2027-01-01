@@ -190,6 +190,12 @@ public sealed class Collectable
     /// </summary>
     public Collectable? SourceQuest { get; set; }
 
+    /// <summary>
+    /// Where the name of that quest starts in <see cref="SourceDetail"/>: the icon of the quest is
+    /// drawn right before it. 0 when the detail is the name alone.
+    /// </summary>
+    public int SourceQuestAt { get; set; }
+
     public bool TimeLimited { get; set; }
 
     /// <summary>Sold on the online store for real money.</summary>

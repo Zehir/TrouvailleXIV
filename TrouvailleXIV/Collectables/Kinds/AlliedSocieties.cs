@@ -102,6 +102,7 @@ public sealed partial class CollectableCatalog
                         var quest = standing == highestRank ? AlliedSocietyState.FirstIncomplete(lastQuests) : default;
                         society.SourceDetail = quest.Id != 0 ? $"{names[standing]} - {Loc.QuestToDo(quest.Name)}" : names[standing];
                         society.SourceQuest = quest.Id != 0 ? QuestEntry(quest.Id) : null;
+                        society.SourceQuestAt = quest.Id != 0 ? society.SourceDetail.Length - quest.Name.Length : 0;
 
                         if (currency is { } money && AlliedSocietyState.Held(money.RowId) is var count && count != held)
                         {
