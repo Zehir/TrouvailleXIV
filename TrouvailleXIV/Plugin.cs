@@ -1,0 +1,62 @@
+using Dalamud.Game.Command;
+using Dalamud.Interface.Windowing;
+using Dalamud.IoC;
+using Dalamud.Plugin;
+using Dalamud.Plugin.Services;
+using TrouvailleXIV.Windows;
+
+namespace TrouvailleXIV;
+
+public sealed class Plugin : IDalamudPlugin
+{
+    private const string CommandName = "/trouvaille";
+
+    [PluginService] internal static IDalamudPluginInterface PluginInterface { get; private set; } = null!;
+    [PluginService] internal static ICommandManager CommandManager { get; private set; } = null!;
+    [PluginService] internal static IDataManager DataManager { get; private set; } = null!;
+    [PluginService] internal static IPluginLog Log { get; private set; } = null!;
+    [PluginService] internal static ITextureProvider TextureProvider { get; private set; } = null!;
+    [PluginService] internal static IUnlockState UnlockState { get; private set; } = null!;
+    [PluginService] internal static IClientState ClientState { get; private set; } = null!;
+
+    public Configuration Configuration { get; }
+
+    private readonly WindowSystem windowSystem = new("TrouvailleXIV");
+    private readonly MainWindow mainWindow;
+    private readonly ConfigWindow configWindow;
+
+    public Plugin()
+    {
+        Configuration = PluginInterface.GetPluginConfig() as Configuration ?? new Configuration();
+
+        mainWindow = new MainWindow();
+        configWindow = new ConfigWindow(this);
+        windowSystem.AddWindow(mainWindow);
+        windowSystem.AddWindow(configWindow);
+
+        CommandManager.AddHandler(CommandName, new CommandInfo(OnCommand)
+        {
+            HelpMessage = "Open the TrouvailleXIV window.",
+        });
+
+        PluginInterface.UiBuilder.Draw += windowSystem.Draw;
+        PluginInterface.UiBuilder.OpenMainUi += ToggleMainUi;
+        PluginInterface.UiBuilder.OpenConfigUi += ToggleConfigUi;
+    }
+
+    public void Dispose()
+    {
+        PluginInterface.UiBuilder.Draw -= windowSystem.Draw;
+        PluginInterface.UiBuilder.OpenMainUi -= ToggleMainUi;
+        PluginInterface.UiBuilder.OpenConfigUi -= ToggleConfigUi;
+
+        CommandManager.RemoveHandler(CommandName);
+        windowSystem.RemoveAllWindows();
+    }
+
+    public void ToggleMainUi() => mainWindow.Toggle();
+
+    public void ToggleConfigUi() => configWindow.Toggle();
+
+    private void OnCommand(string command, string args) => ToggleMainUi();
+}

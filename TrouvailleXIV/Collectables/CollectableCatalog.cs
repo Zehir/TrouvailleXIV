@@ -1,0 +1,217 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using Dalamud.Game;
+using Dalamud.Plugin.Services;
+using Lumina.Excel.Sheets;
+
+namespace TrouvailleXIV.Collectables;
+
+/// <summary>
+/// Every collectable of the game, read from the game's own data sheets.
+/// Sources come from those sheets (shops, achievements, quests, recipes) and from the
+/// LuminaSupplemental data set (duty drops, online store, patches...).
+/// </summary>
+public sealed class CollectableCatalog
+{
+    // ItemAction.Action values of the items that unlock a collectable when used.
+    private const uint MountAction = 1322;
+    private const uint MinionAction = 853;
+    private const uint EmoteOrHairstyleAction = 2633;
+    private const uint CardAction = 3357;
+    private const uint BardingAction = 1013;
+    private const uint OrchestrionAction = 25183;
+    private const uint FashionAccessoryAction = 20086;
+    private const uint GlassesAction = 37312;
+    private const uint FramerKitAction = 29459;
+
+    private const uint OrchestrionRollIcon = 25945;
+    private const uint CardIconOffset = 87000;
+
+    public static readonly CollectionKind[] Kinds = Enum.GetValues<CollectionKind>();
+
+    private readonly Dictionary<CollectionKind, List<Collectable>> byKind = Kinds.ToDictionary(k => k, _ => new List<Collectable>());
+
+    public IReadOnlyList<Collectable> Of(CollectionKind kind) => byKind[kind];
+
+    public IEnumerable<Collectable> All => Kinds.SelectMany(k => byKind[k]);
+
+    public IReadOnlyList<string> SourceTypesPresent { get; private set; } = [];
+
+    public IReadOnlyList<string> CardTypesPresent { get; private set; } = [];
+
+    public IReadOnlyList<int> ExpansionsPresent { get; private set; } = [];
+
+    public static CollectableCatalog Load(IDataManager data, IPluginLog log)
+    {
+        var catalog = new CollectableCatalog();
+        var titleCase = data.Language == ClientLanguage.English;
+
+        // Items that unlock something, keyed by what they unlock.
+        var unlockItems = new Dictionary<(uint Action, uint Key), Item>();
+        var framerKitItems = new List<Item>();
+        foreach (var item in data.GetExcelSheet<Item>())
+        {
+            if (item.ItemAction.RowId == 0 || item.ItemAction.ValueNullable is not { } action)
+                continue;
+
+            var type = action.Action.RowId;
+            switch (type)
+            {
+                case MountAction or MinionAction or EmoteOrHairstyleAction or CardAction or BardingAction or FashionAccessoryAction:
+                    unlockItems.TryAdd((type, action.Data[0]), item);
+                    break;
+                case OrchestrionAction or GlassesAction:
+                    unlockItems.TryAdd((type, item.AdditionalData.RowId), item);
+                    break;
+                case FramerKitAction:
+                    framerKitItems.Add(item);
+                    break;
+            }
+        }
+
+        Item? ItemFor(uint action, uint key) => unlockItems.TryGetValue((action, key), out var item) ? item : null;
+
+        void Add(CollectionKind kind, uint id, string name, uint icon, Func<IUnlockState, bool> isUnlocked, Item? item, string cardType = "", int cardStars = 0)
+        {
+            if (string.IsNullOrWhiteSpace(name))
+                return;
+
+            catalog.byKind[kind].Add(new Collectable
+            {
+                Kind = kind,
+                Id = id,
+                Name = name,
+                IconId = icon,
+                IsUnlocked = isUnlocked,
+                ItemId = item?.RowId ?? 0,
+                Tradeable = item is { IsUntradable: false } && item.Value.ItemSearchCategory.RowId != 0,
+                CardType = cardType,
+                CardStars = cardStars,
+            });
+        }
+
+        string Title(string singular) => titleCase
+            ? CultureInfo.InvariantCulture.TextInfo.ToTitleCase(singular)
+            : singular.Length > 0 ? char.ToUpper(singular[0], CultureInfo.CurrentCulture) + singular[1..] : singular;
+
+        Section(log, "mounts", () =>
+        {
+            foreach (var row in data.GetExcelSheet<Mount>().Where(r => r.Icon != 0 && r.Order >= 0).OrderBy(r => r.Order))
+                Add(CollectionKind.Mounts, row.RowId, Title(row.Singular.ExtractText()), row.Icon, u => u.IsMountUnlocked(row), ItemFor(MountAction, row.RowId));
+        });
+
+        Section(log, "minions", () =>
+        {
+            foreach (var row in data.GetExcelSheet<Companion>().Where(r => r.Icon != 0).OrderBy(r => r.Order))
+                Add(CollectionKind.Minions, row.RowId, Title(row.Singular.ExtractText()), row.Icon, u => u.IsCompanionUnlocked(row), ItemFor(MinionAction, row.RowId));
+        });
+
+        Section(log, "Triple Triad cards", () =>
+        {
+            var residents = data.GetExcelSheet<TripleTriadCardResident>();
+            foreach (var row in data.GetExcelSheet<TripleTriadCard>())
+            {
+                if (row.RowId == 0)
+                    continue;
+
+                var resident = residents.GetRowOrDefault(row.RowId);
+                var cardType = resident?.TripleTriadCardType.ValueNullable?.Name.ExtractText() ?? string.Empty;
+                Add(
+                    CollectionKind.TripleTriadCards, row.RowId, row.Name.ExtractText(), CardIconOffset + row.RowId,
+                    u => u.IsTripleTriadCardUnlocked(row), ItemFor(CardAction, row.RowId),
+                    string.IsNullOrEmpty(cardType) ? "Normal" : cardType,
+                    resident?.TripleTriadCardRarity.ValueNullable?.Stars ?? 0);
+            }
+        });
+
+        Section(log, "emotes", () =>
+        {
+            foreach (var row in data.GetExcelSheet<Emote>().Where(r => r.UnlockLink != 0).OrderBy(r => r.Order))
+                Add(CollectionKind.Emotes, row.RowId, row.Name.ExtractText(), row.Icon, u => u.IsEmoteUnlocked(row), ItemFor(EmoteOrHairstyleAction, row.UnlockLink));
+        });
+
+        Section(log, "hairstyles", () =>
+        {
+            // The sheet has one row per race and gender for the same hairstyle: keep one per unlock.
+            var seen = new HashSet<uint>();
+            foreach (var row in data.GetExcelSheet<CharaMakeCustomize>())
+            {
+                if (!row.IsPurchasable || row.UnlockLink == 0 || !seen.Add(row.UnlockLink))
+                    continue;
+
+                var item = ItemFor(EmoteOrHairstyleAction, row.UnlockLink) ?? row.HintItem.ValueNullable;
+                Add(CollectionKind.Hairstyles, row.RowId, item?.Name.ExtractText() ?? string.Empty, row.Icon, u => u.IsCharaMakeCustomizeUnlocked(row), item);
+            }
+        });
+
+        Section(log, "orchestrion rolls", () =>
+        {
+            foreach (var row in data.GetExcelSheet<Orchestrion>())
+            {
+                if (row.RowId == 0)
+                    continue;
+
+                var item = ItemFor(OrchestrionAction, row.RowId);
+                Add(CollectionKind.OrchestrionRolls, row.RowId, row.Name.ExtractText(), item?.Icon ?? OrchestrionRollIcon, u => u.IsOrchestrionUnlocked(row), item);
+            }
+        });
+
+        Section(log, "fashion accessories", () =>
+        {
+            foreach (var row in data.GetExcelSheet<Ornament>().Where(r => r.RowId != 0 && r.Icon != 0).OrderBy(r => r.Order))
+                Add(CollectionKind.FashionAccessories, row.RowId, Title(row.Singular.ExtractText()), row.Icon, u => u.IsOrnamentUnlocked(row), ItemFor(FashionAccessoryAction, row.RowId));
+        });
+
+        Section(log, "glasses", () =>
+        {
+            // One entry per style; the colour variants of a style are unlocked together.
+            foreach (var row in data.GetExcelSheet<GlassesStyle>().Where(r => r.RowId != 0).OrderBy(r => r.Order))
+            {
+                Item? item = null;
+                foreach (var glasses in row.Glasses)
+                    item ??= ItemFor(GlassesAction, glasses.RowId);
+
+                Add(CollectionKind.Glasses, row.RowId, row.Name.ExtractText(), (uint)Math.Max(0, row.Icon), u => u.IsGlassesStyleUnlocked(row), item);
+            }
+        });
+
+        Section(log, "bardings", () =>
+        {
+            foreach (var row in data.GetExcelSheet<BuddyEquip>().Where(r => r.RowId != 0).OrderBy(r => r.Order))
+            {
+                var icon = row.IconBody != 0 ? row.IconBody : row.IconHead != 0 ? row.IconHead : row.IconLegs;
+                Add(CollectionKind.Bardings, row.RowId, row.Name.ExtractText(), icon, u => u.IsBuddyEquipUnlocked(row), ItemFor(BardingAction, row.RowId));
+            }
+        });
+
+        Section(log, "framer's kits", () =>
+        {
+            foreach (var item in framerKitItems)
+                Add(CollectionKind.FramerKits, item.RowId, item.Name.ExtractText(), item.Icon, u => u.IsItemUnlocked(item), item);
+        });
+
+        SourceFinder.Fill(catalog, data, log);
+
+        catalog.SourceTypesPresent = catalog.All.Select(c => c.SourceType).Distinct()
+            .OrderBy(s => s == SourceTypes.Unknown).ThenBy(s => s, StringComparer.Ordinal).ToList();
+        catalog.CardTypesPresent = catalog.Of(CollectionKind.TripleTriadCards).Select(c => c.CardType).Distinct()
+            .OrderBy(s => s, StringComparer.Ordinal).ToList();
+        catalog.ExpansionsPresent = catalog.All.Select(c => c.Expansion).Where(e => e != 0).Distinct().OrderBy(e => e).ToList();
+        return catalog;
+    }
+
+    /// <summary>Runs one loading step; a sheet that fails to read must not take the others down.</summary>
+    internal static void Section(IPluginLog log, string what, System.Action load)
+    {
+        try
+        {
+            load();
+        }
+        catch (Exception ex)
+        {
+            log.Error(ex, $"Could not load {what}.");
+        }
+    }
+}

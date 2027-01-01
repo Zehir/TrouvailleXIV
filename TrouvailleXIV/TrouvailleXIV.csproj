@@ -1,0 +1,22 @@
+<Project Sdk="Dalamud.NET.Sdk/15.0.0">
+
+  <PropertyGroup>
+    <Version>0.0.0.1</Version>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <!-- Plugin manifest, turned into TrouvailleXIV.json by DalamudPackager at build time. -->
+  <PropertyGroup>
+    <Author>Zehir</Author>
+    <Name>TrouvailleXIV</Name>
+    <Punchline>Work in progress.</Punchline>
+    <Description>Work in progress.</Description>
+    <RepoUrl>https://github.com/Zehir/TrouvailleXIV</RepoUrl>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Sources and patch data the game sheets do not hold. GPL-3.0, which is why this plugin is too. -->
+    <PackageReference Include="LuminaSupplemental.Excel" Version="7.0.1" />
+  </ItemGroup>
+
+</Project>
