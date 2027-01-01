@@ -1695,6 +1695,50 @@ public sealed class MainWindow : Window
     /// The menu a right click on an item opens: what can be done with it. Drawn once, by the
     /// window: the lists draw only the rows on screen, and the menu outlives a scroll.
     /// </summary>
+    /// <summary>
+    /// The places of a row in its context menu, grouped by aetheryte, several often sharing
+    /// theirs: the teleport, then the NPCs reached from it. Those without an aetheryte come last,
+    /// in a group of their own. The title, when there is one, says whose places they are; the id
+    /// tells the entries of two lists apart.
+    /// </summary>
+    private static void ContextPlaces(IReadOnlyList<Place> places, string title, string id)
+    {
+        var groups = places
+            .Select((place, index) => (Place: place, Index: index))
+            .Where(entry => entry.Place.AetheryteId != 0 || entry.Place.Spot is not null)
+            .GroupBy(entry => entry.Place.AetheryteId)
+            .OrderBy(group => group.Key == 0)
+            .ToList();
+        if (groups.Count == 0)
+            return;
+
+        var titled = title.Length == 0;
+        foreach (var group in groups)
+        {
+            ImGui.Separator();
+            if (!titled)
+            {
+                ImGui.TextColored(Theme.TextMuted, title);
+                titled = true;
+            }
+
+            if (group.Key != 0 && ImGui.MenuItem($"{Loc.TeleportTo(group.First().Place.AetheryteName)}###teleport{id}{group.Key}"))
+                Teleport(group.First().Place);
+
+            // One entry per NPC: the flag of the map goes where it stands, and the map opens on it.
+            foreach (var (place, index) in group)
+            {
+                if (place.Spot is not { } spot)
+                    continue;
+
+                // The zone tells apart NPCs of the same name: "Mist - Housing Merchant (11.4, 11.3)".
+                var label = place.Detail.Length > 0 ? $"{place.Name} - {place.Detail}" : place.Name;
+                if (ImGui.MenuItem($"{Loc.ShowOnMap(label)}###map{id}{index}"))
+                    Plugin.GameGui.OpenMapWithMapLink(new MapLinkPayload(spot.TerritoryId, spot.MapId, spot.X, spot.Y));
+            }
+        }
+    }
+
     private void DrawContextMenu()
     {
         if (openContextMenu)
@@ -1728,32 +1772,12 @@ public sealed class MainWindow : Window
         if (item.ItemId != 0 && ImGui.MenuItem(Loc.LinkInChat))
             Plugin.ChatGui.Print(SeString.CreateItemLink(item.ItemId, false));
 
-        // The places grouped by aetheryte, several often sharing theirs: the teleport, then the
-        // NPCs reached from it. Those without an aetheryte come last, in a group of their own.
-        var groups = item.Places
-            .Select((place, index) => (Place: place, Index: index))
-            .Where(entry => entry.Place.AetheryteId != 0 || entry.Place.Spot is not null)
-            .GroupBy(entry => entry.Place.AetheryteId)
-            .OrderBy(group => group.Key == 0);
-        foreach (var group in groups)
-        {
-            ImGui.Separator();
-
-            if (group.Key != 0 && ImGui.MenuItem($"{Loc.TeleportTo(group.First().Place.AetheryteName)}###teleport{group.Key}"))
-                Teleport(group.First().Place);
-
-            // One entry per NPC: the flag of the map goes where it stands, and the map opens on it.
-            foreach (var (place, index) in group)
-            {
-                if (place.Spot is not { } spot)
-                    continue;
-
-                // The zone tells apart NPCs of the same name: "Mist - Housing Merchant (11.4, 11.3)".
-                var label = place.Detail.Length > 0 ? $"{place.Name} - {place.Detail}" : place.Name;
-                if (ImGui.MenuItem($"{Loc.ShowOnMap(label)}###map{index}"))
-                    Plugin.GameGui.OpenMapWithMapLink(new MapLinkPayload(spot.TerritoryId, spot.MapId, spot.X, spot.Y));
-            }
-        }
+        // Every place of the row: its own, then its vendors and the NPC of the quest its source
+        // names, each under a line that says what they are.
+        ContextPlaces(item.Places, string.Empty, "place");
+        ContextPlaces(item.Vendors, Loc.ColumnVendor, "vendor");
+        if (item.SourceQuest is { } quest)
+            ContextPlaces(quest.Places, quest.Name, "quest");
 
         ImGui.EndPopup();
     }
