@@ -1517,7 +1517,7 @@ public sealed class MainWindow : Window
     /// The places of an item, side by side so that the row stays as high as the others. Each is
     /// the aetheryte closest to it, which a click teleports to, then the zone with the place
     /// inside it on a second line, all centred on the tallest. The aetherytes are left out where
-    /// they cannot be clicked (tooltips).
+    /// they cannot be clicked.
     /// </summary>
     private static void DrawPlaces(Collectable item, bool interactive)
     {
@@ -1536,16 +1536,22 @@ public sealed class MainWindow : Window
                 ImGui.SameLine(0, DetailGap);
             }
 
-            // Two lines with nothing between them, so the pair is exactly two lines of text high.
             ImGui.SetCursorPosY(top + MathF.Round((height - PlaceTextHeight(place)) / 2));
-            ImGui.BeginGroup();
-            ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, Vector2.Zero);
-            ImGui.TextColored(Theme.TextMuted, place.Name);
-            if (place.Detail.Length > 0)
-                ImGui.TextColored(Theme.TextFaint, place.Detail);
-            ImGui.PopStyleVar();
-            ImGui.EndGroup();
+            DrawPlaceText(place);
         }
+    }
+
+    /// <summary>The zone of a place, then the place inside it on a second line.</summary>
+    private static void DrawPlaceText(Place place)
+    {
+        // Two lines with nothing between them, so the pair is exactly two lines of text high.
+        ImGui.BeginGroup();
+        ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, Vector2.Zero);
+        ImGui.TextColored(Theme.TextMuted, place.Name);
+        if (place.Detail.Length > 0)
+            ImGui.TextColored(Theme.TextFaint, place.Detail);
+        ImGui.PopStyleVar();
+        ImGui.EndGroup();
     }
 
     /// <summary>The aetheryte symbol of the map: a click teleports to the aetheryte of the place.</summary>
@@ -1710,12 +1716,7 @@ public sealed class MainWindow : Window
 
         ImGui.Separator();
 
-        Theme.Badge(Loc.Source(item.SourceType), Theme.SourceColor(item.SourceType));
-        if (SourceDetailWidth(item, interactive: false) > 0)
-        {
-            ImGui.SameLine();
-            DrawSourceDetail(item, interactive: false);
-        }
+        TooltipSource(item);
 
         // The other attributes, as badges side by side.
         var first = true;
