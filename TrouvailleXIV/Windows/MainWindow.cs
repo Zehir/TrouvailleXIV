@@ -27,7 +27,7 @@ public sealed class MainWindow : Window
 
     private enum Trade { Any, Tradeable, Untradeable }
 
-    private enum SortKey { Name, Owned, CardType, CardStars, Patch, Source, Tradeable, Where }
+    private enum SortKey { Name, Owned, CardType, CardStars, Patch, Source, Tradeable, Where, DutyLoot }
 
     /// <summary>What the lists show for one collection, under the current search and filters.</summary>
     private sealed class Slice
@@ -35,6 +35,9 @@ public sealed class MainWindow : Window
         /// <summary>Items passing every filter except Owned/Missing: progress is measured on these.</summary>
         public int Total;
         public int Owned;
+
+        /// <summary>Duties only: those of the total the character can enter, completed or not.</summary>
+        public int Unlocked;
 
         /// <summary>Items passing every filter, in display order.</summary>
         public List<Collectable> Visible = [];
@@ -50,6 +53,7 @@ public sealed class MainWindow : Window
 
     private static readonly TimeSpan OwnedRefreshInterval = TimeSpan.FromSeconds(2);
     private static readonly Vector4 MissingTint = new(0.30f, 0.30f, 0.30f, 1f);
+    private static readonly Vector4 LockedTint = new(0.16f, 0.16f, 0.16f, 1f);
 
     private const uint OverviewIcon = 85;
 
@@ -222,6 +226,29 @@ public sealed class MainWindow : Window
                 c.Owned = owned;
                 dirty = true;
             }
+
+            if (c.IsDutyUnlocked is { } isDutyUnlocked)
+            {
+                // A completed duty is unlocked, whatever the client answers.
+                var unlocked = owned;
+                if (loggedIn && !owned)
+                {
+                    try
+                    {
+                        unlocked = isDutyUnlocked(Plugin.UnlockState);
+                    }
+                    catch (Exception)
+                    {
+                        // Same as above: count it as locked.
+                    }
+                }
+
+                if (unlocked != c.DutyUnlocked)
+                {
+                    c.DutyUnlocked = unlocked;
+                    dirty = true;
+                }
+            }
         }
     }
 
@@ -293,6 +320,7 @@ public sealed class MainWindow : Window
             {
                 Total = scope.Count,
                 Owned = scope.Count(c => c.Owned),
+                Unlocked = kind == CollectionKind.Duties ? scope.Count(c => c.DutyUnlocked) : 0,
                 Visible = show == Show.All ? scope : scope.Where(c => c.Owned == (show == Show.Owned)).ToList(),
             };
             slices[kind] = slice;
@@ -309,13 +337,14 @@ public sealed class MainWindow : Window
 
         Comparison<Collectable> compare = sortKey switch
         {
-            SortKey.Owned => (a, b) => b.Owned.CompareTo(a.Owned),
+            SortKey.Owned => (a, b) => OwnedRank(b).CompareTo(OwnedRank(a)),
             SortKey.CardType => (a, b) => Loc.Comparer.Compare(a.CardType, b.CardType),
             SortKey.CardStars => (a, b) => a.CardStars.CompareTo(b.CardStars),
             SortKey.Patch => (a, b) => (a.Patch ?? 0).CompareTo(b.Patch ?? 0),
             SortKey.Source => (a, b) => Loc.Comparer.Compare(Loc.Source(a.SourceType), Loc.Source(b.SourceType)),
             SortKey.Tradeable => (a, b) => b.Tradeable.CompareTo(a.Tradeable),
             SortKey.Where => (a, b) => Loc.Comparer.Compare(a.SourceDetail, b.SourceDetail),
+            SortKey.DutyLoot => (a, b) => a.DutyLoot.Count.CompareTo(b.DutyLoot.Count),
             _ => (a, b) => Loc.Comparer.Compare(a.Name, b.Name),
         };
 
@@ -323,6 +352,9 @@ public sealed class MainWindow : Window
         var sorted = sortAscending ? list.OrderBy(c => c, Comparer<Collectable>.Create(compare)) : list.OrderByDescending(c => c, Comparer<Collectable>.Create(compare));
         slices[kind].Visible = sorted.ToList();
     }
+
+    /// <summary>Owned first, then, for duties, unlocked before locked.</summary>
+    private static int OwnedRank(Collectable c) => c.Owned ? 2 : c.DutyUnlocked ? 1 : 0;
 
     /// <summary>Groups the selected collection by source for the "By source" view, the largest source first.</summary>
     private void GroupSelected()
@@ -791,6 +823,13 @@ public sealed class MainWindow : Window
         ImGui.SameLine();
         Place(badgeHeight);
         Theme.Badge(collected, Theme.ProgressColor(fraction));
+        if (kind == CollectionKind.Duties)
+        {
+            ImGui.SameLine();
+            Place(badgeHeight);
+            Theme.Badge(Loc.DutiesUnlockedCount(slice.Unlocked, slice.Total), Theme.Secondary);
+        }
+
         if (shown != slice.Total)
         {
             ImGui.SameLine();
@@ -900,8 +939,9 @@ public sealed class MainWindow : Window
     private void DrawTable(CollectionKind kind, List<Collectable> items)
     {
         var cards = kind == CollectionKind.TripleTriadCards;
+        var duties = kind == CollectionKind.Duties;
         var flags = ImGuiTableFlags.Sortable | ImGuiTableFlags.RowBg | ImGuiTableFlags.ScrollY | ImGuiTableFlags.BordersInnerH | ImGuiTableFlags.Resizable;
-        if (!ImGui.BeginTable("##items", cards ? 9 : 7, flags))
+        if (!ImGui.BeginTable("##items", cards ? 9 : duties ? 8 : 7, flags))
             return;
 
         var iconSize = 28 * IconScale;
@@ -911,7 +951,10 @@ public sealed class MainWindow : Window
         // to its right, the last one taking up the difference. A stretch column further left would make every
         // column after it trade its width with its neighbour instead.
         ImGui.TableSetupColumn($"{Loc.ColumnName}###name", ImGuiTableColumnFlags.WidthFixed | ImGuiTableColumnFlags.DefaultSort, Theme.Px(240), (uint)SortKey.Name);
-        ImGui.TableSetupColumn($"{Loc.ColumnOwned}###owned", ImGuiTableColumnFlags.WidthFixed, 0f, (uint)SortKey.Owned);
+        ImGui.TableSetupColumn($"{(duties ? Loc.ColumnDutyState : Loc.ColumnOwned)}###owned", ImGuiTableColumnFlags.WidthFixed, 0f, (uint)SortKey.Owned);
+        if (duties)
+            ImGui.TableSetupColumn($"{Loc.ColumnDutyLoot}###dutyLoot", ImGuiTableColumnFlags.WidthFixed, 0f, (uint)SortKey.DutyLoot);
+
         if (cards)
         {
             ImGui.TableSetupColumn($"{Loc.ColumnCardType}###cardType", ImGuiTableColumnFlags.WidthFixed, 0f, (uint)SortKey.CardType);
@@ -965,9 +1008,25 @@ public sealed class MainWindow : Window
                 ImGui.TextUnformatted(item.Name);
 
                 ImGui.TableNextColumn();
-                CentredOnIcon(textOffset);
-                if (item.Owned)
-                    Theme.Icon(FontAwesomeIcon.Check, Theme.Good);
+                if (duties)
+                {
+                    // The state of the duty in place of the check mark, then what it holds: "owned / total".
+                    CentredOnIcon(badgeOffset);
+                    DutyStateBadge(item);
+                    ImGui.TableNextColumn();
+                    CentredOnIcon(textOffset);
+                    if (item.DutyLoot.Count > 0)
+                    {
+                        var lootOwned = item.DutyLoot.Count(c => c.Owned);
+                        ImGui.TextColored(lootOwned == item.DutyLoot.Count ? Theme.Good : Theme.TextMuted, $"{lootOwned} / {item.DutyLoot.Count}");
+                    }
+                }
+                else
+                {
+                    CentredOnIcon(textOffset);
+                    if (item.Owned)
+                        Theme.Icon(FontAwesomeIcon.Check, Theme.Good);
+                }
 
                 if (cards)
                 {
@@ -1115,7 +1174,29 @@ public sealed class MainWindow : Window
     // ---------------------------------------------------------------- shared pieces
 
     private static void Icon(Collectable item, float size, bool dimIfMissing)
-        => Icon(item.IconId, size, dimIfMissing && !item.Owned ? MissingTint : Vector4.One);
+    {
+        // A locked duty is darker than one that is only left to complete, and carries a padlock.
+        var locked = dimIfMissing && item.Kind == CollectionKind.Duties && !item.Owned && !item.DutyUnlocked;
+        Icon(item.IconId, size, locked ? LockedTint : dimIfMissing && !item.Owned ? MissingTint : Vector4.One);
+        if (!locked)
+            return;
+
+        var min = ImGui.GetItemRectMin();
+        var max = ImGui.GetItemRectMax();
+        var glyph = ImGui.GetTextLineHeight();
+        Theme.DrawIcon(ImGui.GetWindowDrawList(), new Vector2(MathF.Round(max.X - glyph), MathF.Round(max.Y - glyph)), FontAwesomeIcon.Lock, Theme.TextMuted);
+    }
+
+    /// <summary>Locked, unlocked or completed: the three states of a duty.</summary>
+    private static void DutyStateBadge(Collectable duty)
+    {
+        if (duty.Owned)
+            Theme.Badge(Loc.DutyCompleted, Theme.Good);
+        else if (duty.DutyUnlocked)
+            Theme.Badge(Loc.DutyUnlocked, Theme.Secondary);
+        else
+            Theme.Badge(Loc.DutyLocked, Theme.Bad);
+    }
 
     private static void Icon(uint iconId, float size, Vector4 tint)
     {
@@ -1142,7 +1223,10 @@ public sealed class MainWindow : Window
         ImGui.SameLine();
         ImGui.BeginGroup();
         ImGui.TextUnformatted(item.Name);
-        Theme.Badge(item.Owned ? Loc.Owned : Loc.NotOwned, item.Owned ? Theme.Good : Theme.Bad);
+        if (item.Kind == CollectionKind.Duties)
+            DutyStateBadge(item);
+        else
+            Theme.Badge(item.Owned ? Loc.Owned : Loc.NotOwned, item.Owned ? Theme.Good : Theme.Bad);
         ImGui.EndGroup();
 
         ImGui.Separator();
@@ -1166,6 +1250,8 @@ public sealed class MainWindow : Window
 
         if (item.Patch != null)
             Attribute(Loc.PatchNumber(PatchLabel(item.Patch)), Theme.Secondary);
+        else if (item.Expansion != 0)
+            Attribute(Loc.Expansion(item.Expansion), Theme.Secondary);
         if (item.CardStars > 0)
             Attribute($"{item.CardType}, {Loc.Stars(item.CardStars)}", Theme.TextMuted);
         if (item.Tradeable)
@@ -1175,7 +1261,33 @@ public sealed class MainWindow : Window
         if (item.Unobtainable)
             Attribute(Loc.NoLongerObtainable, Theme.Bad);
 
+        if (item.DutyLoot.Count > 0)
+            DutyLootList(item.DutyLoot);
+
         ImGui.EndTooltip();
+    }
+
+    /// <summary>In the tooltip of a duty: the collectables it holds, each with its icon and whether it is owned.</summary>
+    private static void DutyLootList(IReadOnlyList<Collectable> loot)
+    {
+        ImGui.Separator();
+        ImGui.TextColored(Theme.TextMuted, Loc.DutyLoot(loot.Count(c => c.Owned), loot.Count));
+
+        var iconSize = ImGui.GetTextLineHeight() + (4 * Scale);
+        var textOffset = (iconSize - ImGui.GetTextLineHeight()) / 2;
+        foreach (var c in loot)
+        {
+            Icon(c.IconId, iconSize, c.Owned ? Vector4.One : MissingTint);
+            ImGui.SameLine();
+            CentredOnIcon(textOffset);
+            Theme.Icon(c.Owned ? FontAwesomeIcon.Check : FontAwesomeIcon.Times, c.Owned ? Theme.Good : Theme.Bad);
+            ImGui.SameLine();
+            CentredOnIcon(textOffset);
+            ImGui.TextColored(c.Owned ? Theme.Text : Theme.TextMuted, c.Name);
+            ImGui.SameLine();
+            CentredOnIcon(textOffset);
+            ImGui.TextColored(Theme.TextFaint, Loc.Collection(c.Kind));
+        }
     }
 
     private static float Fraction(int owned, int total) => total == 0 ? 0f : (float)owned / total;

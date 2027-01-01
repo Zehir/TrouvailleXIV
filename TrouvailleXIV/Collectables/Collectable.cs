@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Dalamud.Plugin.Services;
 
 namespace TrouvailleXIV.Collectables;
@@ -88,8 +89,11 @@ public sealed class Collectable
     /// <summary>The patch the unlocking item was added in, when known.</summary>
     public decimal? Patch { get; set; }
 
-    /// <summary>2 for A Realm Reborn, 3 for Heavensward... 0 when the patch is not known.</summary>
-    public int Expansion => Patch is { } patch ? Math.Max(2, (int)patch) : 0;
+    /// <summary>2 for A Realm Reborn, 3 for Heavensward... 0 when neither the patch nor the expansion is known.</summary>
+    public int Expansion => Patch is { } patch ? Math.Max(2, (int)patch) : ExpansionWithoutPatch;
+
+    /// <summary>The expansion, numbered as above, of what the sheets date by expansion only.</summary>
+    public int ExpansionWithoutPatch { get; set; }
 
     // Triple Triad cards only.
     public string CardType { get; init; } = string.Empty;
@@ -97,4 +101,21 @@ public sealed class Collectable
 
     /// <summary>Last known unlock state, refreshed by the window.</summary>
     public bool Owned { get; set; }
+
+    /// <summary>
+    /// The duties this drops in (ContentFinderCondition rows), when its source is a duty.
+    /// The first one is the source shown.
+    /// </summary>
+    public IReadOnlyList<uint> SourceDuties { get; set; } = [];
+
+    // Duties only. A duty is owned once completed; before that it is locked or unlocked.
+
+    /// <summary>Asks the game client whether the current character can enter the duty.</summary>
+    public Func<IUnlockState, bool>? IsDutyUnlocked { get; set; }
+
+    /// <summary>Last known answer, refreshed by the window. A completed duty counts as unlocked.</summary>
+    public bool DutyUnlocked { get; set; }
+
+    /// <summary>The collectables of the other kinds whose source is this duty.</summary>
+    public IReadOnlyList<Collectable> DutyLoot { get; set; } = [];
 }
