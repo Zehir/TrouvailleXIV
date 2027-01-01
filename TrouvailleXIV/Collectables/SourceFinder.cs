@@ -58,7 +58,7 @@ internal static class SourceFinder
         var items = data.GetExcelSheet<Item>();
 
         // The duty is the ContentFinderCondition row of a source that is a duty, 0 for any other source.
-        void Set(Collectable c, int priority, SourceType type, string detail, bool timeLimited = false, uint duty = 0, Price? price = null, IReadOnlyList<Place>? places = null)
+        void Set(Collectable c, int priority, SourceType type, string detail, bool timeLimited = false, uint duty = 0, Price? price = null, IReadOnlyList<Place>? places = null, uint quest = 0)
         {
             if (rank.TryGetValue(c, out var current) && current <= priority)
             {
@@ -83,12 +83,13 @@ internal static class SourceFinder
             c.Places = places ?? [];
             c.TimeLimited = timeLimited;
             c.SourceDuties = duty != 0 ? [duty] : [];
+            c.SourceQuestId = quest;
         }
 
-        void SetItem(uint itemId, int priority, SourceType type, string detail, bool timeLimited = false, uint duty = 0, Price? price = null, IReadOnlyList<Place>? places = null)
+        void SetItem(uint itemId, int priority, SourceType type, string detail, bool timeLimited = false, uint duty = 0, Price? price = null, IReadOnlyList<Place>? places = null, uint quest = 0)
         {
             foreach (var c in byItem[itemId])
-                Set(c, priority, type, detail, timeLimited, duty, price, places);
+                Set(c, priority, type, detail, timeLimited, duty, price, places, quest);
         }
 
         // Where the NPCs of the shops stand. Not needed until a shop sells a collectable.
@@ -124,17 +125,17 @@ internal static class SourceFinder
                 foreach (var reward in row.Reward)
                 {
                     if (reward.RowId != 0 && byItem.Contains(reward.RowId))
-                        SetItem(reward.RowId, 20, type, name, seasonal);
+                        SetItem(reward.RowId, 20, type, name, seasonal, quest: row.RowId);
                 }
 
                 foreach (var reward in row.OptionalItemReward)
                 {
                     if (reward.RowId != 0 && byItem.Contains(reward.RowId))
-                        SetItem(reward.RowId, 20, type, name, seasonal);
+                        SetItem(reward.RowId, 20, type, name, seasonal, quest: row.RowId);
                 }
 
                 if (row.EmoteReward.RowId != 0 && emotes.TryGetValue(row.EmoteReward.RowId, out var emote))
-                    Set(emote, 20, type, name, seasonal);
+                    Set(emote, 20, type, name, seasonal, quest: row.RowId);
 
                 if (mountsWithoutItem.Count == 0)
                     continue;
@@ -146,7 +147,7 @@ internal static class SourceFinder
                         continue;
 
                     // The first quest to name the mount is kept. A quest is dated by its expansion only.
-                    Set(mount, 20, type, name, seasonal);
+                    Set(mount, 20, type, name, seasonal, quest: row.RowId);
                     mount.ExpansionWithoutPatch = (int)row.Expansion.RowId + 2;
                 }
             }
@@ -244,7 +245,8 @@ internal static class SourceFinder
             }
         });
 
-        SupplementalSources.Fill(catalog, data, log, byItem, SetItem);
+        // The supplemental sources name no quest.
+        SupplementalSources.Fill(catalog, data, log, byItem, (itemId, priority, type, detail, timeLimited, duty, price, places) => SetItem(itemId, priority, type, detail, timeLimited, duty, price, places));
 
         CollectableCatalog.Section(log, "card acquisition hints", () =>
         {

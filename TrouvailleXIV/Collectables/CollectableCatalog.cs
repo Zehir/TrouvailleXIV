@@ -63,6 +63,12 @@ public sealed partial class CollectableCatalog
 
     public IReadOnlyList<Collectable> Of(CollectionKind kind) => byKind[kind];
 
+    // The entries of the quests collection by quest (Quest row): several quests can share one.
+    private readonly Dictionary<uint, Collectable> questEntries = [];
+
+    /// <summary>The entry of the quests collection for a quest, null when it holds none. Only known once the quests are loaded.</summary>
+    public Collectable? QuestEntry(uint quest) => questEntries.GetValueOrDefault(quest);
+
     public IEnumerable<Collectable> All => Kinds.SelectMany(k => byKind[k]);
 
     /// <summary>The kinds with at least one entry: the others are not shown anywhere.</summary>
@@ -107,6 +113,13 @@ public sealed partial class CollectableCatalog
         var catalog = new CollectableCatalog(data, log);
         catalog.LoadKinds();
         SourceFinder.Fill(catalog, data, log);
+
+        // The quest a source names, as the entry the quests collection has of it.
+        foreach (var c in catalog.All)
+        {
+            if (c.SourceQuestId != 0)
+                c.SourceQuest = catalog.QuestEntry(c.SourceQuestId);
+        }
 
         // The duty of each entry, when the Duty Finder has it: a drop can come from a duty it does not list.
         var finderDuties = data.GetExcelSheet<ContentFinderCondition>();

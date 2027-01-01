@@ -181,6 +181,15 @@ public sealed class Collectable
     /// <summary>The amount of <see cref="Currency"/> as a number: what the Currency column sorts on.</summary>
     public int CurrencyHeld { get; set; }
 
+    /// <summary>The quest <see cref="SourceDetail"/> names (Quest row), 0 when it names none.</summary>
+    public uint SourceQuestId { get; set; }
+
+    /// <summary>
+    /// The entry of the quests collection for that quest: hovering the source shows it, with where
+    /// its NPC stands. Null when the source names no quest, or one the collection does not hold.
+    /// </summary>
+    public Collectable? SourceQuest { get; set; }
+
     public bool TimeLimited { get; set; }
 
     /// <summary>Sold on the online store for real money.</summary>

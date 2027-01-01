@@ -99,8 +99,9 @@ public sealed partial class CollectableCatalog
                     if (society != null)
                     {
                         // At the highest rank without being an ally yet, Where also names the quest to do next.
-                        var quest = standing == highestRank ? AlliedSocietyState.FirstIncomplete(lastQuests) : string.Empty;
-                        society.SourceDetail = quest.Length > 0 ? $"{names[standing]} - {Loc.QuestToDo(quest)}" : names[standing];
+                        var quest = standing == highestRank ? AlliedSocietyState.FirstIncomplete(lastQuests) : default;
+                        society.SourceDetail = quest.Id != 0 ? $"{names[standing]} - {Loc.QuestToDo(quest.Name)}" : names[standing];
+                        society.SourceQuest = quest.Id != 0 ? QuestEntry(quest.Id) : null;
 
                         if (currency is { } money && AlliedSocietyState.Held(money.RowId) is var count && count != held)
                         {
@@ -185,16 +186,16 @@ internal static unsafe class AlliedSocietyState
         return inventory == null ? 0 : inventory->GetInventoryItemCount(item);
     }
 
-    /// <summary>The name of the first of these quests the character has not completed, empty when all are.</summary>
-    public static string FirstIncomplete(List<(uint Id, string Name)> quests)
+    /// <summary>The first of these quests the character has not completed, with the id 0 when all are.</summary>
+    public static (uint Id, string Name) FirstIncomplete(List<(uint Id, string Name)> quests)
     {
-        foreach (var (id, name) in quests)
+        foreach (var quest in quests)
         {
-            if (!QuestManager.IsQuestComplete(id))
-                return name;
+            if (!QuestManager.IsQuestComplete(quest.Id))
+                return quest;
         }
 
-        return string.Empty;
+        return default;
     }
 
     /// <param name="society">The BeastTribe row.</param>
