@@ -32,10 +32,10 @@ With the current data, that leaves out:
 
 | Column | Not shown for | Why |
 |---|---|---|
-| Patch | `FishingLog`, `TripleTriadNpcs`, `Duties`, `BeastmasterBestiary` | Nothing sets `Patch`. `Duties` only knows its expansion (`ExpansionWithoutPatch`). |
+| Patch | `FishingLog`, `TripleTriadNpcs`, `Duties`, `BeastmasterBestiary`, `VariantDungeonRecords` | Nothing sets `Patch`. `Duties` and `VariantDungeonRecords` only know their expansion (`ExpansionWithoutPatch`). |
 | Patch | `HuntingLog` | The one hard-coded exception: it sets `Patch`, but only to 2.0 or 2.4, not worth a column. |
-| Location | `TripleTriadNpcs`, `SightseeingLog`, `CraftingLog`, `GatheringLog`, `FishingLog`, `FishGuide`, `BeastmasterBestiary`, `Duties` | Nothing sets `Places`: no entry has an unlocking item a shop could sell, and their own place, when they have one, is text in Where. |
-| Tradeable | `CraftingLog`, `GatheringLog`, `FishingLog`, `FishGuide`, `SightseeingLog`, `TripleTriadNpcs`, `Duties`, `HuntingLog`, `BeastmasterBestiary`, `BlueMagic` | No unlocking item (`ItemId` is 0), so `Tradeable` stays false. |
+| Location | `TripleTriadNpcs`, `SightseeingLog`, `CraftingLog`, `GatheringLog`, `FishingLog`, `FishGuide`, `BeastmasterBestiary`, `Duties`, `VariantDungeonRecords` | Nothing sets `Places`: no entry has an unlocking item a shop could sell, and their own place, when they have one, is text in Where. |
+| Tradeable | `CraftingLog`, `GatheringLog`, `FishingLog`, `FishGuide`, `SightseeingLog`, `TripleTriadNpcs`, `Duties`, `HuntingLog`, `BeastmasterBestiary`, `BlueMagic`, `VariantDungeonRecords` | No unlocking item (`ItemId` is 0), so `Tradeable` stays false. |
 
 A collection that starts setting `Patch`, `Tradeable` or `Places` gets the column without a change to the table: update the lists above. The rows of a collection with a Location column are two lines of text high.
 
@@ -64,7 +64,7 @@ Source is shown everywhere and Where everywhere but for `HuntingLog`, with a con
 | `BozjaFieldNotes` | Not implemented yet | Not implemented yet |
 | `EurekaLogosActions` | Not implemented yet | Not implemented yet |
 | `PhantomJobs` | Not implemented yet | Not implemented yet |
-| `VariantDungeonRecords` | Not implemented yet | Not implemented yet |
+| `VariantDungeonRecords` | Always Dungeon | The variant dungeon and the number of the record in its survey record: "The Sil'dihn Subterrane - No. 03". No Duty Finder button: the Duty Finder does not list the variant dungeons |
 | `AlliedSocieties` | Not implemented yet | Not implemented yet |
 | `CustomDeliveries` | Not implemented yet | Not implemented yet |
 | `IslandSanctuary` | Not implemented yet | Not implemented yet |
