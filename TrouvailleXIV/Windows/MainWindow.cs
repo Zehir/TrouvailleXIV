@@ -363,7 +363,7 @@ public sealed class MainWindow : Window
             SortKey.CardType => (a, b) => Loc.Comparer.Compare(a.CardType, b.CardType),
             SortKey.CardStars => (a, b) => a.CardStars.CompareTo(b.CardStars),
             SortKey.LogEntry => (a, b) => a.Id.CompareTo(b.Id), // ids follow the logs, then their entries
-            SortKey.Patch => (a, b) => (a.Patch ?? 0).CompareTo(b.Patch ?? 0),
+            SortKey.Patch => (a, b) => (a.Patch ?? a.ExpansionWithoutPatch).CompareTo(b.Patch ?? b.ExpansionWithoutPatch),
             SortKey.Source => (a, b) => Loc.Comparer.Compare(Loc.Source(a.SourceType), Loc.Source(b.SourceType)),
             SortKey.Tradeable => (a, b) => b.Tradeable.CompareTo(a.Tradeable),
             SortKey.Where => (a, b) => Loc.Comparer.Compare(a.SourceText, b.SourceText),
@@ -602,6 +602,10 @@ public sealed class MainWindow : Window
     };
 
     private static string PatchLabel(decimal? patch) => patch?.ToString("0.0#", System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty;
+
+    /// <summary>The Patch cell: "6.4", "3.x" when only the expansion is known, empty when nothing is.</summary>
+    private static string PatchCell(Collectable item)
+        => item.Patch != null ? PatchLabel(item.Patch) : item.ExpansionWithoutPatch != 0 ? $"{item.ExpansionWithoutPatch}.x" : string.Empty;
 
     // ---------------------------------------------------------------- sidebar
 
@@ -1122,7 +1126,7 @@ public sealed class MainWindow : Window
                 {
                     ImGui.TableNextColumn();
                     CentredOnIcon(textOffset);
-                    ImGui.TextUnformatted(PatchLabel(item.Patch));
+                    ImGui.TextUnformatted(PatchCell(item));
                 }
 
                 ImGui.TableNextColumn();
@@ -1745,6 +1749,59 @@ public sealed class MainWindow : Window
             TooltipImage(item.ImageId);
 
         ImGui.EndTooltip();
+    }
+
+    /// <summary>
+    /// In the tooltip: where the item comes from, its progress, the text of the source and its
+    /// places. Each goes next to the one before while the line is no wider than the description,
+    /// and under it otherwise: the table puts them all on one line, which a tooltip has no room for.
+    /// </summary>
+    private static void TooltipSource(Collectable item)
+    {
+        var right = ImGui.GetCursorPosX() + (TooltipTextWidth * Scale);
+        Theme.Badge(Loc.Source(item.SourceType), Theme.SourceColor(item.SourceType));
+
+        void Flow(float width, float gap)
+        {
+            ImGui.SameLine(0, gap);
+            if (ImGui.GetCursorPosX() + width > right)
+                ImGui.NewLine();
+        }
+
+        var spacing = ImGui.GetStyle().ItemSpacing.X;
+        if (item.Progress != null)
+        {
+            Flow(ProgressWidth(item), spacing);
+            DrawProgress(item);
+        }
+
+        var textWidth = SourceTextWidth(item, interactive: false);
+        if (textWidth > 0)
+        {
+            // A text longer than a whole line wraps like the description.
+            Flow(textWidth, spacing);
+            ImGui.PushTextWrapPos(right);
+            DrawSourceText(item, interactive: false);
+            ImGui.PopTextWrapPos();
+        }
+
+        foreach (var place in item.Places)
+        {
+            // The aetheryte closest to the place, as in the table: shown, though a tooltip cannot be clicked.
+            var hasAetheryte = place.AetheryteId != 0;
+            Flow(PlaceWidth(place, hasAetheryte), PlaceGap);
+            var top = ImGui.GetCursorPosY();
+            var height = PlaceHeight(place, hasAetheryte);
+            if (hasAetheryte)
+            {
+                ImGui.SetCursorPosY(top + MathF.Round((height - PlaceIconSize) / 2));
+                Icon(AetheryteIcon, PlaceIconSize, Vector4.One);
+                ImGui.SameLine(0, DetailGap);
+            }
+
+            ImGui.SetCursorPosY(top + MathF.Round((height - PlaceTextHeight(place)) / 2));
+            DrawPlaceText(place);
+        }
     }
 
     /// <summary>
