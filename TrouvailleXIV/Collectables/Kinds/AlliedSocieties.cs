@@ -24,6 +24,26 @@ public sealed partial class CollectableCatalog
         var ranks = data.GetExcelSheet<BeastReputationRank>();
         var lastRank = (int)ranks.Max(r => r.RowId);
         var aetherytes = new AetheryteFinder(data);
+
+        // The shops that take each currency: the vendor of a society is the one paid in its own.
+        var shopsByCurrency = new Dictionary<uint, List<uint>>();
+        foreach (var shop in data.GetExcelSheet<SpecialShop>())
+        {
+            foreach (var entry in shop.Item)
+            {
+                foreach (var cost in entry.ItemCosts)
+                {
+                    if (cost.CurrencyCost == 0 || cost.ItemCost.RowId == 0)
+                        continue;
+
+                    if (!shopsByCurrency.TryGetValue(cost.ItemCost.RowId, out var shops))
+                        shopsByCurrency[cost.ItemCost.RowId] = shops = [];
+                    if (!shops.Contains(shop.RowId))
+                        shops.Add(shop.RowId);
+                }
+            }
+        }
+
         foreach (var row in data.GetExcelSheet<BeastTribe>())
         {
             if (row.RowId == 0 || row.MaxRank == 0)
@@ -61,6 +81,11 @@ public sealed partial class CollectableCatalog
                 lastQuests.Add((shared.RowId, SourceFinder.Clean(shared.Name.ExtractText())));
             }
 
+            // The currency of the society: Where shows how much of it the character holds.
+            var currency = row.CurrencyItem.RowId != 0 && row.CurrencyItem.ValueNullable is { } token && token.Name.ExtractText().Length > 0 ? token : (Item?)null;
+            var currencyName = currency?.Name.ExtractText() ?? string.Empty;
+            var held = -1;
+
             // German has the singular in Name and the plural, which the game lists them by, apart.
             var id = row.RowId;
             var plural = row.Plural.ExtractText();
@@ -76,6 +101,14 @@ public sealed partial class CollectableCatalog
                         // At the highest rank without being an ally yet, Where also names the quest to do next.
                         var quest = standing == highestRank ? AlliedSocietyState.FirstIncomplete(lastQuests) : string.Empty;
                         society.SourceDetail = quest.Length > 0 ? $"{names[standing]} - {Loc.QuestToDo(quest)}" : names[standing];
+
+                        // Shown as a price is: the amount, then the currency as its icon, its name or both.
+                        if (currency is { } money && AlliedSocietyState.Held(money.RowId) is var count && count != held)
+                        {
+                            held = count;
+                            var amount = count.ToString("N0", CultureInfo.InvariantCulture);
+                            society.Price = new Price(amount, currencyName, money.Icon, $"{amount} {currencyName}");
+                        }
                     }
 
                     return standing >= goal;
@@ -89,8 +122,18 @@ public sealed partial class CollectableCatalog
 
             // ExVersion starts at 0 for A Realm Reborn (2.x).
             society.ExpansionWithoutPatch = (int)row.Expansion.RowId + 2;
+            // The quest giver, then the vendor that takes the currency of the society.
+            var places = new List<Place>();
             if (row.Level.RowId != 0 && row.Level.ValueNullable is { } level && NpcPlace(level, aetherytes) is { } place)
-                society.Places = [place];
+                places.Add(place);
+            if (currency is { } paidIn && shopsByCurrency.TryGetValue(paidIn.RowId, out var vendors))
+            {
+                var vendor = vendors.Select(shop => LocateShops().Places(shop)).FirstOrDefault(found => found.Count > 0);
+                if (vendor != null && !places.Any(known => known.Name == vendor[0].Name && known.Detail == vendor[0].Detail))
+                    places.Add(vendor[0]);
+            }
+
+            society.Places = places;
         }
     }
 
@@ -129,6 +172,13 @@ public sealed partial class CollectableCatalog
 /// </summary>
 internal static unsafe class AlliedSocietyState
 {
+    /// <summary>How much of a currency the character holds, wherever it is kept.</summary>
+    public static int Held(uint item)
+    {
+        var inventory = InventoryManager.Instance();
+        return inventory == null ? 0 : inventory->GetInventoryItemCount(item);
+    }
+
     /// <summary>The name of the first of these quests the character has not completed, empty when all are.</summary>
     public static string FirstIncomplete(List<(uint Id, string Name)> quests)
     {

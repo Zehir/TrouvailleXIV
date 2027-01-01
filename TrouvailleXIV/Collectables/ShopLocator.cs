@@ -10,7 +10,10 @@ namespace TrouvailleXIV.Collectables;
 
 public sealed partial class CollectableCatalog
 {
-    internal ShopLocator LocateShops() => new(this);
+    private ShopLocator? shopLocator;
+
+    /// <summary>Where the NPCs of the shops stand. Built on first use, then shared: it reads every NPC of the game.</summary>
+    internal ShopLocator LocateShops() => shopLocator ??= new(this);
 
     /// <summary>
     /// Finds where the NPCs that keep a shop stand. An NPC lists what it offers (ENpcBase.ENpcData):
