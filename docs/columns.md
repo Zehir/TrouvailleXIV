@@ -44,7 +44,20 @@ With the current data, that leaves out:
 | Progress | all **except** `HuntingLog`, `AlliedSocieties`, `CustomDeliveries` | Nothing sets `Progress`: their entries are simply owned or not. |
 | Currency, Vendor | all **except** `AlliedSocieties` | Nothing sets `Currency` or `Vendors`: only an allied society has a currency of its own, and a vendor that takes it. |
 
-A collection that starts setting `Patch`, `Tradeable`, `Progress` (with its `ProgressGoal`) or `Places` gets the column without a change to the table: update the lists above. An entry with a `Progress` is owned once it reaches its `ProgressGoal`: its `IsUnlocked` says so. `HuntingLog` trades Where for its Location: the other collections with a Progress column keep Where as their last column. The rows of a collection with a Location column are two lines of text high.
+A collection that starts setting `Tradeable`, `Progress` (with its `ProgressGoal`) or `Places`, or whose entries stop having all the same `SourceType`, gets the column without a change to the table: update the lists above. An entry with a `Progress` is owned once it reaches its `ProgressGoal`: its `IsUnlocked` says so. `HuntingLog` trades Where for its Location: the other collections with a Progress column keep Where as their last column. The rows of a collection with a Location column are two lines of text high.
+
+## Patch of each collection
+
+Patch is shown for every collection, right after Name, whether or not its entries are dated: no collection is named in the code for it.
+
+| Cell | Collections | Why |
+|---|---|---|
+| The expansion alone, "6.x", on every row | `Duties`, `VariantDungeonRecords`, `AetherCurrents`, `Aetherytes`, `Quests` | Nothing sets `Patch`: the sheets give the expansion of a duty, a zone or a quest, not its patch. |
+| 2.0 or 2.4 | `HuntingLog` | Only the two patches of A Realm Reborn. |
+| The patch of the oldest fish of the place | `FishingLog` | Nothing dates a fishing hole or a spearfishing ground: `EarliestPatch` takes the earliest patch of its fish, by the data set of the item patches, leaving out the fish older than the expansion of its zone (a fish of A Realm Reborn in a lake of Heavensward). The expansion alone when no fish is dated. |
+| The patch of the oldest card the opponent gives | `TripleTriadNpcs` | The same rule on the cards of the opponent, in the expansion of its zone or of the quests it asks for, whichever is the latest. The expansion is right, the patch an estimate: an opponent that came with cards older than itself is dated too early. |
+| The patch of the job | `BeastmasterBestiary` | A creature comes with no item: it has the patch of the soul crystal of the beastmaster, by the data set of the item patches. Every creature so far came with the job; one a later patch adds would need a table in the loader. |
+| The patch, else the expansion, else empty | the others | `Patch` comes from the data set of the item patches, or from the loader of the collection. |
 
 ## What the shared columns hold per collection
 

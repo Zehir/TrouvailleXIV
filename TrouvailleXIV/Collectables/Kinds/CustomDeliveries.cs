@@ -110,6 +110,15 @@ public sealed partial class CollectableCatalog
     /// <summary>The patch an item came with, by the data set of the item patches. Null when it does not know the item.</summary>
     private static decimal? ItemPatch(IEnumerable<ItemPatch> patches, uint item)
         => item == 0 ? null : patches.FirstOrDefault(range => item >= range.StartItemId && item <= range.EndItemId)?.PatchNo;
+
+    /// <summary>
+    /// The patch of what nothing dates but the items it gives (the fish of a fishing hole, the cards
+    /// of a Triple Triad opponent): the earliest patch of those items. An item older than the
+    /// expansion is one that was there before it (a fish of A Realm Reborn in a lake of Heavensward)
+    /// and is left out. Null when no item is left: the expansion alone is then known.
+    /// </summary>
+    private static decimal? EarliestPatch(IReadOnlyList<ItemPatch> patches, IEnumerable<uint> items, int expansion)
+        => items.Select(item => ItemPatch(patches, item)).Where(patch => patch >= expansion).Min();
 }
 
 /// <summary>

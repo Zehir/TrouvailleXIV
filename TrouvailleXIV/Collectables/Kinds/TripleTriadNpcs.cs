@@ -4,6 +4,8 @@ using System.Globalization;
 using System.Linq;
 using FFXIVClientStructs.FFXIV.Client.Game.UI;
 using Lumina.Excel.Sheets;
+using LuminaSupplemental.Excel.Model;
+using LuminaSupplemental.Excel.Services;
 using TrouvailleXIV.Localization;
 
 namespace TrouvailleXIV.Collectables;
@@ -25,6 +27,11 @@ public sealed partial class CollectableCatalog
     /// <summary>
     /// The Triple Triad opponents, in the order of the game's list. A row of the TripleTriad sheet is
     /// an event handler: the NPC is the one whose ENpcBase row carries that handler.
+    ///
+    /// Nothing dates an opponent: its patch is the one of the oldest card it can give (see
+    /// EarliestPatch), by the data set of the item patches, in the expansion of its zone or of the
+    /// quests it asks for, whichever is the latest. It is the right expansion, and an estimate of
+    /// the patch: an opponent that came with cards older than itself is dated too early.
     /// </summary>
     private void LoadTripleTriadNpcs()
     {
@@ -59,6 +66,8 @@ public sealed partial class CollectableCatalog
         }
 
         var residents = data.GetExcelSheet<ENpcResident>();
+        var matches = data.GetExcelSheet<Lumina.Excel.Sheets.TripleTriad>();
+        var patches = CsvLoader.LoadResource<ItemPatch>(CsvLoader.ItemPatchResourceName, true, out _, out _, data.GameData, data.GameData.Options.DefaultExcelLanguage);
         foreach (var id in listed)
         {
             if (!npcs.TryGetValue(id, out var rows))
@@ -76,8 +85,26 @@ public sealed partial class CollectableCatalog
                 continue;
 
             opponent.SourceType = SourceType.GoldSaucer;
+
+            // ExVersion and Expansion start at 0 for A Realm Reborn (2.x).
+            var expansion = 2;
             if (places.TryGetValue(npcId, out var place))
+            {
                 opponent.SourceDetail = Whereabouts(place);
+                expansion += (int)(place.Territory.ValueNullable?.ExVersion.RowId ?? 0);
+            }
+
+            if (matches.GetRowOrDefault(id) is not { } match)
+                continue;
+
+            foreach (var quest in match.PreviousQuest)
+            {
+                if (quest.RowId != 0 && quest.ValueNullable is { } required)
+                    expansion = Math.Max(expansion, (int)required.Expansion.RowId + 2);
+            }
+
+            opponent.ExpansionWithoutPatch = expansion;
+            opponent.Patch = EarliestPatch(patches, match.ItemPossibleReward.Select(card => card.RowId), expansion);
         }
     }
 
