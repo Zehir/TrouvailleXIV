@@ -82,16 +82,8 @@ public sealed class Collectable
     /// <summary>Where exactly it comes from, already in the interface language.</summary>
     public string SourceDetail { get; set; } = string.Empty;
 
-    /// <summary>A second line under <see cref="SourceDetail"/>: the place inside the zone.</summary>
-    public string SourceSubDetail { get; set; } = string.Empty;
-
-    /// <summary>True when <see cref="SourceDetail"/> is the name of a place.</summary>
-    public bool SourceIsPlace { get; set; }
-
-    /// <summary>The aetheryte closest to where it is found, 0 if there is none.</summary>
-    public uint AetheryteId { get; set; }
-
-    public string AetheryteName { get; set; } = string.Empty;
+    /// <summary>The places it is found at, when the source is a matter of places rather than of a text.</summary>
+    public IReadOnlyList<Place> Places { get; set; } = [];
 
     public bool TimeLimited { get; set; }
 
@@ -146,3 +138,13 @@ public sealed class Collectable
     /// <summary>The collectables of the other kinds whose source is this duty.</summary>
     public IReadOnlyList<Collectable> DutyLoot { get; set; } = [];
 }
+
+/// <summary>
+/// A place something is found at, already in the interface language: the zone, then the place
+/// inside it. Where the game gives only one of the two, it is the name and the detail is empty.
+/// </summary>
+/// <param name="Name">The zone.</param>
+/// <param name="Detail">The place inside the zone, empty if there is none.</param>
+/// <param name="AetheryteId">The aetheryte closest to the place, 0 if there is none.</param>
+/// <param name="AetheryteName">The name of that aetheryte.</param>
+public sealed record Place(string Name, string Detail, uint AetheryteId, string AetheryteName);
