@@ -1469,9 +1469,12 @@ public sealed class MainWindow : Window
     /// the icon is shown, and the name of the currency after it.
     /// </summary>
     private static (string Before, bool Icon, string After) PricedDetailParts(Collectable item, bool interactive)
+        => PriceParts(item, interactive, item.SourceDetail.Length > 0 ? $"{item.SourceDetail} - " : string.Empty);
+
+    /// <summary>A price cut as <see cref="PricedDetailParts"/> says, after a lead written before the amount.</summary>
+    private static (string Before, bool Icon, string After) PriceParts(Collectable item, bool interactive, string lead)
     {
         var price = item.Price!;
-        var lead = item.SourceDetail.Length > 0 ? $"{item.SourceDetail} - " : string.Empty;
 
         // A tooltip cannot be hovered: there, the name an icon would give on hover is written out.
         var display = configuration.CurrencyDisplay;
@@ -1496,8 +1499,12 @@ public sealed class MainWindow : Window
 
     /// <summary>The detail of a source, then its price: the amount, the icon of the currency, which gives its name when hovered, and that name where asked.</summary>
     private static void DrawPricedDetail(Collectable item, bool interactive)
+        => DrawPrice(item, interactive, item.SourceDetail.Length > 0 ? $"{item.SourceDetail} - " : string.Empty);
+
+    /// <summary>A price after a lead: the lead and the amount, the icon of the currency, and its name where asked.</summary>
+    private static void DrawPrice(Collectable item, bool interactive, string lead)
     {
-        var (before, icon, after) = PricedDetailParts(item, interactive);
+        var (before, icon, after) = PriceParts(item, interactive, lead);
         ImGui.TextColored(Theme.TextMuted, before);
         if (!icon)
             return;
@@ -1794,23 +1801,32 @@ public sealed class MainWindow : Window
             // A text longer than a whole line wraps like the description.
             Flow(textWidth, spacing);
             ImGui.PushTextWrapPos(right);
-            DrawSourceText(item, interactive: false);
+            if (ImGui.GetCursorPosX() + textWidth > right && item.Price != null && item.SourceDetail.Length > 0)
+            {
+                // Too long for one line: the detail wraps alone, and the price goes whole under it.
+                // Left on the same line, the name of the currency would wrap in what little room
+                // is left after the icon.
+                ImGui.TextColored(Theme.TextMuted, item.SourceDetail);
+                DrawPrice(item, interactive: false, lead: string.Empty);
+            }
+            else
+            {
+                DrawSourceText(item, interactive: false);
+            }
+
             ImGui.PopTextWrapPos();
         }
 
         foreach (var place in item.Places)
         {
-            // The aetheryte closest to the place, as in the table: shown, though a tooltip cannot be clicked.
-            var hasAetheryte = place.AetheryteId != 0;
-            Flow(PlaceWidth(place, hasAetheryte), PlaceGap);
+            // The aetheryte before every place, even one no aetheryte leads to: a tooltip cannot
+            // be clicked, so there the icon only says that what follows is a place.
+            Flow(PlaceWidth(place, interactive: false) + PlaceIconSize + DetailGap, PlaceGap);
             var top = ImGui.GetCursorPosY();
-            var height = PlaceHeight(place, hasAetheryte);
-            if (hasAetheryte)
-            {
-                ImGui.SetCursorPosY(top + MathF.Round((height - PlaceIconSize) / 2));
-                Icon(AetheryteIcon, PlaceIconSize, Vector4.One);
-                ImGui.SameLine(0, DetailGap);
-            }
+            var height = Math.Max(PlaceTextHeight(place), PlaceIconSize);
+            ImGui.SetCursorPosY(top + MathF.Round((height - PlaceIconSize) / 2));
+            Icon(AetheryteIcon, PlaceIconSize, Vector4.One);
+            ImGui.SameLine(0, DetailGap);
 
             ImGui.SetCursorPosY(top + MathF.Round((height - PlaceTextHeight(place)) / 2));
             DrawPlaceText(place);
