@@ -24,6 +24,7 @@ These are not tables of the game, but they are written by hand as well and fall 
 |---|---|---|
 | `Loc.Supplement` and `Loc.FieldOpCoffer` in `TrouvailleXIV/Localization/Loc.Strings.cs` | The name of each kind of source the data set lists (`ItemSupplementSource`, `FieldOpType`), and the place some of them stand for | A new kind shows the name of its enum value, in English |
 | The switch of `ItemSupplementSource` in `SupplementalSources.cs` | The `SourceType` of each kind of source of the data set | A new kind is an Other source |
+| The zones of the kinds of source (`AnemosZone`... and the two switches that use them) and `ZadnorLockbox` in `SupplementalSources.cs` | The zone (`TerritoryType` row) a kind of source of the data set stands for, which is the place of the entry; the item that tells the lockboxes of Zadnor from those of Bozja | A new kind has no place, and keeps its zone in Where |
 
 ## Known gaps
 

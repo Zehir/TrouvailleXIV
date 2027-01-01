@@ -115,7 +115,18 @@ internal static class SupplementalSources
                     continue;
 
                 var type = row.Type is FieldOpType.Pagos or FieldOpType.Pyros or FieldOpType.Hydatos ? SourceType.Eureka : SourceType.OccultCrescent;
-                setItem(row.ItemId, 50, type, Loc.FieldOpCoffer(row.Type, row.CofferType));
+
+                // The zone is the place of the coffer: it is not named again in the detail.
+                var zone = catalog.ZonePlace(row.Type switch
+                {
+                    FieldOpType.Pagos => PagosZone,
+                    FieldOpType.Pyros => PyrosZone,
+                    FieldOpType.Hydatos => HydatosZone,
+                    FieldOpType.OccultTreasure or FieldOpType.OccultPot or FieldOpType.OccultGoldenCoffer => SouthHornZone,
+                    FieldOpType.OccultNorthHornTreasure or FieldOpType.OccultNorthHornPot or FieldOpType.OccultNorthHornGoldenCoffer => NorthHornZone,
+                    _ => 0,
+                });
+                setItem(row.ItemId, 50, type, Loc.FieldOpCoffer(row.Type, row.CofferType, withPlace: zone == null), places: zone != null ? [zone] : null);
             }
         });
 
@@ -147,7 +158,23 @@ internal static class SupplementalSources
                 };
                 var from = items.GetRowOrDefault(row.SourceItemId)?.Name.ExtractText() ?? string.Empty;
                 var how = Loc.Supplement(row.ItemSupplementSource);
-                setItem(row.ItemId, 55, type, from.Length > 0 ? $"{how}: {from}" : how);
+
+                // A source that is a zone is the place of the entry: the detail names what the item comes from alone.
+                var zone = catalog.ZonePlace(row.ItemSupplementSource switch
+                {
+                    ItemSupplementSource.Anemos => AnemosZone,
+                    ItemSupplementSource.Pagos => PagosZone,
+                    ItemSupplementSource.Pyros => PyrosZone,
+                    ItemSupplementSource.Hydatos => HydatosZone,
+                    ItemSupplementSource.Bozja => row.SourceItemId == ZadnorLockbox ? ZadnorZone : BozjaZone,
+                    ItemSupplementSource.Oizys => OizysZone,
+                    ItemSupplementSource.Auxesia => AuxesiaZone,
+                    _ => 0,
+                });
+                if (zone != null && from.Length > 0)
+                    setItem(row.ItemId, 55, type, Loc.Capitalized(from), places: [zone]);
+                else
+                    setItem(row.ItemId, 55, type, from.Length > 0 ? $"{how}: {from}" : how);
             }
         });
 
@@ -303,6 +330,21 @@ internal static class SupplementalSources
         [993] = [43557, 44349],  // Cenote Ja Ja Gural: Timeworn Br'aaxskin Map, Presumably Special Timeworn Map
         [1060] = [46185],        // Vault Oneiron: Timeworn Gargantuaskin Map
     };
+
+    // The zones (TerritoryType rows) the data set names as a kind of source.
+    private const uint AnemosZone = 732;
+    private const uint PagosZone = 763;
+    private const uint PyrosZone = 795;
+    private const uint HydatosZone = 827;
+    private const uint BozjaZone = 920;
+    private const uint ZadnorZone = 975;
+    private const uint SouthHornZone = 1252;
+    private const uint NorthHornZone = 1346;
+    private const uint OizysZone = 1310;
+    private const uint AuxesiaZone = 1319;
+
+    // The data set files the lockboxes of Zadnor under Bozja: this item tells them apart.
+    private const uint ZadnorLockbox = 33797; // Zadnor Lockbox
 
     // The item whose icon stands for a retainer venture: the token a venture costs.
     private const uint VentureItem = 21072; // Venture

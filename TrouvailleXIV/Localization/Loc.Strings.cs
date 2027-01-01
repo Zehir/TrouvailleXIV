@@ -364,8 +364,11 @@ public static partial class Loc
 
     public static string MonsterDrop => T("Monster drop", "Butin de monstre", "Monsterbeute", "モンスタードロップ");
 
-    /// <summary>A coffer found in Eureka or the Occult Crescent: "Eureka Pagos (Gold coffer)".</summary>
-    public static string FieldOpCoffer(FieldOpType type, FieldOpCofferType coffer)
+    /// <summary>
+    /// A coffer found in Eureka or the Occult Crescent: "Eureka Pagos (Gold coffer)". Without its
+    /// place, which Location holds: "Gold coffer", "Treasure (Bronze coffer)".
+    /// </summary>
+    public static string FieldOpCoffer(FieldOpType type, FieldOpCofferType coffer, bool withPlace = true)
     {
         var place = type switch
         {
@@ -393,6 +396,9 @@ public static partial class Loc
             FieldOpCofferType.Gold => T("Gold coffer", "coffre en or", "Goldtruhe", "金の宝箱"),
             _ => coffer.ToString(),
         };
+
+        if (!withPlace)
+            return Capitalized(find.Length > 0 ? $"{find} ({tier})" : tier);
 
         return find.Length > 0 ? $"{place}, {find} ({tier})" : $"{place} ({tier})";
     }

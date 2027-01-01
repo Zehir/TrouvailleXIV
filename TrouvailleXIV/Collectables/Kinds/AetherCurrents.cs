@@ -136,6 +136,16 @@ public sealed partial class CollectableCatalog
         };
     }
 
+    private AetheryteFinder? zoneAetherytes;
+
+    /// <summary>
+    /// A zone (TerritoryType row) as a place, with the aetheryte it is reached from: where a coffer
+    /// of a field operation is found. Null when the zone has no name.
+    /// </summary>
+    internal Place? ZonePlace(uint territoryId)
+        => data.GetExcelSheet<TerritoryType>().GetRowOrDefault(territoryId) is { } territory
+            && ZoneOf(territory, zoneAetherytes ??= new AetheryteFinder(data)) is { Name.Length: > 0 } place ? place : null;
+
     /// <summary>A zone as a place, with the aetheryte it is reached from: what is known of a current the sheets do not place.</summary>
     private static Place ZoneOf(TerritoryType territory, AetheryteFinder aetherytes)
     {
