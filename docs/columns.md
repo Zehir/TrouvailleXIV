@@ -32,10 +32,10 @@ With the current data, that leaves out:
 
 | Column | Not shown for | Why |
 |---|---|---|
-| Patch | `FishingLog`, `TripleTriadNpcs`, `Duties`, `BeastmasterBestiary`, `VariantDungeonRecords`, `AetherCurrents`, `Aetherytes` | Nothing sets `Patch`. At best they know their expansion (`ExpansionWithoutPatch`). |
+| Patch | `FishingLog`, `TripleTriadNpcs`, `Duties`, `BeastmasterBestiary`, `VariantDungeonRecords`, `AetherCurrents`, `IslandSanctuary`, `Aetherytes` | Nothing sets `Patch`. At best they know their expansion (`ExpansionWithoutPatch`). |
 | Patch | `HuntingLog` | The one hard-coded exception: it sets `Patch`, but only to 2.0 or 2.4, not worth a column. |
-| Location | `TripleTriadNpcs`, `SightseeingLog`, `CraftingLog`, `GatheringLog`, `FishingLog`, `FishGuide`, `BeastmasterBestiary`, `Duties`, `VariantDungeonRecords` | Nothing sets `Places`: no entry has an unlocking item a shop could sell, and their own place, when they have one, is text in Where. |
-| Tradeable | `CraftingLog`, `GatheringLog`, `FishingLog`, `FishGuide`, `SightseeingLog`, `TripleTriadNpcs`, `Duties`, `HuntingLog`, `BeastmasterBestiary`, `BlueMagic`, `VariantDungeonRecords`, `AetherCurrents`, `Aetherytes` | No unlocking item (`ItemId` is 0), so `Tradeable` stays false. |
+| Location | `TripleTriadNpcs`, `SightseeingLog`, `CraftingLog`, `GatheringLog`, `FishingLog`, `FishGuide`, `BeastmasterBestiary`, `Duties`, `VariantDungeonRecords`, `IslandSanctuary` | Nothing sets `Places`: no entry has an unlocking item a shop could sell, and their own place, when they have one, is text in Where. |
+| Tradeable | `CraftingLog`, `GatheringLog`, `FishingLog`, `FishGuide`, `SightseeingLog`, `TripleTriadNpcs`, `Duties`, `HuntingLog`, `BeastmasterBestiary`, `BlueMagic`, `VariantDungeonRecords`, `AetherCurrents`, `IslandSanctuary`, `Aetherytes` | No unlocking item (`ItemId` is 0), so `Tradeable` stays false. |
 
 A collection that starts setting `Patch`, `Tradeable` or `Places` gets the column without a change to the table: update the lists above. The rows of a collection with a Location column are two lines of text high.
 
@@ -61,15 +61,17 @@ Source is shown everywhere and Where everywhere but for `HuntingLog`, with a con
 | `MasterRecipeBooks` | Not implemented yet | Not implemented yet |
 | `FolkloreBooks` | Not implemented yet | Not implemented yet |
 | `Aetherytes` | Always Other | The sort, in the game's own words: "Aetheryte" or "Aethernet Shard" |
-| `BozjaFieldNotes` | Not implemented yet | Not implemented yet |
-| `EurekaLogosActions` | Not implemented yet | Not implemented yet |
-| `PhantomJobs` | Not implemented yet | Not implemented yet |
+| `BozjaFieldNotes` | Not loaded: the notes obtained cannot be read (see below) | — |
+| `EurekaLogosActions` | Not loaded: the logos log cannot be read (see below) | — |
+| `PhantomJobs` | Not loaded: the job levels can only be read inside the Occult Crescent (see below) | — |
 | `VariantDungeonRecords` | Always Dungeon | The variant dungeon and the number of the record in its survey record: "The Sil'dihn Subterrane - No. 03". No Duty Finder button: the Duty Finder does not list the variant dungeons |
 | `AlliedSocieties` | Not implemented yet | Not implemented yet |
 | `CustomDeliveries` | Not implemented yet | Not implemented yet |
-| `IslandSanctuary` | Not implemented yet | Not implemented yet |
+| `IslandSanctuary` | Always Other | Kind of thing, then the permit that unlocks it: "Landmark - Water Otter Fountain Permit". Only the landmarks a permit unlocks are loaded |
 
 The collections marked "Not implemented yet" have a kind and an empty loader only: with no entry, they are not shown anywhere, and the lists of the section above do not name them.
+
+`BozjaFieldNotes`, `EurekaLogosActions` and `PhantomJobs` are in the same case, on purpose: their entries are in the game sheets, but what the character owns cannot be read wherever they stand, and a wrong state is worse than no collection. The field notes obtained and the logos log are in no structure the plugin can read; the levels of the phantom jobs are only in memory inside the Occult Crescent. The comment of each loader (`Kinds/BozjaFieldNotes.cs`, `Kinds/EurekaLogosActions.cs`, `Kinds/PhantomJobs.cs`) says what was looked at. Once loaded, `PhantomJobs` is to put the level of the job in Progress, out of its maximum (`ProgressGoal`).
 
 ## Duty Finder button
 
