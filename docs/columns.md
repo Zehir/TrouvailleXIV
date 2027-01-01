@@ -67,7 +67,7 @@ Where is shown everywhere but for `HuntingLog`, with a content that depends on t
 
 | Collection | Source | Where |
 |---|---|---|
-| `Mounts`, `Minions`, `TripleTriadCards`, `Emotes`, `Hairstyles`, `OrchestrionRolls`, `FashionAccessories`, `Glasses`, `Bardings` | Varies per item | Detail of the source, found by `SourceFinder` and `SupplementalSources`. For a shop: its name, then the price. For a craft: the recipe, then the class and the level of the recipe, "Magitek Predator Identification Key - Blacksmith - Lv.  60", as a button that opens the crafting log (see "Crafting Log button" below). For a voyage or a retainer venture (`SourceLines`), several lines in place of the text: see "Voyages" and "Retainer ventures" below. For a treasure hunt, the treasure maps it starts from (`SourceItems`), one per line in place of the text: see "Treasure maps" below |
+| `Mounts`, `Minions`, `TripleTriadCards`, `Emotes`, `Hairstyles`, `OrchestrionRolls`, `FashionAccessories`, `Glasses`, `Bardings` | Varies per item | Detail of the source, found by `SourceFinder` and `SupplementalSources`. For a shop: the price alone. For a craft: the recipe, then the class and the level of the recipe, "Magitek Predator Identification Key - Blacksmith - Lv.  60", as a button that opens the crafting log (see "Crafting Log button" below). For a voyage or a retainer venture (`SourceLines`), several lines in place of the text: see "Voyages" and "Retainer ventures" below. For a treasure hunt, the treasure maps it starts from (`SourceItems`), one per line in place of the text: see "Treasure maps" below |
 | `FramerKits` | For a framer's kit, varies per item as above. For a portrait or plate element that comes without a kit, read from its `BannerCondition`: Quest, the type of the duty (Raid for an ultimate), Other when the game only gives a hint, Unknown when it gives nothing | For a framer's kit, as above. For an element, what it is, as the portrait and plate editors name it ("Portrait: Frame", "Plate: Backing"...: the `Loc` strings of `Loc.FramerKits.cs`), then after " - " the quest, the duty or the hint |
 | `Duties` | Dungeon, trial, raid... from the content type | Content type and required level. Where the duty is entered from is in Location: see "Entrance of a duty" below |
 | `TripleTriadNpcs` | Always Gold Saucer | Where the opponent stands |
@@ -81,8 +81,8 @@ Where is shown everywhere but for `HuntingLog`, with a content that depends on t
 | `BlueMagic` | Dungeon, trial or raid for a spell learned in a duty, Monsters for one learned in a zone, Other for the others | The duty, with its Duty Finder button; its entrance is in Location. Nothing for a spell learned in a zone: the zone is in Location, with the aetheryte to reach it. Else what the spellbook says: "Learned via Whalaqee Totem", "Learned First" |
 | `AetherCurrents` | Quest for the currents a quest gives, Other for those of the field | The name of the quest; "In the field" for the others. The place is in Location: see below |
 | `Quests` | Always Quest. The quests of a seasonal event are `TimeLimited` | Where the journal files the quest, then who can take it: the category, the genre unless the category already names it, the class unless every job can take it or the genre already names it, and the level. "Amalj'aa Quests - Daily Quests - Lv. 41". The NPC that gives it is in Location: see below |
-| `MasterRecipeBooks` | Varies per item: the source of the item that is the book, a shop for every book so far | Detail of the source, found by `SourceFinder`: the shop, then the price. The class the book is for, with Other as source, when the item has no source |
-| `FolkloreBooks` | Varies per item: the source of the item that is the tome, a shop for every tome so far | Detail of the source, found by `SourceFinder`: the shop, then the price. The class the tome is for, with Other as source, when the item has no source |
+| `MasterRecipeBooks` | Varies per item: the source of the item that is the book, a shop for every book so far | Detail of the source, found by `SourceFinder`: the price of the shop. The class the book is for, with Other as source, when the item has no source |
+| `FolkloreBooks` | Varies per item: the source of the item that is the tome, a shop for every tome so far | Detail of the source, found by `SourceFinder`: the price of the shop. The class the tome is for, with Other as source, when the item has no source |
 | `Aetherytes` | Always Other | The sort, in the game's own words, then where it stands on the map: "Aetheryte (11.9, 11.8)". The whole text, with the flag of the map after it, is a link that puts the flag there and opens the map: see "Place of an aetheryte" below |
 | `BozjaFieldNotes` | Not loaded: the notes obtained cannot be read (see below) | — |
 | `EurekaLogosActions` | Not loaded: the logos log cannot be read (see below) | — |
@@ -147,6 +147,8 @@ A duty no marker names has no place: nearly every trial and raid, which have no 
 
 ## Places of a shop
 
+An entry a shop gives for an achievement at no cost (`AchievementUnlock` of a `SpecialShop` entry without a cost: the "Achievement Rewards" of a vendor) is an Achievement source: Where names the achievement, "A Beast in the Hand V", and `Places` holds the NPC that hands the reward over, as for any shop. An entry sold for a price once an achievement is earned stays a shop, with its price.
+
 When the source is a shop, `Places` holds where the NPCs that keep it stand, found by `ShopLocator`: up to three, each the zone, then the NPC and its map coordinates, with the closest aetheryte for the teleport button, or the one the zone is reached from when its map has none (Tuliyollal for the Occult Crescent). A shop neither the sheets nor the data set tie to an NPC is kept by the NPC written by hand for its currency (`CurrencyKeepers` in `ManualData.cs`): what is paid in cowries is at the horrendous hoarder of the Unnamed Island, which the sheets reach from Moraby Drydocks. It is empty when no NPC of the shop has a known position (most seasonal vendors, a few NPCs the data does not place). An item sold in several shops shows the first one whose place is known.
 
 ## Places of a field operation
@@ -193,13 +195,13 @@ Where the aetheryte or the shard itself stands is not in Location but in Where, 
 
 ## Prices
 
-A shop source keeps its price apart from `SourceDetail`, in `Price`: the amount, then the currency. The "Currencies" setting (`CurrencyDisplay`) chooses how the currency is shown:
+A shop source keeps its price apart from `SourceDetail`, in `Price`: the amount, then the currency. The shop is not named next to its price: its name is the line of a menu, "Items", "Purchase Items", and the NPC that keeps it is in Location. It is only named, in `SourceDetail`, when the price is not known (a currency number `SourceFinder` does not know, an item a gil shop gives for nothing). The "Currencies" setting (`CurrencyDisplay`) chooses how the currency is shown:
 
 | Setting | Cell |
 |---|---|
-| Icon | "Shop - 30,000" then the icon of the currency, which shows the tooltip of the item when hovered |
-| Name | "Shop - 30,000 MGP", as text only |
-| Both (default) | "Shop - 30,000", the icon, then the name |
+| Icon | "30,000" then the icon of the currency, which shows the tooltip of the item when hovered |
+| Name | "30,000 MGP", as text only |
+| Both (default) | "30,000", the icon, then the name |
 
 Hovering a currency, its icon or its name after the icon, in a price or in the Currency column, opens the tooltip of the item (`ItemTooltip` in `MainWindow.cs`): laid out as the one of the game: its icon and its name; its category, with on the right how many the character holds out of a stack ("836/999 (Total: 836)"); under a line, what the game says of it, whether it is unique or untradable, and what a vendor gives for it ("Sells for 1 gil", or "Unsellable"). The words are the game's own, from the Addon sheet, filled in by the string evaluator of Dalamud. It is made after the tooltip of the game, which cannot be used itself: the game draws its own windows under those of the plugins. Every currency is an item (`Price.ItemId`), gil included; one that is not would show its name alone. With the Name setting the price is one text, with nothing to hover.
 

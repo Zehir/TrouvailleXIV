@@ -203,7 +203,18 @@ internal static class SourceFinder
                             break;
                         }
 
-                        SetItem(itemId, 30, type, Join(shopName, amount), seasonal, price: price, places: ShopPlaces(shop.RowId));
+                        // Given for an achievement, at no cost: the achievement is the source, the NPC that
+                        // hands the reward over its place.
+                        if (price == null && amount.Length == 0 && entry.AchievementUnlock.ValueNullable?.Name.ExtractText() is { Length: > 0 } achievement)
+                        {
+                            SetItem(itemId, 10, SourceType.Achievement, achievement, places: ShopPlaces(shop.RowId));
+                            continue;
+                        }
+
+                        // The name of a shop is the line of a menu, "Items", "Purchase Items": it says nothing
+                        // next to a price, and is kept only when the currency is not known.
+                        var named = price != null ? string.Empty : shopName;
+                        SetItem(itemId, 30, type, Join(named, amount), seasonal, price: price, places: ShopPlaces(shop.RowId));
                     }
                 }
             }
@@ -226,7 +237,7 @@ internal static class SourceFinder
                     var seasonal = shop is { FestivalId: not 0 };
                     var cost = items.GetRowOrDefault(itemId)?.PriceMid ?? 0;
                     var price = cost > 0 ? new Price(Number(cost), gilName, gil?.Icon ?? 0, Loc.Gil(Number(cost)), gil != null ? GilItem : 0) : null;
-                    SetItem(itemId, 30, seasonal ? SourceType.Event : SourceType.Purchase, shop?.Name.ExtractText() ?? string.Empty, seasonal, price: price, places: ShopPlaces(shopItems.RowId));
+                    SetItem(itemId, 30, seasonal ? SourceType.Event : SourceType.Purchase, price != null ? string.Empty : shop?.Name.ExtractText() ?? string.Empty, seasonal, price: price, places: ShopPlaces(shopItems.RowId));
                 }
             }
         });
