@@ -10,7 +10,7 @@ Collections are named by their `CollectionKind`. Headers are the `Loc.Column*` s
 |---|---|---|---|---|---|---|
 | 1 | # | — | all | Icon, dimmed when not owned. Hovering it opens the tooltip. | `Id` (the internal number of the entry; for `BlueMagic`, the number of the spell in the spellbook; for `Quests`, the rank of the quest in the journal), the default sort | fixed (icon size), not resizable |
 | 2 | Name | `ColumnName` | all | `Name`, then an hourglass when `TimeLimited` ("time limited" in its tooltip) | `Name` | fixed, 240 px |
-| 3 | Progress | `Progress` | collections with an entry earned little by little (see below) | How far the character is, out of `ProgressGoal`: a small bar, then "2/3". Kills for `HuntingLog`, ranks for `AlliedSocieties` and `CustomDeliveries` | `Progress` (the share done) | fixed, auto |
+| 3 | Progress | `Progress` | collections with an entry earned little by little (see below) | How far the character is, out of `ProgressGoal`: a bar with "2/3" written on it. Kills for `HuntingLog`, ranks for `AlliedSocieties` and `CustomDeliveries` | `Progress` (the share done) | fixed, auto |
 | 4 | Owned, Completed for the collections with a Progress column, State for `Duties` | `Owned`, `Completed`, `ColumnDutyState` for `Duties` | all | A check when `Owned`. For `Duties`, a badge: completed, unlocked or locked | `Owned` (owned first, then for duties unlocked before locked) | fixed, auto |
 | 5 | Collectables | `ColumnDutyLoot` | **only** `Duties` | "owned / total" of `DutyLoot`, empty when the duty holds none | `DutyLoot` (the total) | fixed, auto |
 | 6 | Type | `ColumnCardType` | **only** `TripleTriadCards` | `CardType` | `CardType` | fixed, auto |

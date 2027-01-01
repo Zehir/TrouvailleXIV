@@ -798,7 +798,7 @@ public sealed class MainWindow : Window
         draw.AddText(new Vector2(MathF.Round(right - countSize.X), textY), Theme.U32(Theme.TextMuted), count);
 
         var barMin = new Vector2(left, pos.Y + size.Y - pad - barHeight);
-        Theme.DrawBar(draw, barMin, new Vector2(right, barMin.Y + barHeight), fraction, Theme.ProgressColor(fraction));
+        Theme.DrawBar(draw, barMin, new Vector2(right, barMin.Y + barHeight), fraction);
 
         if (dimmed)
             ImGui.PopStyleVar();
@@ -832,7 +832,7 @@ public sealed class MainWindow : Window
 
         var pad = 10 * Scale;
         var gap = 6 * Scale;
-        var barHeight = 5 * Scale;
+        var barHeight = Theme.LabelledBarHeight;
         var line = ImGui.GetTextLineHeight();
         var tileHeight = (pad * 2) + (line * 2) + barHeight + (gap * 2);
         var tileIcon = tileHeight - (pad * 2);
@@ -868,12 +868,12 @@ public sealed class MainWindow : Window
         }
     }
 
-    /// <summary>A collection on the overview: icon, name, percentage, progress bar and counts, on a card.</summary>
+    /// <summary>A collection on the overview: icon, name, percentage, progress bar with its counts and status, on a card.</summary>
     private void DrawTile(CollectionKind kind, Slice slice, Vector2 pos, Vector2 size, bool hovered)
     {
         var pad = 10 * Scale;
         var gap = 6 * Scale;
-        var barHeight = 5 * Scale;
+        var barHeight = Theme.LabelledBarHeight;
         var radius = Theme.Px(6);
         var line = ImGui.GetTextLineHeight();
         var max = pos + size;
@@ -899,12 +899,11 @@ public sealed class MainWindow : Window
         draw.AddText(new Vector2(MathF.Round(right - ImGui.CalcTextSize(percent).X), y), Theme.U32(complete ? Theme.AccentBright : Theme.Text), percent);
 
         y += MathF.Round(line + gap);
-        Theme.DrawBar(draw, new Vector2(left, y), new Vector2(right, y + barHeight), fraction, Theme.ProgressColor(fraction));
+        Theme.DrawBar(draw, new Vector2(left, y), new Vector2(right, y + barHeight), fraction, $"{slice.Owned} / {slice.Total}");
 
         y += MathF.Round(barHeight + gap);
         var status = complete ? Loc.Complete : show == Show.Owned ? Loc.CountOwned(slice.Owned) : Loc.CountMissing(slice.Total - slice.Owned);
-        draw.AddText(new Vector2(left, y), Theme.U32(Theme.TextMuted), $"{slice.Owned} / {slice.Total}");
-        draw.AddText(new Vector2(MathF.Round(right - ImGui.CalcTextSize(status).X), y), Theme.U32(complete ? Theme.Accent : Theme.TextFaint), status);
+        draw.AddText(new Vector2(left, y), Theme.U32(complete ? Theme.Accent : Theme.TextFaint), status);
     }
 
     // ---------------------------------------------------------------- one collection
@@ -978,7 +977,7 @@ public sealed class MainWindow : Window
             SetView(CollectionView.Table);
 
         ImGui.SetCursorPosY(nextY);
-        Theme.ProgressBar(fraction, ImGui.GetContentRegionAvail().X, 4 * Scale, Theme.ProgressColor(fraction));
+        Theme.ProgressBar(fraction, ImGui.GetContentRegionAvail().X, 4 * Scale);
 
         if (shown == 0)
         {
@@ -1199,7 +1198,7 @@ public sealed class MainWindow : Window
                     if (item.Progress != null)
                     {
                         CentredOnIcon(textOffset);
-                        DrawProgress(item);
+                        DrawProgress(item, fill: true);
                     }
                 }
 
@@ -1787,10 +1786,6 @@ public sealed class MainWindow : Window
         ImGui.EndPopup();
     }
 
-    private static float ProgressBarWidth => 56 * Scale;
-
-    private static float ProgressGap => 6 * Scale;
-
     /// <summary>How far the character is with an item earned little by little, and the text saying so: "2/3".</summary>
     private static (int Done, string Label) ProgressOf(Collectable item)
     {
@@ -1814,22 +1809,24 @@ public sealed class MainWindow : Window
     private static float ProgressFraction(Collectable item)
         => item.Progress == null ? 0f : Fraction(ProgressOf(item).Done, item.ProgressGoal);
 
-    private static float ProgressWidth(Collectable item)
-        => ProgressBarWidth + ProgressGap + ImGui.CalcTextSize(ProgressOf(item).Label).X;
+    private static float ProgressWidth(string label) => Theme.LabelledBarWidth(label, 72 * Scale);
 
-    /// <summary>A small bar followed by its figures, on one line of text.</summary>
-    private static void DrawProgress(Collectable item)
+    private static float ProgressWidth(Collectable item) => ProgressWidth(ProgressOf(item).Label);
+
+    /// <summary>A bar one line of text high, with its figures written on it.</summary>
+    /// <param name="fill">
+    /// Alone in its column, the bar takes the whole width of it. The layout is still told the width the bar
+    /// needs, not the one it is drawn at: the column would otherwise never get narrower again.
+    /// </param>
+    private static void DrawProgress(Collectable item, bool fill = false)
     {
         var (done, label) = ProgressOf(item);
-        var fraction = Fraction(done, item.ProgressGoal);
+        var needed = ProgressWidth(label);
+        var width = fill ? Math.Max(needed, ImGui.GetContentRegionAvail().X) : needed;
+        var height = Theme.LabelledBarHeight;
         var pos = ImGui.GetCursorScreenPos();
-        var line = ImGui.GetTextLineHeight();
-        var height = 6 * Scale;
-        var top = MathF.Round(pos.Y + ((line - height) / 2));
-        var draw = ImGui.GetWindowDrawList();
-        Theme.DrawBar(draw, new Vector2(pos.X, top), new Vector2(pos.X + ProgressBarWidth, top + height), fraction, Theme.ProgressColor(fraction));
-        draw.AddText(new Vector2(MathF.Round(pos.X + ProgressBarWidth + ProgressGap), pos.Y), Theme.U32(Theme.TextMuted), label);
-        ImGui.Dummy(new Vector2(ProgressBarWidth + ProgressGap + ImGui.CalcTextSize(label).X, line));
+        Theme.DrawBar(ImGui.GetWindowDrawList(), pos, pos + new Vector2(width, height), Fraction(done, item.ProgressGoal), label);
+        ImGui.Dummy(new Vector2(needed, height));
     }
 
     /// <summary>Moves the text about to be drawn down, so it sits in the middle of the icon of its row.</summary>
