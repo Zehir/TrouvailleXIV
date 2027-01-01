@@ -545,20 +545,51 @@ public static class Theme
         ImGui.Dummy(size);
     }
 
-    /// <summary>A progress bar drawn between two corners.</summary>
-    public static void DrawBar(ImDrawListPtr draw, Vector2 min, Vector2 max, float fraction, Vector4 color)
+    /// <summary>The height of a progress bar that carries its figures: one line of text.</summary>
+    public static float LabelledBarHeight => ImGui.GetTextLineHeight();
+
+    /// <summary>How wide a progress bar must be to hold its figures, and never less than the given width.</summary>
+    public static float LabelledBarWidth(string label, float minWidth)
+        => Math.Max(minWidth, ImGui.CalcTextSize(label).X + Px(12));
+
+    /// <summary>
+    /// The progress bar of the plugin, drawn between two corners, in the color of its share done. With a label,
+    /// its figures are written in its middle: dark over the part done, light over the rest, so they read on both.
+    /// </summary>
+    public static void DrawBar(ImDrawListPtr draw, Vector2 min, Vector2 max, float fraction, string? label = null)
     {
-        var rounding = (max.Y - min.Y) / 2;
+        fraction = Math.Clamp(fraction, 0f, 1f);
+        var rounding = Math.Min((max.Y - min.Y) / 2, Px(4));
+        var split = min.X + ((max.X - min.X) * fraction);
         draw.AddRectFilled(min, max, U32(Track), rounding);
         if (fraction > 0)
-            draw.AddRectFilled(min, new Vector2(min.X + ((max.X - min.X) * Math.Clamp(fraction, 0f, 1f)), max.Y), U32(color), rounding);
+            draw.AddRectFilled(min, new Vector2(split, max.Y), U32(ProgressColor(fraction)), rounding);
+
+        if (string.IsNullOrEmpty(label))
+            return;
+
+        var size = ImGui.CalcTextSize(label);
+        var at = new Vector2(MathF.Round((min.X + max.X - size.X) / 2), MathF.Round((min.Y + max.Y - size.Y) / 2));
+        if (fraction > 0)
+        {
+            draw.PushClipRect(min, new Vector2(split, max.Y), true);
+            draw.AddText(at, U32(Background), label);
+            draw.PopClipRect();
+        }
+
+        if (fraction < 1)
+        {
+            draw.PushClipRect(new Vector2(split, min.Y), max, true);
+            draw.AddText(at, U32(Text), label);
+            draw.PopClipRect();
+        }
     }
 
     /// <summary>A progress bar as an item of the layout.</summary>
-    public static void ProgressBar(float fraction, float width, float height, Vector4 color)
+    public static void ProgressBar(float fraction, float width, float height, string? label = null)
     {
         var pos = ImGui.GetCursorScreenPos();
-        DrawBar(ImGui.GetWindowDrawList(), pos, pos + new Vector2(width, height), fraction, color);
+        DrawBar(ImGui.GetWindowDrawList(), pos, pos + new Vector2(width, height), fraction, label);
         ImGui.Dummy(new Vector2(width, height));
     }
 
