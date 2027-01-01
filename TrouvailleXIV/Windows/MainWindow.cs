@@ -410,20 +410,9 @@ public sealed class MainWindow : Window
 
     private void DrawTopBar(CollectableCatalog catalog)
     {
-        var spacing = ImGui.GetStyle().ItemSpacing.X;
-
-        // The room of the reset button is kept free, so the search box does not move when it shows up.
-        var resetWidth = ImGui.CalcTextSize(Loc.Reset).X + (ImGui.GetStyle().FramePadding.X * 2);
-        ImGui.SetNextItemWidth(Math.Max(120 * Scale, ImGui.GetContentRegionAvail().X - resetWidth - spacing));
+        ImGui.SetNextItemWidth(Math.Max(120 * Scale, ImGui.GetContentRegionAvail().X));
         if (ImGui.InputTextWithHint("##search", Loc.SearchHint, ref search, 100))
             dirty = true;
-
-        if (HasActiveFilters)
-        {
-            ImGui.SameLine();
-            if (Theme.GhostButton($"{Loc.Reset}###reset"))
-                ResetFilters();
-        }
 
         // Second line: the filters, as pills lit once they filter something. Each one is as wide
         // as its text, and goes to the next line when the window is too narrow for it. Their entries
@@ -447,13 +436,13 @@ public sealed class MainWindow : Window
         var expansionText = expansions.Count switch
         {
             0 => Loc.AllExpansions,
-            1 => Loc.Expansion(expansions.First()),
+            1 => Loc.ExpansionFilter(expansions.First()),
             _ => Loc.ExpansionCount(expansions.Count),
         };
         NextFilter(Theme.FilterComboWidth(expansionText));
         if (Theme.BeginFilterCombo("##expansion", expansionText, expansions.Count > 0))
         {
-            DrawFilterOptions(expansions, catalog.ExpansionsPresent, Loc.AllExpansions, Loc.Expansion);
+            DrawFilterOptions(expansions, catalog.ExpansionsPresent, Loc.AllExpansions, Loc.ExpansionFilter);
             ImGui.EndCombo();
         }
 
@@ -527,6 +516,14 @@ public sealed class MainWindow : Window
         {
             NextFilter(ImGui.CalcTextSize(Loc.LogInHint).X);
             ImGui.AlignTextToFramePadding();
+        // The reset button closes the row of the filters it clears.
+        if (HasActiveFilters)
+        {
+            NextFilter(ImGui.CalcTextSize(Loc.Reset).X + (ImGui.GetStyle().FramePadding.X * 2));
+            if (Theme.GhostButton($"{Loc.Reset}###reset"))
+                ResetFilters();
+        }
+
             ImGui.TextColored(Theme.Warn, Loc.LogInHint);
         }
     }
@@ -1877,10 +1874,6 @@ public sealed class MainWindow : Window
             Theme.Badge(label, color);
         }
 
-        if (item.Patch != null)
-            Attribute(Loc.PatchNumber(PatchLabel(item.Patch)), Theme.Secondary);
-        else if (item.Expansion != 0)
-            Attribute(Loc.Expansion(item.Expansion), Theme.Secondary);
         if (item.CardStars > 0)
             Attribute($"{item.CardType}, {Loc.Stars(item.CardStars)}", Theme.TextMuted);
         if (item.LogEntry.Length > 0)
@@ -2005,3 +1998,13 @@ public sealed class MainWindow : Window
 
     private static int Percent(int owned, int total) => total == 0 ? 0 : (int)Math.Round(100.0 * owned / total);
 }
+
+        // The patch next to the state, or the expansion when the patch is not known.
+        var patch = item.Patch != null ? Loc.PatchNumber(PatchLabel(item.Patch))
+            : item.Expansion != 0 ? Loc.Expansion(item.Expansion) : string.Empty;
+        if (patch.Length > 0)
+        {
+            ImGui.SameLine(0, 4 * Scale);
+            Theme.Badge(patch, Theme.Secondary);
+        }
+
