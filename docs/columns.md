@@ -36,6 +36,7 @@ With the current data, that leaves out:
 | Patch | `HuntingLog` | The one hard-coded exception: it sets `Patch`, but only to 2.0 or 2.4, not worth a column. |
 | Location | `TripleTriadNpcs`, `SightseeingLog`, `CraftingLog`, `GatheringLog`, `FishingLog`, `FishGuide`, `BeastmasterBestiary`, `Duties`, `VariantDungeonRecords`, `IslandSanctuary` | Nothing sets `Places`: no entry has an unlocking item a shop could sell, and their own place, when they have one, is text in Where. |
 | Tradeable | `CraftingLog`, `GatheringLog`, `FishingLog`, `FishGuide`, `SightseeingLog`, `TripleTriadNpcs`, `Duties`, `HuntingLog`, `BeastmasterBestiary`, `BlueMagic`, `VariantDungeonRecords`, `AetherCurrents`, `IslandSanctuary`, `Aetherytes` | No unlocking item (`ItemId` is 0), so `Tradeable` stays false. |
+| Tradeable | `MasterRecipeBooks`, `FolkloreBooks` | Every book is an item that cannot be traded. |
 
 A collection that starts setting `Patch`, `Tradeable` or `Places` gets the column without a change to the table: update the lists above. The rows of a collection with a Location column are two lines of text high.
 
@@ -59,8 +60,8 @@ Source is shown everywhere and Where everywhere but for `HuntingLog`, with a con
 | `BlueMagic` | Dungeon, trial or raid for a spell learned in a duty, Monsters for one learned in a zone, Other for the others | The duty, with its Duty Finder button. Nothing for a spell learned in a zone: the zone is in Location, with the aetheryte to reach it. Else what the spellbook says: "Learned via Whalaqee Totem", "Learned First" |
 | `AetherCurrents` | Quest for the currents a quest gives, Other for those of the field | The name of the quest; "In the field" for the others. The place is in Location: see below |
 | `Quests` | Not implemented yet | Not implemented yet |
-| `MasterRecipeBooks` | Not implemented yet | Not implemented yet |
-| `FolkloreBooks` | Not implemented yet | Not implemented yet |
+| `MasterRecipeBooks` | Varies per item: the source of the item that is the book, a shop for every book so far | Detail of the source, found by `SourceFinder`: the shop, then the price. The class the book is for, with Other as source, when the item has no source |
+| `FolkloreBooks` | Varies per item: the source of the item that is the tome, a shop for every tome so far | Detail of the source, found by `SourceFinder`: the shop, then the price. The class the tome is for, with Other as source, when the item has no source |
 | `Aetherytes` | Always Other | The sort, in the game's own words: "Aetheryte" or "Aethernet Shard" |
 | `BozjaFieldNotes` | Not loaded: the notes obtained cannot be read (see below) | — |
 | `EurekaLogosActions` | Not loaded: the logos log cannot be read (see below) | — |
