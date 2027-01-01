@@ -28,7 +28,7 @@ public sealed class MainWindow : Window
 
     private enum Trade { Any, Tradeable, Untradeable }
 
-    private enum SortKey { Name, Owned, CardType, CardStars, LogEntry, Patch, Source, Tradeable, Where, DutyLoot, Location, Progress, Id }
+    private enum SortKey { Name, Owned, CardType, CardStars, LogEntry, Patch, Source, Tradeable, Where, DutyLoot, Location, Progress, Currency, Vendor, Id }
 
     /// <summary>What the lists show for one collection, under the current search and filters.</summary>
     private sealed class Slice
@@ -92,6 +92,10 @@ public sealed class MainWindow : Window
 
     // The kinds with entries earned little by little: their table has a Progress column.
     private IReadOnlySet<CollectionKind> kindsWithProgress = new HashSet<CollectionKind>();
+
+    // The kinds whose entries earn a currency of their own, and those with vendors: a column each.
+    private IReadOnlySet<CollectionKind> kindsWithCurrency = new HashSet<CollectionKind>();
+    private IReadOnlySet<CollectionKind> kindsWithVendors = new HashSet<CollectionKind>();
     private IReadOnlyList<CollectionKind> kinds = [];
     private IDisposable? themeScope;
     private DateTime nextOwnedRefresh = DateTime.MinValue;
@@ -337,6 +341,8 @@ public sealed class MainWindow : Window
         kindsWithTradeable = catalog.KindsWithTradeable;
         kindsWithPlaces = catalog.KindsWithPlaces;
         kindsWithProgress = catalog.KindsWithProgress;
+        kindsWithCurrency = catalog.KindsWithCurrency;
+        kindsWithVendors = catalog.KindsWithVendors;
         foreach (var kind in kinds)
         {
             var scope = catalog.Of(kind).Where(InScope).ToList();
@@ -370,8 +376,10 @@ public sealed class MainWindow : Window
             SortKey.Tradeable => (a, b) => b.Tradeable.CompareTo(a.Tradeable),
             SortKey.Where => (a, b) => Loc.Comparer.Compare(a.SourceText, b.SourceText),
             SortKey.DutyLoot => (a, b) => a.DutyLoot.Count.CompareTo(b.DutyLoot.Count),
-            SortKey.Location => (a, b) => Loc.Comparer.Compare(PlaceSortText(a), PlaceSortText(b)),
+            SortKey.Location => (a, b) => Loc.Comparer.Compare(PlaceSortText(a.Places), PlaceSortText(b.Places)),
             SortKey.Progress => (a, b) => ProgressFraction(a).CompareTo(ProgressFraction(b)),
+            SortKey.Currency => (a, b) => a.CurrencyHeld.CompareTo(b.CurrencyHeld),
+            SortKey.Vendor => (a, b) => Loc.Comparer.Compare(PlaceSortText(a.Vendors), PlaceSortText(b.Vendors)),
             _ => (a, b) => Loc.Comparer.Compare(a.Name, b.Name),
         };
 
@@ -1055,10 +1063,14 @@ public sealed class MainWindow : Window
         var hasPatch = !huntingLog && kindsWithPatch.Contains(kind);
         var hasTradeable = kindsWithTradeable.Contains(kind);
         var hasProgress = kindsWithProgress.Contains(kind);
+        var hasCurrency = kindsWithCurrency.Contains(kind);
+
+        // The vendors go before Where, which the hunting log does not have.
+        var hasVendors = !huntingLog && kindsWithVendors.Contains(kind);
 
         // The hunting log always has its Location column, as its last one. The others have it before Where.
         var hasLocation = !huntingLog && kindsWithPlaces.Contains(kind);
-        var columns = 5 + (cards ? 2 : 0) + (duties ? 1 : 0) + (huntingLog ? 1 : 0) + (hasPatch ? 1 : 0) + (hasTradeable ? 1 : 0) + (hasProgress ? 1 : 0) + (hasLocation ? 1 : 0);
+        var columns = 5 + (cards ? 2 : 0) + (duties ? 1 : 0) + (huntingLog ? 1 : 0) + (hasPatch ? 1 : 0) + (hasTradeable ? 1 : 0) + (hasProgress ? 1 : 0) + (hasCurrency ? 1 : 0) + (hasLocation ? 1 : 0) + (hasVendors ? 1 : 0);
 
         // One table per collection: they do not have the same columns.
         if (!ImGui.BeginTable($"##items{kind}", columns, flags))
@@ -1099,6 +1111,9 @@ public sealed class MainWindow : Window
         if (hasProgress)
             ImGui.TableSetupColumn($"{Loc.Progress}###progress", ImGuiTableColumnFlags.WidthFixed, 0f, (uint)SortKey.Progress);
 
+        if (hasCurrency)
+            ImGui.TableSetupColumn($"{Loc.ColumnCurrency}###currency", ImGuiTableColumnFlags.WidthFixed, 0f, (uint)SortKey.Currency);
+
         // The hunting log has its progress and its places in columns of their own, which leaves
         // nothing for Where: the places are its last column, the one that stretches.
         if (huntingLog)
@@ -1109,6 +1124,8 @@ public sealed class MainWindow : Window
         {
             if (hasLocation)
                 ImGui.TableSetupColumn($"{Loc.ColumnLocation}###location", ImGuiTableColumnFlags.WidthFixed, 0f, (uint)SortKey.Location);
+            if (hasVendors)
+                ImGui.TableSetupColumn($"{Loc.ColumnVendor}###vendor", ImGuiTableColumnFlags.WidthFixed, 0f, (uint)SortKey.Vendor);
             ImGui.TableSetupColumn($"{Loc.ColumnWhere}###where", ImGuiTableColumnFlags.WidthStretch, 3f, (uint)SortKey.Where);
         }
 
@@ -1240,6 +1257,16 @@ public sealed class MainWindow : Window
                     }
                 }
 
+                if (hasCurrency)
+                {
+                    ImGui.TableNextColumn();
+                    if (item.Currency != null)
+                    {
+                        CentredOnIcon(textOffset);
+                        DrawCurrency(item.Currency);
+                    }
+                }
+
                 if (huntingLog)
                 {
                     ImGui.TableNextColumn();
@@ -1259,6 +1286,16 @@ public sealed class MainWindow : Window
                     {
                         CentredOnIcon(MathF.Round((content - PlacesHeight(item, interactive: true)) / 2));
                         DrawPlaces(item, interactive: true);
+                    }
+                }
+
+                if (hasVendors)
+                {
+                    ImGui.TableNextColumn();
+                    if (item.Vendors.Count > 0)
+                    {
+                        CentredOnIcon(MathF.Round((content - PlacesHeight(item.Vendors, interactive: true)) / 2));
+                        DrawPlaces(item.Vendors, $"vendor{item.Kind}{item.Id}", interactive: true);
                     }
                 }
 
@@ -1337,8 +1374,8 @@ public sealed class MainWindow : Window
     private static float PlaceGap => ImGui.GetStyle().ItemSpacing.X * 2;
 
     /// <summary>What the Location column sorts on: the first place, its zone then the place inside it.</summary>
-    private static string PlaceSortText(Collectable item)
-        => item.Places.Count > 0 ? $"{item.Places[0].Name}\n{item.Places[0].Detail}" : string.Empty;
+    private static string PlaceSortText(IReadOnlyList<Place> places)
+        => places.Count > 0 ? $"{places[0].Name}\n{places[0].Detail}" : string.Empty;
 
     private static bool HasTeleport(Place place, bool interactive) => interactive && place.AetheryteId != 0;
 
@@ -1357,8 +1394,10 @@ public sealed class MainWindow : Window
     }
 
     /// <summary>The height <see cref="DrawPlaces"/> takes: that of its tallest place, text or aetheryte.</summary>
-    private static float PlacesHeight(Collectable item, bool interactive)
-        => item.Places.Count > 0 ? item.Places.Max(place => PlaceHeight(place, interactive)) : 0f;
+    private static float PlacesHeight(Collectable item, bool interactive) => PlacesHeight(item.Places, interactive);
+
+    private static float PlacesHeight(IReadOnlyList<Place> places, bool interactive)
+        => places.Count > 0 ? places.Max(place => PlaceHeight(place, interactive)) : 0f;
 
     /// <summary>The room <see cref="DrawSourceText"/> takes, 0 when the source has no text.</summary>
     private static float SourceTextWidth(Collectable item, bool interactive)
@@ -1464,25 +1503,55 @@ public sealed class MainWindow : Window
     }
 
     /// <summary>
+    /// How much of its currency the character holds: the amount, then the currency as its icon,
+    /// which gives its name when hovered, its name, or both, as the prices are shown.
+    /// </summary>
+    private static void DrawCurrency(Price currency)
+    {
+        var display = configuration.CurrencyDisplay;
+        if (display == CurrencyDisplay.Name || currency.IconId == 0)
+        {
+            ImGui.TextColored(Theme.TextMuted, currency.Text);
+            return;
+        }
+
+        ImGui.TextColored(Theme.TextMuted, currency.Amount);
+        ImGui.SameLine(0, DetailGap);
+        Icon(currency.IconId, CurrencyIconSize, Vector4.One);
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip(currency.Currency);
+
+        if (display == CurrencyDisplay.Both)
+        {
+            ImGui.SameLine(0, DetailGap);
+            ImGui.TextColored(Theme.TextMuted, currency.Currency);
+        }
+    }
+
+    /// <summary>
     /// The places of an item, side by side so that the row stays as high as the others. Each is
     /// the aetheryte closest to it, which a click teleports to, then the zone with the place
     /// inside it on a second line, all centred on the tallest. The aetherytes are left out where
     /// they cannot be clicked.
     /// </summary>
     private static void DrawPlaces(Collectable item, bool interactive)
+        => DrawPlaces(item.Places, $"teleport{item.Kind}{item.Id}", interactive);
+
+    /// <summary>The same for any places of an item: the id tells the buttons of two lists of one row apart.</summary>
+    private static void DrawPlaces(IReadOnlyList<Place> places, string id, bool interactive)
     {
         var top = ImGui.GetCursorPosY();
-        var height = PlacesHeight(item, interactive);
-        for (var index = 0; index < item.Places.Count; index++)
+        var height = PlacesHeight(places, interactive);
+        for (var index = 0; index < places.Count; index++)
         {
-            var place = item.Places[index];
+            var place = places[index];
             if (index > 0)
                 ImGui.SameLine(0, PlaceGap);
 
             if (HasTeleport(place, interactive))
             {
                 ImGui.SetCursorPosY(top + MathF.Round((height - PlaceIconSize) / 2));
-                TeleportButton(place, $"teleport{item.Kind}{item.Id}.{index}");
+                TeleportButton(place, $"{id}.{index}");
                 ImGui.SameLine(0, DetailGap);
             }
 

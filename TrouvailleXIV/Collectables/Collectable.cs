@@ -166,6 +166,21 @@ public sealed class Collectable
     /// </summary>
     public IReadOnlyList<Place> Places { get; set; } = [];
 
+    /// <summary>
+    /// Where the vendors that take <see cref="Currency"/> stand, for what earns a currency of its
+    /// own (an allied society). Empty when there is none.
+    /// </summary>
+    public IReadOnlyList<Place> Vendors { get; set; } = [];
+
+    /// <summary>
+    /// The currency earned with this, and how much of it the character holds: the amount is
+    /// brought up to date with the rest of the state. Null for what earns no currency of its own.
+    /// </summary>
+    public Price? Currency { get; set; }
+
+    /// <summary>The amount of <see cref="Currency"/> as a number: what the Currency column sorts on.</summary>
+    public int CurrencyHeld { get; set; }
+
     public bool TimeLimited { get; set; }
 
     /// <summary>Sold on the online store for real money.</summary>
