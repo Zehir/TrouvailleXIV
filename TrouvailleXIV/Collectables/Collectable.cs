@@ -60,6 +60,31 @@ public enum SourceType
     Monsters,
 }
 
+/// <summary>
+/// The source types the Source filter shows under one entry, which picks them all at once.
+/// These are keys: the text shown for each one is in Loc.Group.
+/// </summary>
+public enum SourceGroup
+{
+    Instances,
+    FieldOperations,
+    OpenWorld,
+    Crafting,
+}
+
+public static class SourceGroups
+{
+    /// <summary>The group a source type is filed under in the Source filter, null when it stands alone.</summary>
+    public static SourceGroup? Of(SourceType source) => source switch
+    {
+        SourceType.Dungeon or SourceType.Trial or SourceType.Raid or SourceType.Duty or SourceType.DeepDungeon => SourceGroup.Instances,
+        SourceType.Eureka or SourceType.Bozja or SourceType.OccultCrescent => SourceGroup.FieldOperations,
+        SourceType.Fate or SourceType.Hunts or SourceType.Monsters or SourceType.TreasureHunt => SourceGroup.OpenWorld,
+        SourceType.Crafting or SourceType.Skybuilders or SourceType.Venture or SourceType.Voyages => SourceGroup.Crafting,
+        _ => null,
+    };
+}
+
 /// <summary>One thing the player can collect: a mount, a minion, a card...</summary>
 public sealed class Collectable
 {

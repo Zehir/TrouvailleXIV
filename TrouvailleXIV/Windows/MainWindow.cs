@@ -420,16 +420,11 @@ public sealed class MainWindow : Window
             dirty = true;
         }
 
-        var sourceText = sources.Count switch
-        {
-            0 => Loc.AllSources,
-            1 => Loc.Source(sources.First()),
-            _ => Loc.SourceCount(sources.Count),
-        };
+        var sourceText = SourceFilterText(catalog);
         NextFilter(Theme.FilterComboWidth(sourceText));
         if (Theme.BeginFilterCombo("##source", sourceText, sources.Count > 0))
         {
-            DrawFilterOptions(sources, catalog.SourceTypesPresent, Loc.AllSources, Loc.Source, Theme.SourceIcon);
+            DrawSourceOptions(catalog);
             ImGui.EndCombo();
         }
 
@@ -541,24 +536,103 @@ public sealed class MainWindow : Window
             ImGui.PushID(i);
             var clicked = Theme.FilterOption(label(option), kept.Contains(option), boxes, adding, icon?.Invoke(option));
             ImGui.PopID();
-            if (!clicked)
-                continue;
-
-            if (!adding)
-            {
-                kept.Clear();
-                kept.Add(option);
-            }
-            else if (!kept.Remove(option))
-            {
-                kept.Add(option);
-            }
-
-            dirty = true;
+            if (clicked)
+                PickOption(kept, option, adding);
         }
 
         ImGui.Separator();
         ImGui.TextColored(Theme.TextFaint, Loc.MultiSelectHint);
+    }
+
+    /// <summary>A click on an entry of a filter that takes several values: it alone is kept, or with Ctrl it is added or removed.</summary>
+    private void PickOption<T>(HashSet<T> kept, T option, bool adding)
+    {
+        if (!adding)
+        {
+            kept.Clear();
+            kept.Add(option);
+        }
+        else if (!kept.Remove(option))
+        {
+            kept.Add(option);
+        }
+
+        dirty = true;
+    }
+
+    /// <summary>The text of the Source filter: the source kept, the group when exactly its sources are, or how many.</summary>
+    private string SourceFilterText(CollectableCatalog catalog)
+    {
+        if (sources.Count == 0)
+            return Loc.AllSources;
+        if (sources.Count == 1)
+            return Loc.Source(sources.First());
+
+        foreach (var (group, children) in catalog.SourceGroupsPresent)
+        {
+            if (children.Count == sources.Count && sources.IsSupersetOf(children))
+                return Loc.Group(group);
+        }
+
+        return Loc.SourceCount(sources.Count);
+    }
+
+    /// <summary>
+    /// The entries of the Source filter, as <see cref="DrawFilterOptions"/> but with the groups first: each
+    /// one is an entry that picks all its sources at once, listed under it. Then the sources that stand alone.
+    /// </summary>
+    private void DrawSourceOptions(CollectableCatalog catalog)
+    {
+        var adding = ImGui.GetIO().KeyCtrl;
+        var boxes = adding || sources.Count > 1;
+        if (Theme.FilterOption(Loc.AllSources, sources.Count == 0, boxes, false, 0u) && sources.Count > 0)
+        {
+            sources.Clear();
+            dirty = true;
+        }
+
+        var id = 0;
+        foreach (var (group, children) in catalog.SourceGroupsPresent)
+        {
+            var kept = children.Count(sources.Contains);
+            var all = kept == children.Count;
+            ImGui.PushID(id++);
+            var clicked = Theme.FilterOption(Loc.Group(group), all, boxes, adding, partial: kept > 0);
+            ImGui.PopID();
+            if (clicked)
+            {
+                // Alone, the group replaces the choice. With Ctrl it is added, or removed once whole.
+                if (!adding)
+                    sources.Clear();
+                if (adding && all)
+                    sources.ExceptWith(children);
+                else
+                    sources.UnionWith(children);
+                dirty = true;
+            }
+
+            ImGui.Indent(Theme.FilterOptionIndent);
+            foreach (var source in children)
+                SourceOption(source, id++, boxes, adding);
+            ImGui.Unindent(Theme.FilterOptionIndent);
+        }
+
+        if (catalog.SourceGroupsPresent.Count > 0)
+            ImGui.Separator();
+        foreach (var source in catalog.UngroupedSourceTypesPresent)
+            SourceOption(source, id++, boxes, adding);
+
+        ImGui.Separator();
+        ImGui.TextColored(Theme.TextFaint, Loc.MultiSelectHint);
+    }
+
+    private void SourceOption(SourceType source, int id, bool boxes, bool adding)
+    {
+        ImGui.PushID(id);
+        var clicked = Theme.FilterOption(Loc.Source(source), sources.Contains(source), boxes, adding, Theme.SourceIcon(source));
+        ImGui.PopID();
+        if (clicked)
+            PickOption(sources, source, adding);
     }
 
     /// <summary>An entry of the exclusions: a check box, and the list stays open to tick the others.</summary>
