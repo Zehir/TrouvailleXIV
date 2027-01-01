@@ -142,7 +142,10 @@ public sealed class Collectable
     /// <summary>2 for A Realm Reborn, 3 for Heavensward... 0 when neither the patch nor the expansion is known.</summary>
     public int Expansion => Patch is { } patch ? Math.Max(2, (int)patch) : ExpansionWithoutPatch;
 
-    /// <summary>The expansion, numbered as above, of what the sheets date by expansion only.</summary>
+    /// <summary>
+    /// The expansion, numbered as above, of what the sheets date by expansion only: a duty, or
+    /// what a quest gives without an item.
+    /// </summary>
     public int ExpansionWithoutPatch { get; set; }
 
     // Triple Triad cards only.

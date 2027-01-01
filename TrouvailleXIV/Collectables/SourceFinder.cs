@@ -48,6 +48,9 @@ internal static class SourceFinder
 
     private const uint GilItem = 1;
 
+    // How the script parameters of a quest that hold a mount start: "MOUNT0", "MOUNT_KIRIN"...
+    private const string MountParameter = "MOUNT";
+
     public static void Fill(CollectableCatalog catalog, IDataManager data, IPluginLog log)
     {
         var byItem = catalog.All.Where(c => c.ItemId != 0).ToLookup(c => c.ItemId);
@@ -104,6 +107,11 @@ internal static class SourceFinder
         CollectableCatalog.Section(log, "quest sources", () =>
         {
             var emotes = catalog.Of(CollectionKind.Emotes).ToDictionary(c => c.Id);
+
+            // A mount no item unlocks is given by the script of a quest, which names it in its parameters.
+            // Quests name the mounts they only show as well: this is trusted for the mounts without an item alone.
+            var mountsWithoutItem = catalog.Of(CollectionKind.Mounts).Where(c => c.ItemId == 0).ToDictionary(c => c.Id);
+
             foreach (var row in data.GetExcelSheet<Quest>())
             {
                 var name = Clean(row.Name.ExtractText());
@@ -127,6 +135,20 @@ internal static class SourceFinder
 
                 if (row.EmoteReward.RowId != 0 && emotes.TryGetValue(row.EmoteReward.RowId, out var emote))
                     Set(emote, 20, type, name, seasonal);
+
+                if (mountsWithoutItem.Count == 0)
+                    continue;
+
+                foreach (var parameter in row.QuestParams)
+                {
+                    if (!mountsWithoutItem.TryGetValue(parameter.ScriptArg, out var mount) || rank.ContainsKey(mount)
+                        || !parameter.ScriptInstruction.ExtractText().StartsWith(MountParameter, System.StringComparison.Ordinal))
+                        continue;
+
+                    // The first quest to name the mount is kept. A quest is dated by its expansion only.
+                    Set(mount, 20, type, name, seasonal);
+                    mount.ExpansionWithoutPatch = (int)row.Expansion.RowId + 2;
+                }
             }
         });
 
