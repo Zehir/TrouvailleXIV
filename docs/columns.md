@@ -45,7 +45,8 @@ Source is shown everywhere and Where everywhere but for `HuntingLog`, with a con
 
 | Collection | Source | Where |
 |---|---|---|
-| `Mounts`, `Minions`, `TripleTriadCards`, `Emotes`, `Hairstyles`, `OrchestrionRolls`, `FashionAccessories`, `Glasses`, `Bardings`, `FramerKits` | Varies per item | Detail of the source, found by `SourceFinder` and `SupplementalSources`. For a shop: its name, then the price |
+| `Mounts`, `Minions`, `TripleTriadCards`, `Emotes`, `Hairstyles`, `OrchestrionRolls`, `FashionAccessories`, `Glasses`, `Bardings` | Varies per item | Detail of the source, found by `SourceFinder` and `SupplementalSources`. For a shop: its name, then the price |
+| `FramerKits` | For a framer's kit, varies per item as above. For a portrait or plate element that comes without a kit, read from its `BannerCondition`: Quest, the type of the duty (Raid for an ultimate), Other when the game only gives a hint, Unknown when it gives nothing | For a framer's kit, as above. For an element, what it is, as the portrait and plate editors name it ("Portrait: Frame", "Plate: Backing"...: the `Loc` strings of `Loc.FramerKits.cs`), then after " - " the quest, the duty or the hint |
 | `Duties` | Dungeon, trial, raid... from the content type | Content type and required level |
 | `TripleTriadNpcs` | Always Gold Saucer | Where the opponent stands |
 | `CraftingLog` | Always Crafting | Class and recipe level: "Carpenter - Lv.  50" |

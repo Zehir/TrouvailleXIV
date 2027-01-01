@@ -43,12 +43,6 @@ public sealed partial class CollectableCatalog
     // The one hairstyle no item unlocks: it comes with the Ceremony of Eternal Bonding.
     private const uint EternalBondingHairstyle = 228;
 
-    // BannerCondition.UnlockType1 values.
-    private const byte QuestCondition = 1;
-    private const byte DutyCondition = 4;
-    private const byte FramerKitCondition = 9;
-    private const byte RankedFramerKitCondition = 11;
-
     public static readonly CollectionKind[] Kinds = Enum.GetValues<CollectionKind>();
 
     private readonly Dictionary<CollectionKind, List<Collectable>> byKind = Kinds.ToDictionary(k => k, _ => new List<Collectable>());
@@ -344,71 +338,8 @@ public sealed partial class CollectableCatalog
             }
         });
 
-        Section(log, "framer's kits", () =>
-        {
-            // The picture of a kit is the portrait background it unlocks, for the kits that have one.
-            // The condition of the background names the kit by the additional data of its item.
-            var backgrounds = new Dictionary<uint, uint>();
-            foreach (var background in data.GetExcelSheet<BannerBg>())
-            {
-                if (background.UnlockCondition.ValueNullable is { UnlockType1: FramerKitCondition } condition)
-                    backgrounds.TryAdd(condition.UnlockCriteria1[0].RowId, (uint)Math.Max(0, background.Image));
-            }
-
-            foreach (var item in framerKitItems)
-            {
-                var kit = Add(CollectionKind.FramerKits, item.RowId, item.Name.ExtractText(), item.Icon, u => u.IsItemUnlocked(item), item);
-                if (kit != null && backgrounds.TryGetValue(item.AdditionalData.RowId, out var image))
-                    kit.ImageId = image;
-            }
-        });
-
-        Section(log, "portrait designs without a kit", () =>
-        {
-            // Some designs come from a quest or a duty instead of a framer's kit. Each one is a single
-            // portrait background; the groups of backgrounds sharing one condition are not sets of their own.
-            var quests = data.GetExcelSheet<Quest>();
-            var instances = data.GetExcelSheet<InstanceContent>();
-            foreach (var group in data.GetExcelSheet<BannerBg>().Where(r => r.UnlockCondition.RowId != 0).GroupBy(r => r.UnlockCondition.RowId))
-            {
-                var background = group.First();
-                if (group.Count() != 1 || background.UnlockCondition.ValueNullable is not { } condition)
-                    continue;
-
-                if (condition.UnlockType1 is FramerKitCondition or RankedFramerKitCondition)
-                    continue;
-
-                var design = Add(
-                    CollectionKind.FramerKits, condition.RowId, background.Name.ExtractText(), (uint)Math.Max(0, background.Icon),
-                    u => u.IsBannerBgUnlocked(background), null);
-                if (design == null)
-                    continue;
-
-                design.ImageId = (uint)Math.Max(0, background.Image);
-
-                var criterion = condition.UnlockCriteria1[0].RowId;
-                var (type, detail) = condition.UnlockType1 switch
-                {
-                    QuestCondition => (SourceType.Quest, SourceFinder.Clean(quests.GetRowOrDefault(criterion)?.Name.ExtractText() ?? string.Empty)),
-                    DutyCondition => (SourceType.Raid, Loc.Capitalized(instances.GetRowOrDefault(criterion)?.ContentFinderCondition.ValueNullable?.Name.ExtractText() ?? string.Empty)),
-                    _ => (SourceType.Other, string.Empty),
-                };
-
-                if (detail.Length == 0)
-                {
-                    type = SourceType.Other;
-                    detail = SourceFinder.Clean(condition.UnlockHint.ValueNullable?.Text.ExtractText() ?? string.Empty);
-                }
-
-                if (detail.Length > 0)
-                {
-                    design.SourceType = type;
-                    design.SourceDetail = detail;
-                    if (type == SourceType.Raid && instances.GetRowOrDefault(criterion) is { } instance)
-                        design.SourceDuties = [instance.ContentFinderCondition.RowId];
-                }
-            }
-        });
+        Section(log, "framer's kits", () => LoadFramerKits(framerKitItems));
+        Section(log, "portrait and plate elements", LoadPortraitElements);
 
         // One file per kind under Kinds.
         Section(log, "Triple Triad NPCs", LoadTripleTriadNpcs);
