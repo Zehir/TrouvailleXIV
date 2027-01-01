@@ -57,26 +57,51 @@ internal static class PlaceBlock
     public static float Height(Place place, bool interactive)
         => Math.Max(TextHeight(place), HasIcon(place, interactive) ? IconSize : 0f);
 
-    /// <summary>The height <see cref="DrawRow"/> takes: that of its tallest place.</summary>
-    public static float RowHeight(IReadOnlyList<Place> places, bool interactive)
-        => places.Count > 0 ? places.Max(place => Height(place, interactive)) : 0f;
-
     /// <summary>
-    /// Places side by side, all centred on the tallest, so that a row of a table stays as high as
-    /// the others. The id tells the buttons of two lists of one window apart.
+    /// The places of a cell of a table, in the height of its row. One place is drawn as it is,
+    /// centred. Several are one under the other in a box as tall as the row that scrolls on its
+    /// own: the first is the one on show, the others are a turn of the wheel away, so the column
+    /// stays as wide as its widest place. The id tells the buttons of two cells apart.
     /// </summary>
-    public static void DrawRow(IReadOnlyList<Place> places, string id, bool interactive)
+    public static void DrawCell(IReadOnlyList<Place> places, string id, float height)
     {
-        var top = ImGui.GetCursorPosY();
-        var height = RowHeight(places, interactive);
-        for (var index = 0; index < places.Count; index++)
-        {
-            if (index > 0)
-                ImGui.SameLine(0, Gap);
+        if (places.Count == 0)
+            return;
 
-            ImGui.SetCursorPosY(top);
-            Draw(places[index], $"{id}.{index}", interactive, height);
+        if (places.Count == 1)
+        {
+            Draw(places[0], $"{id}.0", interactive: true, height);
+            return;
         }
+
+        // A place takes the whole height of the box: the box shows one at a time. The box is as
+        // wide as the cell, so its scroll bar is on the right edge of the cell whatever the place
+        // on show; never narrower than its widest place, which is what a column that fits its
+        // content measures.
+        var width = Math.Max(
+            places.Max(place => Width(place, interactive: true)) + ImGui.GetStyle().ScrollbarSize,
+            ImGui.GetContentRegionAvail().X);
+        ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, new Vector2(ImGui.GetStyle().ItemSpacing.X, 0));
+        if (ImGui.BeginChild($"##places{id}", new Vector2(width, height)))
+        {
+            for (var index = 0; index < places.Count; index++)
+            {
+                ImGui.SetCursorPos(new Vector2(0, index * height));
+                Draw(places[index], $"{id}.{index}", interactive: true, height);
+            }
+
+            ImGui.SetCursorPos(new Vector2(0, places.Count * height));
+            ImGui.Dummy(Vector2.Zero);
+
+            // The wheel stops on a place, never between two.
+            var scroll = ImGui.GetScrollY();
+            var snapped = MathF.Round(scroll / height) * height;
+            if (MathF.Abs(scroll - snapped) > 0.5f)
+                ImGui.SetScrollY(snapped);
+        }
+
+        ImGui.EndChild();
+        ImGui.PopStyleVar();
     }
 
     /// <summary>One place, centred in the height given when it is taller than the place.</summary>

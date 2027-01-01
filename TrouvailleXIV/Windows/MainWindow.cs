@@ -1337,23 +1337,15 @@ public sealed class MainWindow : Window
                 if (huntingLog)
                 {
                     ImGui.TableNextColumn();
-                    if (item.Places.Count > 0)
-                    {
-                        CentredOnIcon(MathF.Round((content - PlaceBlock.RowHeight(item.Places, interactive: true)) / 2));
-                        PlaceBlock.DrawRow(item.Places, $"place{item.Kind}{item.Id}", interactive: true);
-                    }
-
+                    lastColumnStart[kind] = ImGui.GetCursorPosX();
+                    PlaceBlock.DrawCell(item.Places, $"place{item.Kind}{item.Id}", content);
                     continue;
                 }
 
                 if (hasLocation)
                 {
                     ImGui.TableNextColumn();
-                    if (item.Places.Count > 0)
-                    {
-                        CentredOnIcon(MathF.Round((content - PlaceBlock.RowHeight(item.Places, interactive: true)) / 2));
-                        PlaceBlock.DrawRow(item.Places, $"place{item.Kind}{item.Id}", interactive: true);
-                    }
+                    PlaceBlock.DrawCell(item.Places, $"place{item.Kind}{item.Id}", content);
                 }
 
                 if (hasCurrency)
@@ -1369,11 +1361,7 @@ public sealed class MainWindow : Window
                 if (hasVendors)
                 {
                     ImGui.TableNextColumn();
-                    if (item.Vendors.Count > 0)
-                    {
-                        CentredOnIcon(MathF.Round((content - PlaceBlock.RowHeight(item.Vendors, interactive: true)) / 2));
-                        PlaceBlock.DrawRow(item.Vendors, $"vendor{item.Kind}{item.Id}", interactive: true);
-                    }
+                    PlaceBlock.DrawCell(item.Vendors, $"vendor{item.Kind}{item.Id}", content);
                 }
 
                 ImGui.TableNextColumn();
