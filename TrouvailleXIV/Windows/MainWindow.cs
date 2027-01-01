@@ -1263,12 +1263,33 @@ public sealed class MainWindow : Window
 
     /// <summary>The room <see cref="DrawSourceText"/> takes, 0 when the source has no text.</summary>
     private static float SourceTextWidth(Collectable item, bool interactive)
-        => item.Price != null ? PricedDetailWidth(item, interactive)
-            : item.SourceDetail.Length > 0 ? ImGui.CalcTextSize(item.SourceDetail).X : 0f;
+        => (HasDutyFinder(item, interactive) ? PlaceIconSize + DetailGap : 0f)
+            + (item.Price != null ? PricedDetailWidth(item, interactive)
+                : item.SourceDetail.Length > 0 ? ImGui.CalcTextSize(item.SourceDetail).X : 0f);
 
-    /// <summary>The text of a source, on one line: its detail, and its price when it has one.</summary>
+    private static bool HasDutyFinder(Collectable item, bool interactive) => interactive && item.FinderDuty != 0;
+
+    /// <summary>
+    /// The text of a source, on one line: its detail, and its price when it has one. Where it can
+    /// be clicked, a source that is a duty has the icon of its kind first, and a click on the icon
+    /// or on the detail opens the Duty Finder.
+    /// </summary>
     private static void DrawSourceText(Collectable item, bool interactive)
     {
+        if (HasDutyFinder(item, interactive))
+        {
+            // Taller than the line of text: centred on it, like the aetheryte of a place.
+            var top = ImGui.GetCursorPosY();
+            ImGui.SetCursorPosY(top - MathF.Round((PlaceIconSize - ImGui.GetTextLineHeight()) / 2));
+            // The detail is part of the button. A price, which a duty is not expected to have, stays apart.
+            DutyFinderButton(item, item.Price == null ? item.SourceDetail : string.Empty);
+            if (item.Price == null)
+                return;
+
+            ImGui.SameLine(0, DetailGap);
+            ImGui.SetCursorPosY(top);
+        }
+
         if (item.Price != null)
             DrawPricedDetail(item, interactive);
         else if (item.SourceDetail.Length > 0)
@@ -1407,6 +1428,43 @@ public sealed class MainWindow : Window
             Teleport(place);
     }
 
+    /// <summary>
+    /// The icon of the kind of duty (dungeon, trial, raid...), then a text, as one button: a click
+    /// on either opens the Duty Finder on the duty.
+    /// </summary>
+    private static void DutyFinderButton(Collectable item, string text)
+    {
+        var icon = new Vector2(PlaceIconSize);
+        var size = icon;
+        if (text.Length > 0)
+            size.X += DetailGap + ImGui.CalcTextSize(text).X;
+
+        var pos = ImGui.GetCursorScreenPos();
+        ImGui.PushID($"dutyFinder{item.Kind}{item.Id}");
+        var clicked = ImGui.InvisibleButton("##dutyFinder", size);
+        ImGui.PopID();
+
+        var hovered = ImGui.IsItemHovered();
+        var draw = ImGui.GetWindowDrawList();
+        if (GameIcon(Theme.SourceIcon(item.SourceType)) is { } texture)
+            draw.AddImage(texture, pos, pos + icon, Vector2.Zero, Vector2.One, Theme.U32(Vector4.One, hovered ? 1f : 0.75f));
+
+        if (text.Length > 0)
+        {
+            var at = new Vector2(pos.X + icon.X + DetailGap, pos.Y + MathF.Round((icon.Y - ImGui.GetTextLineHeight()) / 2));
+            draw.AddText(at, Theme.U32(hovered ? Theme.Text : Theme.TextMuted), text);
+        }
+
+        if (hovered)
+        {
+            ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+            ImGui.SetTooltip(Loc.OpenInDutyFinder);
+        }
+
+        if (clicked)
+            DutyFinder.Open(item.FinderDuty);
+    }
+
     private static void Teleport(Place place)
     {
         if (!Teleporter.TryTeleport(place.AetheryteId))
@@ -1452,6 +1510,9 @@ public sealed class MainWindow : Window
 
         if (Summoner.CanSummon(item) && ImGui.MenuItem(Loc.Summon))
             Summoner.Summon(item);
+
+        if (item.FinderDuty != 0 && ImGui.MenuItem(Loc.OpenInDutyFinder))
+            DutyFinder.Open(item.FinderDuty);
 
         // Only what an item unlocks can be linked: the game links items, not mounts or emotes.
         if (item.ItemId != 0 && ImGui.MenuItem(Loc.LinkInChat))

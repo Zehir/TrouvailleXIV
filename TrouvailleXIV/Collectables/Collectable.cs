@@ -173,6 +173,12 @@ public sealed class Collectable
     /// </summary>
     public IReadOnlyList<uint> SourceDuties { get; set; } = [];
 
+    /// <summary>
+    /// The duty the Duty Finder opens for this (ContentFinderCondition row): the duty itself, or
+    /// the first it drops in. 0 when there is none, or when the Duty Finder does not list it.
+    /// </summary>
+    public uint FinderDuty { get; set; }
+
     // Duties only. A duty is owned once completed; before that it is locked or unlocked.
 
     /// <summary>Asks the game client whether the current character can enter the duty.</summary>

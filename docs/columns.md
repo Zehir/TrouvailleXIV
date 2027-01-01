@@ -20,7 +20,7 @@ Collections are named by their `CollectionKind`. Headers are the `Loc.Column*` s
 | 10 | Tradeable | `ColumnTradeable` | collections with a tradeable entry (see below) | A check when `Tradeable` | `Tradeable` | fixed, auto |
 | 11 | Progress | `Progress` | **only** `HuntingLog` | Kill progress: a small bar, then "2/3" | `Progress` (the share done) | fixed, auto |
 | 12 | Location | `ColumnLocation` | collections with an entry that has places (see below) | Every place of `Places`, side by side: teleport button (the aetheryte symbol, when the place has an aetheryte), then the zone with, on a second line, the place in the zone (`HuntingLog`) or the NPC and its coordinates (shops) | `Location` (first place: zone, then second line) | stretch for `HuntingLog`, fixed, auto for the others |
-| 13 | Where | `ColumnWhere` | all **except** `HuntingLog`, whose progress and place have their own columns | `SourceDetail`, then the `Price` when the source is a shop (see below). Never the places: they are in Location | `Where` (`SourceText`: the detail and the price as text) | stretch |
+| 13 | Where | `ColumnWhere` | all **except** `HuntingLog`, whose progress and place have their own columns | When the entry has a duty the Duty Finder lists (`FinderDuty`: see below), a button that opens the Duty Finder on it. Then `SourceDetail`, then the `Price` when the source is a shop (see below). Never the places: they are in Location | `Where` (`SourceText`: the detail and the price as text) | stretch |
 
 Only the last column stretches, Location for `HuntingLog` and Where for the others: see the comment in `DrawTable` before moving it.
 
@@ -55,6 +55,10 @@ Source is shown everywhere and Where everywhere but for `HuntingLog`, with a con
 | `SightseeingLog` | Always Other | Zone and emote |
 | `HuntingLog` | Always Monsters | No Where column: the kill progress is in Progress, its places (up to three) in Location |
 | `BeastmasterBestiary` | Unknown | Nothing |
+
+## Duty Finder button
+
+When the entry is a duty (`Duties`), or when its source is a duty (`SourceDuties`, the first one, which is the one Where names), Where starts with the game icon of its `SourceType` (dungeon, trial, raid...) and the `SourceDetail` after it form one button: a click on either opens the Duty Finder of the game on that duty. `FinderDuty` holds the duty, and is 0, with no button, when the Duty Finder does not list it (neither `IsInDutyFinder` nor `HighEndDuty`). The context menu of the entry has the same action, which the grid view relies on. The tooltip, which cannot be clicked, does not show the button.
 
 ## Places of a shop
 
