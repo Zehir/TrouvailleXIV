@@ -8,7 +8,7 @@ Collections are named by their `CollectionKind`. Headers are the `Loc.Column*` s
 
 | # | Header | `Loc` string | Shown for | Cell | Sort (`SortKey`) | Width |
 |---|---|---|---|---|---|---|
-| 1 | # | — | all | Icon, dimmed when not owned. Hovering it opens the tooltip. | `Id` (the internal number of the entry), the default sort | fixed (icon size), not resizable |
+| 1 | # | — | all | Icon, dimmed when not owned. Hovering it opens the tooltip. | `Id` (the internal number of the entry; for `BlueMagic`, the number of the spell in the spellbook), the default sort | fixed (icon size), not resizable |
 | 2 | Name | `ColumnName` | all | `Name` | `Name` | fixed, 240 px |
 | 3 | Owned, State for `Duties` | `Owned`, `ColumnDutyState` for `Duties` | all | A check when `Owned`. For `Duties`, a badge: completed, unlocked or locked | `Owned` (owned first, then for duties unlocked before locked) | fixed, auto |
 | 4 | Collectables | `ColumnDutyLoot` | **only** `Duties` | "owned / total" of `DutyLoot`, empty when the duty holds none | `DutyLoot` (the total) | fixed, auto |
@@ -19,7 +19,7 @@ Collections are named by their `CollectionKind`. Headers are the `Loc.Column*` s
 | 9 | Source | `ColumnSource` | all | Badge of the `SourceType` (its game icon from `Theme.SourceIcon`, then its name), then a "time limited" badge when `TimeLimited` | `Source` (the badge's text) | fixed, auto |
 | 10 | Tradeable | `ColumnTradeable` | collections with a tradeable entry (see below) | A check when `Tradeable` | `Tradeable` | fixed, auto |
 | 11 | Progress | `Progress` | **only** `HuntingLog` | Kill progress: a small bar, then "2/3" | `Progress` (the share done) | fixed, auto |
-| 12 | Location | `ColumnLocation` | collections with an entry that has places (see below) | Every place of `Places`, side by side: teleport button (the aetheryte symbol, when the place has an aetheryte), then the zone with, on a second line, the place in the zone (`HuntingLog`) or the NPC and its coordinates (shops) | `Location` (first place: zone, then second line) | stretch for `HuntingLog`, fixed, auto for the others |
+| 12 | Location | `ColumnLocation` | collections with an entry that has places (see below) | Every place of `Places`, side by side: teleport button (the aetheryte symbol, when the place has an aetheryte), then the zone with, on a second line, the place in the zone (`HuntingLog`) or the NPC and its coordinates (shops); the zone alone for `BlueMagic` | `Location` (first place: zone, then second line) | stretch for `HuntingLog`, fixed, auto for the others |
 | 13 | Where | `ColumnWhere` | all **except** `HuntingLog`, whose progress and place have their own columns | When the entry has a duty the Duty Finder lists (`FinderDuty`: see below), a button that opens the Duty Finder on it. Then `SourceDetail`, then the `Price` when the source is a shop (see below). Never the places: they are in Location | `Where` (`SourceText`: the detail and the price as text) | stretch |
 
 Only the last column stretches, Location for `HuntingLog` and Where for the others: see the comment in `DrawTable` before moving it.
@@ -35,7 +35,7 @@ With the current data, that leaves out:
 | Patch | `FishingLog`, `TripleTriadNpcs`, `Duties`, `BeastmasterBestiary` | Nothing sets `Patch`. `Duties` only knows its expansion (`ExpansionWithoutPatch`). |
 | Patch | `HuntingLog` | The one hard-coded exception: it sets `Patch`, but only to 2.0 or 2.4, not worth a column. |
 | Location | `TripleTriadNpcs`, `SightseeingLog`, `CraftingLog`, `GatheringLog`, `FishingLog`, `FishGuide`, `BeastmasterBestiary`, `Duties` | Nothing sets `Places`: no entry has an unlocking item a shop could sell, and their own place, when they have one, is text in Where. |
-| Tradeable | `CraftingLog`, `GatheringLog`, `FishingLog`, `FishGuide`, `SightseeingLog`, `TripleTriadNpcs`, `Duties`, `HuntingLog`, `BeastmasterBestiary` | No unlocking item (`ItemId` is 0), so `Tradeable` stays false. |
+| Tradeable | `CraftingLog`, `GatheringLog`, `FishingLog`, `FishGuide`, `SightseeingLog`, `TripleTriadNpcs`, `Duties`, `HuntingLog`, `BeastmasterBestiary`, `BlueMagic` | No unlocking item (`ItemId` is 0), so `Tradeable` stays false. |
 
 A collection that starts setting `Patch`, `Tradeable` or `Places` gets the column without a change to the table: update the lists above. The rows of a collection with a Location column are two lines of text high.
 
@@ -55,7 +55,7 @@ Source is shown everywhere and Where everywhere but for `HuntingLog`, with a con
 | `SightseeingLog` | Always Other | Zone and emote |
 | `HuntingLog` | Always Monsters | No Where column: the kill progress is in Progress, its places (up to three) in Location |
 | `BeastmasterBestiary` | Unknown | Nothing |
-| `BlueMagic` | Not implemented yet | Not implemented yet |
+| `BlueMagic` | Dungeon, trial or raid for a spell learned in a duty, Monsters for one learned in a zone, Other for the others | The duty, with its Duty Finder button. Nothing for a spell learned in a zone: the zone is in Location, with the aetheryte to reach it. Else what the spellbook says: "Learned via Whalaqee Totem", "Learned First" |
 | `AetherCurrents` | Not implemented yet | Not implemented yet |
 | `Quests` | Not implemented yet | Not implemented yet |
 | `MasterRecipeBooks` | Not implemented yet | Not implemented yet |
