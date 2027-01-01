@@ -61,15 +61,17 @@ Source is shown everywhere and Where everywhere but for `HuntingLog`, with a con
 | `MasterRecipeBooks` | Not implemented yet | Not implemented yet |
 | `FolkloreBooks` | Not implemented yet | Not implemented yet |
 | `Aetherytes` | Not implemented yet | Not implemented yet |
-| `BozjaFieldNotes` | Not implemented yet | Not implemented yet |
-| `EurekaLogosActions` | Not implemented yet | Not implemented yet |
-| `PhantomJobs` | Not implemented yet | Not implemented yet |
+| `BozjaFieldNotes` | Not loaded: the notes obtained cannot be read (see below) | — |
+| `EurekaLogosActions` | Not loaded: the logos log cannot be read (see below) | — |
+| `PhantomJobs` | Not loaded: the job levels can only be read inside the Occult Crescent (see below) | — |
 | `VariantDungeonRecords` | Always Dungeon | The variant dungeon and the number of the record in its survey record: "The Sil'dihn Subterrane - No. 03". No Duty Finder button: the Duty Finder does not list the variant dungeons |
 | `AlliedSocieties` | Not implemented yet | Not implemented yet |
 | `CustomDeliveries` | Not implemented yet | Not implemented yet |
 | `IslandSanctuary` | Not implemented yet | Not implemented yet |
 
 The collections marked "Not implemented yet" have a kind and an empty loader only: with no entry, they are not shown anywhere, and the lists of the section above do not name them.
+
+`BozjaFieldNotes`, `EurekaLogosActions` and `PhantomJobs` are in the same case, on purpose: their entries are in the game sheets, but what the character owns cannot be read wherever they stand, and a wrong state is worse than no collection. The field notes obtained and the logos log are in no structure the plugin can read; the levels of the phantom jobs are only in memory inside the Occult Crescent. The comment of each loader (`Kinds/BozjaFieldNotes.cs`, `Kinds/EurekaLogosActions.cs`, `Kinds/PhantomJobs.cs`) says what was looked at. Once loaded, `PhantomJobs` is to put the level of the job in Progress, out of its maximum (`ProgressGoal`).
 
 ## Duty Finder button
 
