@@ -125,6 +125,7 @@ public static class Theme
     {
         SourceType.Achievement => 61830,
         SourceType.Bozja => 61838,
+        SourceType.CosmicExploration => 65112, // The Cosmocredit item
         SourceType.Crafting => 61816,
         SourceType.DeepDungeon => 61824,
         SourceType.Dungeon => 61801,

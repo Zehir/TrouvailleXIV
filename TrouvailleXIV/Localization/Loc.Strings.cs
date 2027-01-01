@@ -316,6 +316,7 @@ public static partial class Loc
     {
         SourceType.Achievement => T("Achievement", "Haut fait", "Errungenschaft", "アチーブメント"),
         SourceType.Bozja => T("Bozja", "Bozja", "Bozja", "ボズヤ"),
+        SourceType.CosmicExploration => T("Cosmic Exploration", "Exploration cosmique", "Kosmo-Erkundung", "コスモエクスプローラー"),
         SourceType.Crafting => T("Crafting", "Artisanat", "Synthese", "製作"),
         SourceType.DeepDungeon => T("Deep Dungeon", "Donjon sans fond", "Tiefes Gewölbe", "ディープダンジョン"),
         SourceType.Dungeon => T("Dungeon", "Donjon", "Dungeon", "ダンジョン"),

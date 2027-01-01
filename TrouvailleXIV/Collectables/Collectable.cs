@@ -116,6 +116,7 @@ public enum SourceType
     Venture,
     Voyages,
     Monsters,
+    CosmicExploration,
 }
 
 /// <summary>
@@ -138,7 +139,7 @@ public static class SourceGroups
         SourceType.Dungeon or SourceType.Trial or SourceType.Raid or SourceType.Duty or SourceType.DeepDungeon => SourceGroup.Instances,
         SourceType.Eureka or SourceType.Bozja or SourceType.OccultCrescent => SourceGroup.FieldOperations,
         SourceType.Fate or SourceType.Hunts or SourceType.Monsters or SourceType.TreasureHunt => SourceGroup.OpenWorld,
-        SourceType.Crafting or SourceType.Skybuilders or SourceType.Venture or SourceType.Voyages => SourceGroup.Crafting,
+        SourceType.Crafting or SourceType.Skybuilders or SourceType.CosmicExploration or SourceType.Venture or SourceType.Voyages => SourceGroup.Crafting,
         _ => null,
     };
 }

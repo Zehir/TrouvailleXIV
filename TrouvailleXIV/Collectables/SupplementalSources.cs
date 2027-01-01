@@ -154,6 +154,7 @@ internal static class SupplementalSources
                     ItemSupplementSource.PalaceOfTheDead or ItemSupplementSource.HeavenOnHigh or ItemSupplementSource.EurekaOrthos or ItemSupplementSource.PilgrimsTraverse => SourceType.DeepDungeon,
                     ItemSupplementSource.Anemos or ItemSupplementSource.Pagos or ItemSupplementSource.Pyros or ItemSupplementSource.Hydatos or ItemSupplementSource.Logogram => SourceType.Eureka,
                     ItemSupplementSource.Bozja => SourceType.Bozja,
+                    ItemSupplementSource.Oizys or ItemSupplementSource.Auxesia => SourceType.CosmicExploration,
                     _ => SourceType.Other,
                 };
                 var from = items.GetRowOrDefault(row.SourceItemId)?.Name.ExtractText() ?? string.Empty;

@@ -78,6 +78,11 @@ internal static class ManualData
         [26533] = SourceType.Hunts,     // Sack of Nuts
         [26807] = SourceType.Fate,      // Bicolor Gemstone
         [28063] = SourceType.Skybuilders, // Skybuilders' Scrip
+        [45690] = SourceType.CosmicExploration, // Cosmocredit
+        [45691] = SourceType.CosmicExploration, // Lunar Credit
+        [48146] = SourceType.CosmicExploration, // Phaenna Credit
+        [48147] = SourceType.CosmicExploration, // Oizys Credit
+        [48148] = SourceType.CosmicExploration, // Auxesia Credit
     };
 
     /// <summary>
