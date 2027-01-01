@@ -57,8 +57,18 @@ public static partial class Loc
 
     public static string CopyName => T("Copy name", "Copier le nom", "Namen kopieren", "名前をコピー");
 
+    /// <summary>Summons the mount or the minion, when the character has it.</summary>
+    public static string Summon => T("Summon", "Appeler", "Rufen", "呼び出す");
+
     /// <summary>Writes a link to the unlocking item in the chat log, where only the player sees it.</summary>
     public static string LinkInChat => T("Link in chat", "Lier dans le chat", "Im Chat verlinken", "チャットにリンク");
+
+    /// <summary>Puts the flag of the map where an NPC stands and opens the map: "Show on map: Vendor (9.8, 11.2)".</summary>
+    public static string ShowOnMap(string npc) => T(
+        $"Show on map: {npc}",
+        $"Montrer sur la carte : {npc}",
+        $"Auf der Karte zeigen: {npc}",
+        $"マップに表示：{npc}");
 
     // ------------------------------------------------------------ top bar
 

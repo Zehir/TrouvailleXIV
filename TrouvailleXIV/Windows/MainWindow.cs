@@ -5,6 +5,7 @@ using System.Numerics;
 using System.Threading.Tasks;
 using Dalamud.Game.Config;
 using Dalamud.Game.Text.SeStringHandling;
+using Dalamud.Game.Text.SeStringHandling.Payloads;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
 using Dalamud.Interface.ImGuiNotification;
@@ -1620,6 +1621,9 @@ public sealed class MainWindow : Window
         if (ImGui.MenuItem(Loc.CopyName))
             ImGui.SetClipboardText(item.Name);
 
+        if (Summoner.CanSummon(item) && ImGui.MenuItem(Loc.Summon))
+            Summoner.Summon(item);
+
         // Only what an item unlocks can be linked: the game links items, not mounts or emotes.
         if (item.ItemId != 0 && ImGui.MenuItem(Loc.LinkInChat))
             Plugin.ChatGui.Print(SeString.CreateItemLink(item.ItemId, false));
@@ -1630,6 +1634,14 @@ public sealed class MainWindow : Window
         {
             if (place.AetheryteId != 0 && aetherytes.Add(place.AetheryteId) && ImGui.MenuItem($"{Loc.TeleportTo(place.AetheryteName)}###teleport{place.AetheryteId}"))
                 Teleport(place);
+        }
+
+        // One entry per NPC: the flag of the map goes where it stands, and the map opens on it.
+        for (var i = 0; i < item.Places.Count; i++)
+        {
+            var place = item.Places[i];
+            if (place.Spot is { } spot && ImGui.MenuItem($"{Loc.ShowOnMap(place.Detail.Length > 0 ? place.Detail : place.Name)}###map{i}"))
+                Plugin.GameGui.OpenMapWithMapLink(new MapLinkPayload(spot.TerritoryId, spot.MapId, spot.X, spot.Y));
         }
 
         ImGui.EndPopup();
