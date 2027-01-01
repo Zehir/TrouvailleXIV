@@ -19,14 +19,14 @@ Collections are named by their `CollectionKind`. Headers are the `Loc.Column*` s
 | 9 | Source | `ColumnSource` | all | Badge of the `SourceType`, then a "time limited" badge when `TimeLimited` | `Source` (the badge's text) | fixed, auto |
 | 10 | Tradeable | `ColumnTradeable` | collections with a tradeable entry (see below) | A check when `Tradeable` | `Tradeable` | fixed, auto |
 | 11 | Progress | `Progress` | **only** `HuntingLog` | Kill progress: a small bar, then "2/3" | `Progress` (the share done) | fixed, auto |
-| 12 | Location | `ColumnLocation` | **only** `HuntingLog` | Every place of `Places`, side by side: teleport button (the aetheryte symbol, when the place has an aetheryte), then the zone with the place in the zone on a second line | `Location` (first place: zone, then place) | stretch |
-| 13 | Where | `ColumnWhere` | all **except** `HuntingLog`, whose progress and place have their own columns | `SourceDetail` | `Where` (`SourceDetail` as text) | stretch |
+| 12 | Location | `ColumnLocation` | collections with an entry that has places (see below) | Every place of `Places`, side by side: teleport button (the aetheryte symbol, when the place has an aetheryte), then the zone with, on a second line, the place in the zone (`HuntingLog`) or the NPC and its coordinates (shops) | `Location` (first place: zone, then second line) | stretch for `HuntingLog`, fixed, auto for the others |
+| 13 | Where | `ColumnWhere` | all **except** `HuntingLog`, whose progress and place have their own columns | `SourceDetail`, then the `Price` when the source is a shop (see below). Never the places: they are in Location | `Where` (`SourceText`: the detail and the price as text) | stretch |
 
 Only the last column stretches, Location for `HuntingLog` and Where for the others: see the comment in `DrawTable` before moving it.
 
 ## Columns left out when they would be empty
 
-Patch and Tradeable are not tied to a list of collections. The catalog works out, once loaded, which collections have at least one entry with a known patch (`KindsWithPatch`) or one tradeable entry (`KindsWithTradeable`), and `DrawTable` shows the column for those only. The filters do not change this: the column stays when the rows on screen happen to be empty.
+Patch, Tradeable and Location are not tied to a list of collections. The catalog works out, once loaded, which collections have at least one entry with a known patch (`KindsWithPatch`), one tradeable entry (`KindsWithTradeable`) or one entry with places (`KindsWithPlaces`), and `DrawTable` shows the column for those only. The filters do not change this: the column stays when the rows on screen happen to be empty.
 
 With the current data, that leaves out:
 
@@ -34,9 +34,10 @@ With the current data, that leaves out:
 |---|---|---|
 | Patch | `FishingLog`, `TripleTriadNpcs`, `Duties`, `BeastmasterBestiary` | Nothing sets `Patch`. `Duties` only knows its expansion (`ExpansionWithoutPatch`). |
 | Patch | `HuntingLog` | The one hard-coded exception: it sets `Patch`, but only to 2.0 or 2.4, not worth a column. |
+| Location | `TripleTriadNpcs`, `SightseeingLog`, `CraftingLog`, `GatheringLog`, `FishingLog`, `FishGuide`, `BeastmasterBestiary`, `Duties` | Nothing sets `Places`: no entry has an unlocking item a shop could sell, and their own place, when they have one, is text in Where. |
 | Tradeable | `CraftingLog`, `GatheringLog`, `FishingLog`, `FishGuide`, `SightseeingLog`, `TripleTriadNpcs`, `Duties`, `HuntingLog`, `BeastmasterBestiary` | No unlocking item (`ItemId` is 0), so `Tradeable` stays false. |
 
-A collection that starts setting `Patch` or `Tradeable` gets the column without a change to the table: update the lists above.
+A collection that starts setting `Patch`, `Tradeable` or `Places` gets the column without a change to the table: update the lists above. The rows of a collection with a Location column are two lines of text high.
 
 ## What the shared columns hold per collection
 
@@ -44,7 +45,7 @@ Source is shown everywhere and Where everywhere but for `HuntingLog`, with a con
 
 | Collection | Source | Where |
 |---|---|---|
-| `Mounts`, `Minions`, `TripleTriadCards`, `Emotes`, `Hairstyles`, `OrchestrionRolls`, `FashionAccessories`, `Glasses`, `Bardings`, `FramerKits` | Varies per item | Detail of the source, found by `SourceFinder` and `SupplementalSources` |
+| `Mounts`, `Minions`, `TripleTriadCards`, `Emotes`, `Hairstyles`, `OrchestrionRolls`, `FashionAccessories`, `Glasses`, `Bardings`, `FramerKits` | Varies per item | Detail of the source, found by `SourceFinder` and `SupplementalSources`. For a shop: its name, then the price |
 | `Duties` | Dungeon, trial, raid... from the content type | Content type and required level |
 | `TripleTriadNpcs` | Always Gold Saucer | Where the opponent stands |
 | `CraftingLog` | Always Crafting | Class and recipe level: "Carpenter - Lv.  50" |
@@ -55,6 +56,22 @@ Source is shown everywhere and Where everywhere but for `HuntingLog`, with a con
 | `HuntingLog` | Always Monsters | No Where column: the kill progress is in Progress, its places (up to three) in Location |
 | `BeastmasterBestiary` | Unknown | Nothing |
 
+## Places of a shop
+
+When the source is a shop, `Places` holds where the NPCs that keep it stand, found by `ShopLocator`: up to three, each the zone, then the NPC and its map coordinates, with the closest aetheryte for the teleport button. It is empty when no NPC of the shop has a known position (most seasonal vendors, a few NPCs the data does not place). An item sold in several shops shows the first one whose place is known.
+
+## Prices
+
+A shop source keeps its price apart from `SourceDetail`, in `Price`: the amount, then the currency. The "Currencies" setting (`CurrencyDisplay`) chooses how the currency is shown:
+
+| Setting | Cell |
+|---|---|
+| Icon | "Shop - 30,000" then the icon of the currency, which gives its name when hovered |
+| Name | "Shop - 30,000 MGP", as text only |
+| Both (default) | "Shop - 30,000", the icon, then the name |
+
+A currency without an icon is written as its name. In the tooltip of an item, which cannot be hovered, Icon is shown as Both. A special shop cost below `FirstRealCostItem` is not an item but a currency number: `SourceFinder` turns it into its item for tomestone shops (the `TomestonesItem` sheet) and for the shops of `NumberedCurrencies` (poetics and scrips). A number it does not know has no `Price`: its amount alone stays in `SourceDetail`. The online store price, in USD, is plain text as well.
+
 ## Other views
 
-The "By source" view (`DrawBySource`) has no columns: icon, name, `LogEntry` in a faint colour when there is one, and the Where detail on the right. There the hunting log still has everything together: kill progress, then every place with its teleport button. The grid view shows icons only.
+The "By source" view (`DrawBySource`) has no columns: icon, name, `LogEntry` in a faint colour when there is one, and the Where detail on the right. There everything is together: kill progress, the text of the source with its price, then every place with its teleport button. The grid view shows icons only.

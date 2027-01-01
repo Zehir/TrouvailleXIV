@@ -20,7 +20,7 @@ internal static class SupplementalSources
     /// Records a source for every collectable unlocked by an item. The lowest priority wins.
     /// The duty is the ContentFinderCondition row of a source that is a duty, 0 for any other source.
     /// </summary>
-    public delegate void SetItemSource(uint itemId, int priority, SourceType type, string detail, bool timeLimited = false, uint duty = 0);
+    public delegate void SetItemSource(uint itemId, int priority, SourceType type, string detail, bool timeLimited = false, uint duty = 0, Price? price = null, IReadOnlyList<Place>? places = null);
 
     public static void Fill(CollectableCatalog catalog, IDataManager data, IPluginLog log, ILookup<uint, Collectable> byItem, SetItemSource setItem)
     {

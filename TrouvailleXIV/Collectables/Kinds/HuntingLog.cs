@@ -92,6 +92,57 @@ public sealed partial class CollectableCatalog
     private sealed class AetheryteFinder(IDataManager data)
     {
         private readonly Dictionary<uint, List<MapMarker>> markersByZone = [];
+        private Dictionary<uint, Aetheryte>? aetheryteByTerritory;
+
+        /// <summary>
+        /// The aetheryte closest to a point of a map, given as the coordinates the map shows. When
+        /// the map has none, the one of the zone, or the one its aethernet leads to (the upper
+        /// decks of Limsa Lominsa are reached from the aetheryte of the lower decks).
+        /// </summary>
+        public Aetheryte? Nearest(TerritoryType territory, Map map, double x, double y)
+        {
+            var aetherytes = data.GetExcelSheet<Aetheryte>();
+            var markers = data.GetSubrowExcelSheet<MapMarker>();
+            if (map.SizeFactor != 0 && markers.HasRow(map.MapMarkerRange))
+            {
+                // A marker is placed in pixels of the map picture, 2048 wide whatever its scale.
+                var scale = map.SizeFactor / 100.0;
+                Aetheryte? nearest = null;
+                var shortest = double.MaxValue;
+                foreach (var marker in markers.GetRow(map.MapMarkerRange))
+                {
+                    if (marker.DataType != AetheryteMarker || aetherytes.GetRowOrDefault(marker.DataKey.RowId) is not { IsAetheryte: true } aetheryte)
+                        continue;
+
+                    var distance = Math.Pow((41.0 / scale * (marker.X / 2048.0)) + 1.0 - x, 2) + Math.Pow((41.0 / scale * (marker.Y / 2048.0)) + 1.0 - y, 2);
+                    if (distance < shortest)
+                        (nearest, shortest) = (aetheryte, distance);
+                }
+
+                if (nearest != null)
+                    return nearest;
+            }
+
+            if (aetheryteByTerritory == null)
+            {
+                aetheryteByTerritory = [];
+                var byNetwork = new Dictionary<byte, Aetheryte>();
+                foreach (var aetheryte in aetherytes.Where(a => a.IsAetheryte))
+                {
+                    aetheryteByTerritory.TryAdd(aetheryte.Territory.RowId, aetheryte);
+                    if (aetheryte.AethernetGroup != 0)
+                        byNetwork.TryAdd(aetheryte.AethernetGroup, aetheryte);
+                }
+
+                foreach (var shard in aetherytes.Where(a => !a.IsAetheryte && a.AethernetGroup != 0))
+                {
+                    if (byNetwork.TryGetValue(shard.AethernetGroup, out var main))
+                        aetheryteByTerritory.TryAdd(shard.Territory.RowId, main);
+                }
+            }
+
+            return aetheryteByTerritory.TryGetValue(territory.RowId, out var known) ? known : null;
+        }
 
         public Aetheryte? Nearest(uint zone, uint location)
         {

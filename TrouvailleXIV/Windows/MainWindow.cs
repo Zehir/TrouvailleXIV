@@ -4,6 +4,7 @@ using System.Linq;
 using System.Numerics;
 using System.Threading.Tasks;
 using Dalamud.Game.Config;
+using Dalamud.Game.Text.SeStringHandling;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
 using Dalamud.Interface.ImGuiNotification;
@@ -78,7 +79,8 @@ public sealed class MainWindow : Window
         [CollectionKind.Duties] = 46, // Duty Finder
     };
 
-    private readonly Configuration configuration;
+    // Static, as the pieces shared by the views are: there is one window.
+    private static Configuration configuration = null!;
     private readonly Task<CollectableCatalog> loading;
     private readonly Dictionary<CollectionKind, uint> kindIcons = [];
     private float gameUiScale = 1f;
@@ -87,6 +89,9 @@ public sealed class MainWindow : Window
     // The kinds whose table has a Patch or a Tradeable column: those where it would not be empty on every row.
     private IReadOnlySet<CollectionKind> kindsWithPatch = new HashSet<CollectionKind>();
     private IReadOnlySet<CollectionKind> kindsWithTradeable = new HashSet<CollectionKind>();
+
+    // The kinds whose entries have places: their table has a Location column, and their rows are two lines high.
+    private IReadOnlySet<CollectionKind> kindsWithPlaces = new HashSet<CollectionKind>();
     private readonly List<SourceGroup> sourceGroups = [];
     private IReadOnlyList<CollectionKind> kinds = [];
     private readonly HashSet<SourceType> collapsedSources = [];
@@ -94,6 +99,10 @@ public sealed class MainWindow : Window
     private IDisposable? themeScope;
     private DateTime nextOwnedRefresh = DateTime.MinValue;
     private bool dirty = true;
+
+    // The item whose context menu is open, and whether it was asked for on this frame.
+    private Collectable? contextItem;
+    private bool openContextMenu;
 
     // Navigation.
     private CollectionKind? selected;
@@ -203,6 +212,7 @@ public sealed class MainWindow : Window
         }
 
         ImGui.EndChild();
+        DrawContextMenu();
     }
 
     // ---------------------------------------------------------------- data
@@ -324,6 +334,7 @@ public sealed class MainWindow : Window
         kinds = catalog.KindsPresent;
         kindsWithPatch = catalog.KindsWithPatch;
         kindsWithTradeable = catalog.KindsWithTradeable;
+        kindsWithPlaces = catalog.KindsWithPlaces;
         foreach (var kind in kinds)
         {
             var scope = catalog.Of(kind).Where(InScope).ToList();
@@ -355,7 +366,7 @@ public sealed class MainWindow : Window
             SortKey.Patch => (a, b) => (a.Patch ?? 0).CompareTo(b.Patch ?? 0),
             SortKey.Source => (a, b) => Loc.Comparer.Compare(Loc.Source(a.SourceType), Loc.Source(b.SourceType)),
             SortKey.Tradeable => (a, b) => b.Tradeable.CompareTo(a.Tradeable),
-            SortKey.Where => (a, b) => Loc.Comparer.Compare(a.SourceDetail, b.SourceDetail),
+            SortKey.Where => (a, b) => Loc.Comparer.Compare(a.SourceText, b.SourceText),
             SortKey.DutyLoot => (a, b) => a.DutyLoot.Count.CompareTo(b.DutyLoot.Count),
             SortKey.Location => (a, b) => Loc.Comparer.Compare(PlaceSortText(a), PlaceSortText(b)),
             SortKey.Progress => (a, b) => ProgressFraction(a).CompareTo(ProgressFraction(b)),
@@ -947,6 +958,7 @@ public sealed class MainWindow : Window
                 {
                     draw.AddRect(ImGui.GetItemRectMin(), ImGui.GetItemRectMax(), Theme.U32(Theme.Accent), Theme.Px(4), ImDrawFlags.None, Theme.Px(2));
                     Tooltip(items[index]);
+                    ContextMenuOnRightClick(items[index]);
                 }
             }
         }
@@ -967,7 +979,10 @@ public sealed class MainWindow : Window
         // knows its patches, but they are only the two of A Realm Reborn: not worth a column.
         var hasPatch = !huntingLog && kindsWithPatch.Contains(kind);
         var hasTradeable = kindsWithTradeable.Contains(kind);
-        var columns = 4 + (cards ? 2 : 0) + (duties ? 2 : 0) + (huntingLog ? 2 : 0) + (hasPatch ? 1 : 0) + (hasTradeable ? 1 : 0);
+
+        // The hunting log always has its Location column, as its last one. The others have it before Where.
+        var hasLocation = !huntingLog && kindsWithPlaces.Contains(kind);
+        var columns = 4 + (cards ? 2 : 0) + (duties ? 2 : 0) + (huntingLog ? 2 : 0) + (hasPatch ? 1 : 0) + (hasTradeable ? 1 : 0) + (hasLocation ? 1 : 0);
 
         // One table per collection: they do not have the same columns.
         if (!ImGui.BeginTable($"##items{kind}", columns, flags))
@@ -1012,6 +1027,8 @@ public sealed class MainWindow : Window
         }
         else
         {
+            if (hasLocation)
+                ImGui.TableSetupColumn($"{Loc.ColumnLocation}###location", ImGuiTableColumnFlags.WidthFixed, 0f, (uint)SortKey.Location);
             ImGui.TableSetupColumn($"{Loc.ColumnWhere}###where", ImGuiTableColumnFlags.WidthStretch, 3f, (uint)SortKey.Where);
         }
 
@@ -1026,8 +1043,8 @@ public sealed class MainWindow : Window
             dirty = true; // re-sorted on the next frame
         }
 
-        // A row is as tall as its icon, or as the source where that takes two lines (the hunting
-        // log). Everything in it is centred on that height.
+        // A row is as tall as its icon, or as the source where that takes two lines (the places).
+        // Everything in it is centred on that height.
         var detailHeight = SourceDetailHeight(kind);
         var content = Math.Max(iconSize, detailHeight);
         var iconOffset = (content - iconSize) / 2;
@@ -1038,6 +1055,10 @@ public sealed class MainWindow : Window
         var cellPadding = ImGui.GetStyle().CellPadding.Y;
         var rowHeight = content + (cellPadding * 2);
         var mouseY = ImGui.IsWindowHovered() ? ImGui.GetMousePos().Y : float.MinValue;
+
+        // The header stays in place over the rows that scroll under it: the mouse is on it, not on them.
+        if (mouseY < ImGui.GetWindowPos().Y + ImGui.GetTextLineHeight() + (cellPadding * 2))
+            mouseY = float.MinValue;
 
         // Only the rows on screen are drawn. The clipper measures the first row and takes the others to be as tall.
         var clipper = ImGui.ImGuiListClipper();
@@ -1051,7 +1072,10 @@ public sealed class MainWindow : Window
                 ImGui.TableNextColumn();
                 var rowTop = ImGui.GetCursorScreenPos().Y - cellPadding;
                 if (mouseY >= rowTop && mouseY < rowTop + rowHeight)
+                {
                     ImGui.TableSetBgColor(ImGuiTableBgTarget.RowBg1, Theme.U32(Theme.Secondary, 0.12f));
+                    ContextMenuOnRightClick(item);
+                }
 
                 CentredOnIcon(iconOffset);
                 Icon(item, iconSize, dimIfMissing: true);
@@ -1137,9 +1161,20 @@ public sealed class MainWindow : Window
                     continue;
                 }
 
+                if (hasLocation)
+                {
+                    ImGui.TableNextColumn();
+                    if (item.Places.Count > 0)
+                    {
+                        CentredOnIcon(MathF.Round((content - PlacesHeight(item, interactive: true)) / 2));
+                        DrawPlaces(item, interactive: true);
+                    }
+                }
+
+                // The places have their own column: only the text of the source is left here.
                 ImGui.TableNextColumn();
-                CentredOnIcon((content - SourceDetailHeight(item)) / 2);
-                DrawSourceDetail(item, interactive: true);
+                CentredOnIcon(textOffset);
+                DrawSourceText(item, interactive: true);
             }
         }
 
@@ -1156,7 +1191,7 @@ public sealed class MainWindow : Window
             return;
         }
 
-        // A row is as tall as its icon, or as the source where that takes two lines (the hunting log).
+        // A row is as tall as its icon, or as the source where that takes two lines (the places).
         var iconSize = 28 * IconScale;
         var content = Math.Max(iconSize, selected is { } kind ? SourceDetailHeight(kind) : 0f);
         var textOffset = (content - ImGui.GetTextLineHeight()) / 2;
@@ -1164,6 +1199,9 @@ public sealed class MainWindow : Window
         var headerHeight = ImGui.GetFrameHeight() + spacing;
         var rowHeight = content + spacing;
         var groupGap = (4 * Scale) + spacing;
+
+        // The mouse, in the coordinates the rows are placed in: a right click anywhere on a row opens its menu.
+        var mouseY = ImGui.IsWindowHovered() ? ImGui.GetMousePos().Y - ImGui.GetWindowPos().Y + ImGui.GetScrollY() : float.MinValue;
 
         // Only the rows on screen are drawn. Every row is as tall as the others, so the place of
         // each header and each row follows from the groups before it, folded or not.
@@ -1186,6 +1224,9 @@ public sealed class MainWindow : Window
                 var item = group.Items[index];
                 // Each part is placed from the top of the row, centred on its height.
                 var rowTop = origin.Y + y + (index * rowHeight);
+                if (mouseY >= rowTop && mouseY < rowTop + rowHeight)
+                    ContextMenuOnRightClick(item);
+
                 ImGui.SetCursorPos(new Vector2(origin.X, rowTop + ((content - iconSize) / 2)));
                 Icon(item, iconSize, dimIfMissing: true);
                 if (ImGui.IsItemHovered())
@@ -1345,45 +1386,127 @@ public sealed class MainWindow : Window
     /// <summary>The room <see cref="DrawSourceDetail"/> takes, 0 when it has nothing to show.</summary>
     private static float SourceDetailWidth(Collectable item, bool interactive)
     {
-        var width = item.Places.Count > 0 ? PlacesWidth(item, interactive)
-            : item.SourceDetail.Length > 0 ? ImGui.CalcTextSize(item.SourceDetail).X : 0f;
-        if (item.Progress != null)
-            width += ProgressWidth(item) + (width > 0 ? ImGui.GetStyle().ItemSpacing.X : 0f);
+        var width = item.Progress != null ? ProgressWidth(item) : 0f;
+        var text = SourceTextWidth(item, interactive);
+        if (text > 0)
+            width += text + (width > 0 ? ImGui.GetStyle().ItemSpacing.X : 0f);
+        if (item.Places.Count > 0)
+            width += PlacesWidth(item, interactive) + (width > 0 ? PlaceGap : 0f);
         return width;
+    }
+
+    /// <summary>The room <see cref="DrawSourceText"/> takes, 0 when the source has no text.</summary>
+    private static float SourceTextWidth(Collectable item, bool interactive)
+        => item.Price != null ? PricedDetailWidth(item, interactive)
+            : item.SourceDetail.Length > 0 ? ImGui.CalcTextSize(item.SourceDetail).X : 0f;
+
+    /// <summary>The text of a source, on one line: its detail, and its price when it has one.</summary>
+    private static void DrawSourceText(Collectable item, bool interactive)
+    {
+        if (item.Price != null)
+            DrawPricedDetail(item, interactive);
+        else if (item.SourceDetail.Length > 0)
+            ImGui.TextColored(Theme.TextMuted, item.SourceDetail);
     }
 
     /// <summary>The height <see cref="DrawSourceDetail"/> takes: one line of text, more for places (see <see cref="PlacesHeight"/>).</summary>
     private static float SourceDetailHeight(Collectable item, bool interactive = true)
         => item.Places.Count > 0 ? PlacesHeight(item, interactive) : ImGui.GetTextLineHeight();
 
-    /// <summary>The tallest source of a collection: the lists draw only the rows on screen, which have to be as tall as each other.</summary>
-    private static float SourceDetailHeight(CollectionKind kind)
-        => ImGui.GetTextLineHeight() * (kind == CollectionKind.HuntingLog ? 2 : 1);
+    /// <summary>
+    /// The tallest source of a collection: the lists draw only the rows on screen, which have to
+    /// be as tall as each other. Two lines where entries have places, one elsewhere.
+    /// </summary>
+    private float SourceDetailHeight(CollectionKind kind)
+        => ImGui.GetTextLineHeight() * (kindsWithPlaces.Contains(kind) ? 2 : 1);
 
     /// <summary>
-    /// Where an item comes from: its progress when it is earned little by little, then its places
-    /// (see <see cref="DrawPlaces"/>) or the text of the source.
+    /// Where an item comes from, side by side: its progress when it is earned little by little,
+    /// the text of the source, then its places (see <see cref="DrawPlaces"/>).
     /// </summary>
     private static void DrawSourceDetail(Collectable item, bool interactive)
     {
+        // The progress and the text are one line each, in the middle of places that are taller.
         var top = ImGui.GetCursorPosY();
-        var hasText = item.Places.Count > 0 || item.SourceDetail.Length > 0;
+        var lineTop = top + MathF.Round((SourceDetailHeight(item, interactive) - ImGui.GetTextLineHeight()) / 2);
+        var drawn = false;
         if (item.Progress != null)
         {
-            // One line of text, in the middle of places that are taller.
-            ImGui.SetCursorPosY(top + MathF.Round((SourceDetailHeight(item, interactive) - ImGui.GetTextLineHeight()) / 2));
+            ImGui.SetCursorPosY(lineTop);
             DrawProgress(item);
-            if (!hasText)
-                return;
+            drawn = true;
+        }
 
-            ImGui.SameLine(0, ImGui.GetStyle().ItemSpacing.X);
-            ImGui.SetCursorPosY(top);
+        if (SourceTextWidth(item, interactive) > 0)
+        {
+            if (drawn)
+                ImGui.SameLine(0, ImGui.GetStyle().ItemSpacing.X);
+            ImGui.SetCursorPosY(lineTop);
+            DrawSourceText(item, interactive);
+            drawn = true;
         }
 
         if (item.Places.Count > 0)
+        {
+            if (drawn)
+                ImGui.SameLine(0, PlaceGap);
+            ImGui.SetCursorPosY(top);
             DrawPlaces(item, interactive);
-        else if (hasText)
-            ImGui.TextColored(Theme.TextMuted, item.SourceDetail);
+        }
+    }
+
+    /// <summary>The icon of a currency: as high as the line of text it sits in.</summary>
+    private static float CurrencyIconSize => ImGui.GetTextLineHeight();
+
+    /// <summary>
+    /// A source with a price, cut as the currency setting asks: the text before the icon of the
+    /// currency (the detail and the amount, or the whole price when no icon is shown), whether
+    /// the icon is shown, and the name of the currency after it.
+    /// </summary>
+    private static (string Before, bool Icon, string After) PricedDetailParts(Collectable item, bool interactive)
+    {
+        var price = item.Price!;
+        var lead = item.SourceDetail.Length > 0 ? $"{item.SourceDetail} - " : string.Empty;
+
+        // A tooltip cannot be hovered: there, the name an icon would give on hover is written out.
+        var display = configuration.CurrencyDisplay;
+        if (display == CurrencyDisplay.Icon && !interactive)
+            display = CurrencyDisplay.Both;
+
+        return display == CurrencyDisplay.Name || price.IconId == 0
+            ? (lead + price.Text, false, string.Empty)
+            : (lead + price.Amount, true, display == CurrencyDisplay.Both ? price.Currency : string.Empty);
+    }
+
+    private static float PricedDetailWidth(Collectable item, bool interactive)
+    {
+        var (before, icon, after) = PricedDetailParts(item, interactive);
+        var width = ImGui.CalcTextSize(before).X;
+        if (icon)
+            width += DetailGap + CurrencyIconSize;
+        if (after.Length > 0)
+            width += DetailGap + ImGui.CalcTextSize(after).X;
+        return width;
+    }
+
+    /// <summary>The detail of a source, then its price: the amount, the icon of the currency, which gives its name when hovered, and that name where asked.</summary>
+    private static void DrawPricedDetail(Collectable item, bool interactive)
+    {
+        var (before, icon, after) = PricedDetailParts(item, interactive);
+        ImGui.TextColored(Theme.TextMuted, before);
+        if (!icon)
+            return;
+
+        ImGui.SameLine(0, DetailGap);
+        Icon(item.Price!.IconId, CurrencyIconSize, Vector4.One);
+        if (interactive && ImGui.IsItemHovered())
+            ImGui.SetTooltip(item.Price.Currency);
+
+        if (after.Length > 0)
+        {
+            ImGui.SameLine(0, DetailGap);
+            ImGui.TextColored(Theme.TextMuted, after);
+        }
     }
 
     /// <summary>
@@ -1440,8 +1563,66 @@ public sealed class MainWindow : Window
             ImGui.SetTooltip(Loc.TeleportTo(place.AetheryteName));
         }
 
-        if (clicked && !Teleporter.TryTeleport(place.AetheryteId))
+        if (clicked)
+            Teleport(place);
+    }
+
+    private static void Teleport(Place place)
+    {
+        if (!Teleporter.TryTeleport(place.AetheryteId))
             Plugin.Notifications.AddNotification(new Notification { Content = Loc.TeleporterNeeded, Type = NotificationType.Warning });
+    }
+
+    /// <summary>Opens the context menu of the item under the mouse when the right button is let go.</summary>
+    private void ContextMenuOnRightClick(Collectable item)
+    {
+        if (!ImGui.IsMouseReleased(ImGuiMouseButton.Right))
+            return;
+
+        contextItem = item;
+        openContextMenu = true;
+    }
+
+    /// <summary>
+    /// The menu a right click on an item opens: what can be done with it. Drawn once, by the
+    /// window: the lists draw only the rows on screen, and the menu outlives a scroll.
+    /// </summary>
+    private void DrawContextMenu()
+    {
+        if (openContextMenu)
+        {
+            ImGui.OpenPopup("##itemContext");
+            openContextMenu = false;
+        }
+
+        if (contextItem is not { } item)
+            return;
+
+        if (!ImGui.BeginPopup("##itemContext"))
+        {
+            contextItem = null;
+            return;
+        }
+
+        ImGui.TextColored(Theme.TextMuted, item.Name);
+        ImGui.Separator();
+
+        if (ImGui.MenuItem(Loc.CopyName))
+            ImGui.SetClipboardText(item.Name);
+
+        // Only what an item unlocks can be linked: the game links items, not mounts or emotes.
+        if (item.ItemId != 0 && ImGui.MenuItem(Loc.LinkInChat))
+            Plugin.ChatGui.Print(SeString.CreateItemLink(item.ItemId, false));
+
+        // One entry per aetheryte: several places often share theirs.
+        var aetherytes = new HashSet<uint>();
+        foreach (var place in item.Places)
+        {
+            if (place.AetheryteId != 0 && aetherytes.Add(place.AetheryteId) && ImGui.MenuItem($"{Loc.TeleportTo(place.AetheryteName)}###teleport{place.AetheryteId}"))
+                Teleport(place);
+        }
+
+        ImGui.EndPopup();
     }
 
     private static float ProgressBarWidth => 56 * Scale;
@@ -1491,6 +1672,9 @@ public sealed class MainWindow : Window
 
     /// <summary>Moves the text about to be drawn down, so it sits in the middle of the icon of its row.</summary>
     private static void CentredOnIcon(float offset) => ImGui.SetCursorPosY(ImGui.GetCursorPosY() + offset);
+
+    /// <summary>How wide the description runs in the tooltip before it wraps, before scaling.</summary>
+    private const float TooltipTextWidth = 340;
 
     private static void Tooltip(Collectable item)
     {

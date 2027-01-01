@@ -27,8 +27,26 @@ internal static class SourceFinder
         [28063] = SourceType.Skybuilders, // Skybuilders' Scrip
     };
 
-    // Below this id, a shop cost is an index into a currency table rather than a real item.
+    // Below this id, a shop cost is not an item but the number of a currency, which means
+    // something different for each kind of shop (SpecialShop.UseCurrencyType).
     private const uint FirstRealCostItem = 20;
+
+    // Shops whose cost numbers are those of the TomestonesItem sheet.
+    private const byte TomestoneShop = 4;
+
+    // Shops whose cost numbers are the ones below. The game has no sheet for these.
+    private const byte NumberedCurrencyShop = 16;
+
+    private static readonly Dictionary<uint, uint> NumberedCurrencies = new()
+    {
+        [1] = 28,    // Allagan Tomestone of Poetics
+        [2] = 33913, // Purple Crafters' Scrip
+        [4] = 33914, // Purple Gatherers' Scrip
+        [6] = 41784, // Orange Crafters' Scrip
+        [7] = 41785, // Orange Gatherers' Scrip
+    };
+
+    private const uint GilItem = 1;
 
     public static void Fill(CollectableCatalog catalog, IDataManager data, IPluginLog log)
     {
@@ -37,10 +55,18 @@ internal static class SourceFinder
         var items = data.GetExcelSheet<Item>();
 
         // The duty is the ContentFinderCondition row of a source that is a duty, 0 for any other source.
-        void Set(Collectable c, int priority, SourceType type, string detail, bool timeLimited = false, uint duty = 0)
+        void Set(Collectable c, int priority, SourceType type, string detail, bool timeLimited = false, uint duty = 0, Price? price = null, IReadOnlyList<Place>? places = null)
         {
             if (rank.TryGetValue(c, out var current) && current <= priority)
             {
+                // Sold in another shop of the same kind as well: the first one whose place is known is the one shown.
+                if (current == priority && places is { Count: > 0 } && c.Places.Count == 0 && c.SourceType == type && c.TimeLimited == timeLimited)
+                {
+                    c.SourceDetail = detail;
+                    c.Price = price;
+                    c.Places = places;
+                }
+
                 // Dropped in another duty as well: the first one stays the source shown, and it belongs to both.
                 if (current == priority && duty != 0 && c.SourceDuties.Count > 0 && !c.SourceDuties.Contains(duty))
                     c.SourceDuties = [.. c.SourceDuties, duty];
@@ -50,15 +76,21 @@ internal static class SourceFinder
             rank[c] = priority;
             c.SourceType = type;
             c.SourceDetail = detail;
+            c.Price = price;
+            c.Places = places ?? [];
             c.TimeLimited = timeLimited;
             c.SourceDuties = duty != 0 ? [duty] : [];
         }
 
-        void SetItem(uint itemId, int priority, SourceType type, string detail, bool timeLimited = false, uint duty = 0)
+        void SetItem(uint itemId, int priority, SourceType type, string detail, bool timeLimited = false, uint duty = 0, Price? price = null, IReadOnlyList<Place>? places = null)
         {
             foreach (var c in byItem[itemId])
-                Set(c, priority, type, detail, timeLimited, duty);
+                Set(c, priority, type, detail, timeLimited, duty, price, places);
         }
+
+        // Where the NPCs of the shops stand. Not needed until a shop sells a collectable.
+        CollectableCatalog.ShopLocator? shopLocator = null;
+        IReadOnlyList<Place> ShopPlaces(uint shopId) => (shopLocator ??= catalog.LocateShops()).Places(shopId);
 
         CollectableCatalog.Section(log, "achievement sources", () =>
         {
@@ -100,6 +132,21 @@ internal static class SourceFinder
 
         CollectableCatalog.Section(log, "special shop sources", () =>
         {
+            // The tomestones still in use have a number, the retired ones have 0.
+            var tomestones = new Dictionary<uint, uint>();
+            foreach (var row in data.GetExcelSheet<TomestonesItem>())
+            {
+                if (row.Tomestones.RowId != 0)
+                    tomestones[row.Tomestones.RowId] = row.Item.RowId;
+            }
+
+            // The item a cost is paid in, 0 when it is a currency number this does not know.
+            uint CostItem(uint costId, byte shopType)
+                => costId >= FirstRealCostItem ? costId
+                    : shopType == TomestoneShop ? tomestones.GetValueOrDefault(costId)
+                    : shopType == NumberedCurrencyShop ? NumberedCurrencies.GetValueOrDefault(costId)
+                    : 0;
+
             foreach (var shop in data.GetExcelSheet<SpecialShop>())
             {
                 var shopName = shop.Name.ExtractText();
@@ -114,22 +161,30 @@ internal static class SourceFinder
                             continue;
 
                         var type = seasonal ? SourceType.Event : SourceType.Purchase;
-                        var price = string.Empty;
+
+                        // The price has its currency when the cost is a known item. Otherwise only the amount is known.
+                        Price? price = null;
+                        var amount = string.Empty;
                         foreach (var cost in entry.ItemCosts)
                         {
                             if (cost.CurrencyCost == 0)
                                 continue;
 
-                            var costId = cost.ItemCost.RowId;
+                            var costId = CostItem(cost.ItemCost.RowId, shop.UseCurrencyType);
                             if (!seasonal && CurrencySources.TryGetValue(costId, out var currencyType))
                                 type = currencyType;
 
-                            var costName = costId >= FirstRealCostItem ? items.GetRowOrDefault(costId)?.Name.ExtractText() : null;
-                            price = string.IsNullOrEmpty(costName) ? Number(cost.CurrencyCost) : $"{Number(cost.CurrencyCost)} {costName}";
+                            amount = Number(cost.CurrencyCost);
+                            if (costId != 0 && items.GetRowOrDefault(costId) is { } currency && currency.Name.ExtractText() is { Length: > 0 } costName)
+                            {
+                                price = new Price(amount, costName, currency.Icon, $"{amount} {costName}");
+                                amount = string.Empty;
+                            }
+
                             break;
                         }
 
-                        SetItem(itemId, 30, type, Join(shopName, price), seasonal);
+                        SetItem(itemId, 30, type, Join(shopName, amount), seasonal, price: price, places: ShopPlaces(shop.RowId));
                     }
                 }
             }
@@ -138,6 +193,8 @@ internal static class SourceFinder
         CollectableCatalog.Section(log, "gil shop sources", () =>
         {
             var shops = data.GetExcelSheet<GilShop>();
+            var gil = items.GetRowOrDefault(GilItem);
+            var gilName = gil?.Name.ExtractText() is { Length: > 0 } name ? Loc.Capitalized(name) : "Gil";
             foreach (var shopItems in data.GetSubrowExcelSheet<GilShopItem>())
             {
                 var shop = shops.GetRowOrDefault(shopItems.RowId);
@@ -148,10 +205,9 @@ internal static class SourceFinder
                         continue;
 
                     var seasonal = shop is { FestivalId: not 0 };
-                    var price = items.GetRowOrDefault(itemId)?.PriceMid ?? 0;
-                    SetItem(
-                        itemId, 30, seasonal ? SourceType.Event : SourceType.Purchase,
-                        Join(shop?.Name.ExtractText() ?? string.Empty, price > 0 ? Loc.Gil(Number(price)) : string.Empty), seasonal);
+                    var cost = items.GetRowOrDefault(itemId)?.PriceMid ?? 0;
+                    var price = cost > 0 ? new Price(Number(cost), gilName, gil?.Icon ?? 0, Loc.Gil(Number(cost))) : null;
+                    SetItem(itemId, 30, seasonal ? SourceType.Event : SourceType.Purchase, shop?.Name.ExtractText() ?? string.Empty, seasonal, price: price, places: ShopPlaces(shopItems.RowId));
                 }
             }
         });
