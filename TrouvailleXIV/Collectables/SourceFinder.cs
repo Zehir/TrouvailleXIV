@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Linq;
 using Dalamud.Plugin.Services;
 using Lumina.Excel.Sheets;
+using TrouvailleXIV.Localization;
 
 namespace TrouvailleXIV.Collectables;
 
@@ -14,16 +15,16 @@ namespace TrouvailleXIV.Collectables;
 internal static class SourceFinder
 {
     // Currency items that say more about a shop than "Purchase" does.
-    private static readonly Dictionary<uint, string> CurrencySources = new()
+    private static readonly Dictionary<uint, SourceType> CurrencySources = new()
     {
-        [25] = SourceTypes.PvP,          // Wolf Mark
-        [36656] = SourceTypes.PvP,       // Trophy Crystal
-        [29] = SourceTypes.GoldSaucer,   // MGP
-        [27] = SourceTypes.Hunts,        // Allied Seal
-        [10307] = SourceTypes.Hunts,     // Centurio Seal
-        [26533] = SourceTypes.Hunts,     // Sack of Nuts
-        [26807] = SourceTypes.Fate,      // Bicolor Gemstone
-        [28063] = SourceTypes.Skybuilders, // Skybuilders' Scrip
+        [25] = SourceType.PvP,          // Wolf Mark
+        [36656] = SourceType.PvP,       // Trophy Crystal
+        [29] = SourceType.GoldSaucer,   // MGP
+        [27] = SourceType.Hunts,        // Allied Seal
+        [10307] = SourceType.Hunts,     // Centurio Seal
+        [26533] = SourceType.Hunts,     // Sack of Nuts
+        [26807] = SourceType.Fate,      // Bicolor Gemstone
+        [28063] = SourceType.Skybuilders, // Skybuilders' Scrip
     };
 
     // Below this id, a shop cost is an index into a currency table rather than a real item.
@@ -35,7 +36,7 @@ internal static class SourceFinder
         var rank = new Dictionary<Collectable, int>();
         var items = data.GetExcelSheet<Item>();
 
-        void Set(Collectable c, int priority, string type, string detail, bool timeLimited = false)
+        void Set(Collectable c, int priority, SourceType type, string detail, bool timeLimited = false)
         {
             if (rank.TryGetValue(c, out var current) && current <= priority)
                 return;
@@ -46,7 +47,7 @@ internal static class SourceFinder
             c.TimeLimited = timeLimited;
         }
 
-        void SetItem(uint itemId, int priority, string type, string detail, bool timeLimited = false)
+        void SetItem(uint itemId, int priority, SourceType type, string detail, bool timeLimited = false)
         {
             foreach (var c in byItem[itemId])
                 Set(c, priority, type, detail, timeLimited);
@@ -57,7 +58,7 @@ internal static class SourceFinder
             foreach (var row in data.GetExcelSheet<Achievement>())
             {
                 if (row.Item.RowId != 0 && byItem.Contains(row.Item.RowId))
-                    SetItem(row.Item.RowId, 10, SourceTypes.Achievement, row.Name.ExtractText());
+                    SetItem(row.Item.RowId, 10, SourceType.Achievement, row.Name.ExtractText());
             }
         });
 
@@ -71,7 +72,7 @@ internal static class SourceFinder
                     continue;
 
                 var seasonal = row.Festival.RowId != 0;
-                var type = seasonal ? SourceTypes.Event : SourceTypes.Quest;
+                var type = seasonal ? SourceType.Event : SourceType.Quest;
 
                 foreach (var reward in row.Reward)
                 {
@@ -105,7 +106,7 @@ internal static class SourceFinder
                         if (itemId == 0 || !byItem.Contains(itemId))
                             continue;
 
-                        var type = seasonal ? SourceTypes.Event : SourceTypes.Purchase;
+                        var type = seasonal ? SourceType.Event : SourceType.Purchase;
                         var price = string.Empty;
                         foreach (var cost in entry.ItemCosts)
                         {
@@ -142,8 +143,8 @@ internal static class SourceFinder
                     var seasonal = shop is { FestivalId: not 0 };
                     var price = items.GetRowOrDefault(itemId)?.PriceMid ?? 0;
                     SetItem(
-                        itemId, 30, seasonal ? SourceTypes.Event : SourceTypes.Purchase,
-                        Join(shop?.Name.ExtractText() ?? string.Empty, price > 0 ? $"{Number(price)} gil" : string.Empty), seasonal);
+                        itemId, 30, seasonal ? SourceType.Event : SourceType.Purchase,
+                        Join(shop?.Name.ExtractText() ?? string.Empty, price > 0 ? Loc.Gil(Number(price)) : string.Empty), seasonal);
                 }
             }
         });
@@ -154,7 +155,7 @@ internal static class SourceFinder
             {
                 var itemId = row.ItemResult.RowId;
                 if (itemId != 0 && byItem.Contains(itemId))
-                    SetItem(itemId, 40, SourceTypes.Crafting, row.CraftType.ValueNullable?.Name.ExtractText() ?? string.Empty);
+                    SetItem(itemId, 40, SourceType.Crafting, row.CraftType.ValueNullable?.Name.ExtractText() ?? string.Empty);
             }
         });
 
@@ -168,7 +169,7 @@ internal static class SourceFinder
             {
                 var hint = Clean(residents.GetRowOrDefault(card.Id)?.AcquisitionType.ValueNullable?.Text.ValueNullable?.Text.ExtractText() ?? string.Empty).TrimEnd(':');
                 if (hint.Length > 0)
-                    Set(card, 90, SourceTypes.Other, hint);
+                    Set(card, 90, SourceType.Other, hint);
             }
         });
     }

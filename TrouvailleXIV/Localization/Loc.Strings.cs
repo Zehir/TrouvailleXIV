@@ -1,0 +1,307 @@
+using LuminaSupplemental.Excel.Model;
+using TrouvailleXIV.Collectables;
+
+namespace TrouvailleXIV.Localization;
+
+/// <summary>
+/// The translation table. Every text is given as T(English, French, German, Japanese).
+/// To fix a translation, change it here; nothing else needs to follow.
+///
+/// Where the game has a term of its own (collection names, duty types, "Gold Saucer"...), the
+/// text uses it. Expansion and place names are not in this table: they are read from the game.
+///
+/// Dalamud's default font has no glyph for some characters: keep to plain quotes and hyphens,
+/// and avoid the French ligature "oe", typographic apostrophes and dashes.
+/// </summary>
+public static partial class Loc
+{
+    // ------------------------------------------------------------ plugin, settings
+
+    public static string CommandHelp => T(
+        "Open the TrouvailleXIV window.",
+        "Ouvre la fenêtre de TrouvailleXIV.",
+        "Öffnet das TrouvailleXIV-Fenster.",
+        "TrouvailleXIVのウィンドウを開きます。");
+
+    public static string Settings => T("Settings", "Paramètres", "Einstellungen", "設定");
+
+    public static string NoSettingsYet => T(
+        "No settings yet.",
+        "Aucun paramètre pour l'instant.",
+        "Noch keine Einstellungen.",
+        "設定項目はまだありません。");
+
+    // ------------------------------------------------------------ loading
+
+    public static string Loading => T(
+        "Loading collections...",
+        "Chargement des collections...",
+        "Sammlungen werden geladen...",
+        "コレクションを読み込み中...");
+
+    public static string LoadingFailed => T(
+        "Could not load the collections. See /xllog for details.",
+        "Impossible de charger les collections. Voir /xllog pour les détails.",
+        "Die Sammlungen konnten nicht geladen werden. Details unter /xllog.",
+        "コレクションを読み込めませんでした。詳細は /xllog で確認できます。");
+
+    // ------------------------------------------------------------ top bar
+
+    public static string SearchHint => T(
+        "Search all collections...",
+        "Rechercher dans toutes les collections...",
+        "Alle Sammlungen durchsuchen...",
+        "すべてのコレクションを検索...");
+
+    public static string ShowAll => T("All", "Tous", "Alle", "すべて");
+
+    public static string ShowOwned => T("Owned", "Obtenus", "Erhalten", "修得済み");
+
+    public static string ShowMissing => T("Missing", "Manquants", "Fehlend", "未修得");
+
+    public static string Reset => T("Reset", "Réinitialiser", "Zurücksetzen", "リセット");
+
+    public static string AllSources => T("All Sources", "Toutes les sources", "Alle Quellen", "すべての入手方法");
+
+    public static string AllExpansions => T("All Expansions", "Toutes les extensions", "Alle Erweiterungen", "すべての拡張パッケージ");
+
+    public static string AnyTradeability => T("Any Tradeability", "Échangeable ou non", "Handelbar oder nicht", "取引可否を問わない");
+
+    public static string OnlyTradeable => T("Only Tradeable", "Échangeables seulement", "Nur handelbar", "取引可のみ");
+
+    public static string OnlyUntradeable => T("Only Untradeable", "Non échangeables seulement", "Nur nicht handelbar", "取引不可のみ");
+
+    public static string AllCardTypes => T("All Types", "Tous les types", "Alle Typen", "すべてのタイプ");
+
+    public static string AllRarities => T("All Rarities", "Toutes les raretés", "Alle Seltenheiten", "すべてのレアリティ");
+
+    public static string Exclude => T("Exclude", "Exclure", "Ausschließen", "除外");
+
+    public static string ExcludeCount(int count) => $"{Exclude} ({count})";
+
+    public static string ExcludePremium => T("Premium", "Payant", "Kostenpflichtig", "有料");
+
+    public static string ExcludeTimeLimited => T("Time Limited", "Durée limitée", "Zeitlich begrenzt", "期間限定");
+
+    public static string ExcludeUnknownSource => T("Unknown source", "Source inconnue", "Unbekannte Quelle", "入手方法不明");
+
+    public static string LogInHint => T(
+        "Log in to see what you own.",
+        "Connectez-vous pour voir ce que vous possédez.",
+        "Logge dich ein, um deinen Besitz zu sehen.",
+        "ログインすると修得状況が表示されます。");
+
+    /// <summary>"Patch 7.2"; also used with "7.x" when an expansion has no name.</summary>
+    public static string PatchNumber(string number) => T($"Patch {number}", $"Patch {number}", $"Patch {number}", $"パッチ{number}");
+
+    public static string Stars(int stars) => T(
+        stars == 1 ? "1 star" : $"{stars} stars",
+        stars == 1 ? "1 étoile" : $"{stars} étoiles",
+        stars == 1 ? "1 Stern" : $"{stars} Sterne",
+        $"★{stars}");
+
+    // ------------------------------------------------------------ sidebar and overview
+
+    public static string Overview => T("Overview", "Vue d'ensemble", "Übersicht", "概要");
+
+    public static string CountOwned(int count) => T($"{count} owned", $"{count} obtenus", $"{count} erhalten", $"修得済み {count}");
+
+    public static string CountMissing(int count) => T($"{count} missing", $"{count} manquants", $"{count} fehlend", $"未修得 {count}");
+
+    public static string ItemsInCollections(int items, int collections) => T(
+        $"{items} items in {collections} collections",
+        $"{items} objets dans {collections} collections",
+        $"{items} Objekte in {collections} Sammlungen",
+        $"{collections}種類のコレクション、合計{items}件");
+
+    public static string ItemsMatchingFilters(int items) => T(
+        $"{items} items match the search and filters. Progress is measured on those only.",
+        $"{items} objets correspondent à la recherche et aux filtres. La progression ne porte que sur ceux-ci.",
+        $"{items} Objekte entsprechen der Suche und den Filtern. Der Fortschritt bezieht sich nur auf diese.",
+        $"検索とフィルターに一致するのは{items}件です。進行度はその範囲だけで計算されます。");
+
+    // ------------------------------------------------------------ one collection
+
+    public static string ShownAndCollected(int shown, int owned, int total) => T(
+        $"{shown} shown - {owned}/{total} collected",
+        $"{shown} affichés - {owned}/{total} obtenus",
+        $"{shown} angezeigt - {owned}/{total} gesammelt",
+        $"{shown}件表示 - {owned}/{total} 修得済み");
+
+    public static string ViewIcons => T("Icons", "Icônes", "Icons", "アイコン");
+
+    public static string ViewTable => T("Table", "Tableau", "Tabelle", "一覧");
+
+    public static string ViewBySource => T("By source", "Par source", "Nach Quelle", "入手方法別");
+
+    public static string NothingMatches => T(
+        "Nothing matches the search and filters.",
+        "Rien ne correspond à la recherche et aux filtres.",
+        "Nichts entspricht der Suche und den Filtern.",
+        "検索とフィルターに一致するものはありません。");
+
+    // Table columns.
+
+    public static string ColumnName => T("Name", "Nom", "Name", "名前");
+
+    public static string ColumnOwned => T("Owned", "Obtenu", "Erhalten", "修得");
+
+    public static string ColumnCardType => T("Type", "Type", "Typ", "タイプ");
+
+    public static string ColumnRarity => T("Rarity", "Rareté", "Seltenheit", "レアリティ");
+
+    public static string ColumnPatch => T("Patch", "Patch", "Patch", "パッチ");
+
+    public static string ColumnSource => T("Source", "Source", "Quelle", "入手方法");
+
+    public static string ColumnTradeable => T("Tradeable", "Échangeable", "Handelbar", "取引可");
+
+    public static string ColumnWhere => T("Where", "Obtention", "Bezugsquelle", "入手先");
+
+    public static string Yes => T("Yes", "Oui", "Ja", "○");
+
+    public static string SourceLimited(string source) => T($"{source} (limited)", $"{source} (limité)", $"{source} (begrenzt)", $"{source}（期間限定）");
+
+    public static string SourceGroup(string source, int owned, int total) => T(
+        $"{source} - {owned}/{total} collected",
+        $"{source} - {owned}/{total} obtenus",
+        $"{source} - {owned}/{total} gesammelt",
+        $"{source} - {owned}/{total} 修得済み");
+
+    // Tooltip.
+
+    public static string Owned => T("Owned", "Obtenu", "Erhalten", "修得済み");
+
+    public static string NotOwned => T("Not owned", "Non obtenu", "Nicht erhalten", "未修得");
+
+    public static string Tradeable => T("Tradeable", "Échangeable", "Handelbar", "取引可");
+
+    public static string NoLongerObtainable => T("No longer obtainable", "Ne peut plus être obtenu", "Nicht mehr erhältlich", "現在入手不可");
+
+    public static string TimeLimited => T("Time limited", "Durée limitée", "Zeitlich begrenzt", "期間限定");
+
+    // ------------------------------------------------------------ collections
+
+    public static string Collection(CollectionKind kind) => kind switch
+    {
+        CollectionKind.Mounts => T("Mounts", "Montures", "Reittiere", "マウント"),
+        CollectionKind.Minions => T("Minions", "Mascottes", "Begleiter", "ミニオン"),
+        CollectionKind.TripleTriadCards => T("Triple Triad Cards", "Cartes de Triple Triade", "Triple Triad-Karten", "トリプルトライアドカード"),
+        CollectionKind.Emotes => T("Emotes", "Emotes", "Emotes", "エモート"),
+        CollectionKind.Hairstyles => T("Hairstyles", "Coiffures", "Frisuren", "髪型"),
+        CollectionKind.OrchestrionRolls => T("Orchestrion Rolls", "Rouleaux d'orchestrion", "Notenrollen", "オーケストリオン譜"),
+        CollectionKind.FashionAccessories => T("Fashion Accessories", "Accessoires de mode", "Modeaccessoires", "ファッションアクセサリー"),
+        CollectionKind.Glasses => T("Glasses", "Accessoires de visage", "Gesichtsaccessoires", "フェイスアクセサリー"),
+        CollectionKind.Bardings => T("Bardings", "Bardes", "Rossharnische", "バード"),
+        CollectionKind.FramerKits => T("Framer's Kits", "L'Art du portrait", "Portraitmaterialien", "ポートレート教材"),
+        _ => kind.ToString(),
+    };
+
+    /// <summary>The type given to Triple Triad cards that have none.</summary>
+    public static string CardTypeNormal => T("Normal", "Normal", "Normal", "ノーマル");
+
+    // ------------------------------------------------------------ sources
+
+    public static string Source(SourceType type) => type switch
+    {
+        SourceType.Achievement => T("Achievement", "Haut fait", "Errungenschaft", "アチーブメント"),
+        SourceType.Bozja => T("Bozja", "Bozja", "Bozja", "ボズヤ"),
+        SourceType.Crafting => T("Crafting", "Artisanat", "Synthese", "製作"),
+        SourceType.DeepDungeon => T("Deep Dungeon", "Donjon sans fond", "Tiefes Gewölbe", "ディープダンジョン"),
+        SourceType.Dungeon => T("Dungeon", "Donjon", "Dungeon", "ダンジョン"),
+        SourceType.Duty => T("Duty", "Mission", "Inhalt", "コンテンツ"),
+        SourceType.Eureka => T("Eureka", "Eurêka", "Eureka", "エウレカ"),
+        SourceType.Event => T("Event", "Événement", "Ereignis", "イベント"),
+        SourceType.Fate => T("FATE", "ALÉA", "FATE", "F.A.T.E."),
+        SourceType.GoldSaucer => T("Gold Saucer", "Gold Saucer", "Gold Saucer", "ゴールドソーサー"),
+        SourceType.Hunts => T("Hunts", "Contrats de chasse", "Hohe Jagd", "モブハント"),
+        SourceType.OccultCrescent => T("Occult Crescent", "Île de Lunule", "Kreszentia", "クレセントアイル"),
+        SourceType.Other => T("Other", "Autre", "Sonstiges", "その他"),
+        SourceType.Premium => T("Premium", "Payant", "Kostenpflichtig", "有料"),
+        SourceType.Purchase => T("Purchase", "Achat", "Kauf", "購入"),
+        SourceType.PvP => T("PvP", "JcJ", "PvP", "PvP"),
+        SourceType.Quest => T("Quest", "Quête", "Auftrag", "クエスト"),
+        SourceType.Raid => T("Raid", "Raid", "Raid", "レイド"),
+        SourceType.Skybuilders => T("Skybuilders", "Azurée", "Himmelsstadt", "蒼天街"),
+        SourceType.TreasureHunt => T("Treasure Hunt", "Chasse aux trésors", "Schatzsuche", "トレジャーハント"),
+        SourceType.Trial => T("Trial", "Défi", "Prüfung", "討伐・討滅戦"),
+        SourceType.Venture => T("Venture", "Servant", "Unternehmung", "リテイナー"),
+        SourceType.Voyages => T("Voyages", "Expéditions", "Erkundungen", "ボイジャー"),
+        _ => T("Unknown", "Inconnu", "Unbekannt", "不明"),
+    };
+
+    // Source details: where exactly an item comes from.
+
+    public static string Gil(string amount) => T($"{amount} gil", $"{amount} gils", $"{amount} Gil", $"{amount}ギル");
+
+    public static string OnlineStore => T("Online Store", "Boutique en ligne", "Online Store", "オンラインストア");
+
+    public static string RetainerVenture => T("Retainer venture", "Tâche de servant", "Gehilfen-Unternehmung", "リテイナーベンチャー");
+
+    public static string SubmarineVoyage => T("Submarine voyage", "Expédition de sous-marin", "Tauchbooterkundung", "潜水艦ボイジャー");
+
+    public static string AirshipVoyage => T("Airship voyage", "Expédition d'aéronef", "Luftschifferkundung", "飛空艇ボイジャー");
+
+    public static string DroppedBy(string monster) => T($"Dropped by {monster}", $"Butin : {monster}", $"Beute: {monster}", $"ドロップ: {monster}");
+
+    public static string MonsterDrop => T("Monster drop", "Butin de monstre", "Monsterbeute", "モンスタードロップ");
+
+    /// <summary>A coffer found in Eureka or the Occult Crescent: "Eureka Pagos (Gold coffer)".</summary>
+    public static string FieldOpCoffer(FieldOpType type, FieldOpCofferType coffer)
+    {
+        var place = type switch
+        {
+            FieldOpType.Pagos => Place(2462, "Eureka Pagos"),
+            FieldOpType.Pyros => Place(2530, "Eureka Pyros"),
+            FieldOpType.Hydatos => Place(2545, "Eureka Hydatos"),
+            FieldOpType.OccultTreasure or FieldOpType.OccultPot or FieldOpType.OccultGoldenCoffer => Place(4932, "South Horn"),
+            FieldOpType.OccultNorthHornTreasure or FieldOpType.OccultNorthHornPot or FieldOpType.OccultNorthHornGoldenCoffer => Place(5577, "North Horn"),
+            _ => type.ToString(),
+        };
+
+        // The Occult Crescent has three kinds of finds; Eureka only has its coffers.
+        var find = type switch
+        {
+            FieldOpType.OccultTreasure or FieldOpType.OccultNorthHornTreasure => T("treasure", "trésor", "Schatz", "財宝"),
+            FieldOpType.OccultPot or FieldOpType.OccultNorthHornPot => T("pot", "pot", "Topf", "壺"),
+            FieldOpType.OccultGoldenCoffer or FieldOpType.OccultNorthHornGoldenCoffer => T("golden coffer", "coffre doré", "goldene Truhe", "黄金の宝箱"),
+            _ => string.Empty,
+        };
+
+        var tier = coffer switch
+        {
+            FieldOpCofferType.Bronze => T("Bronze coffer", "coffre en bronze", "Bronzetruhe", "銅の宝箱"),
+            FieldOpCofferType.Silver => T("Silver coffer", "coffre en argent", "Silbertruhe", "銀の宝箱"),
+            FieldOpCofferType.Gold => T("Gold coffer", "coffre en or", "Goldtruhe", "金の宝箱"),
+            _ => coffer.ToString(),
+        };
+
+        return find.Length > 0 ? $"{place}, {find} ({tier})" : $"{place} ({tier})";
+    }
+
+    /// <summary>How an item is obtained, for the sources the supplemental data set lists.</summary>
+    public static string Supplement(ItemSupplementSource source) => source switch
+    {
+        ItemSupplementSource.Desynth => T("Desynthesis", "Recyclage", "Materialverwertung", "アイテム分解"),
+        ItemSupplementSource.Reduction => T("Aetherial Reduction", "Éthérolyse", "Raffination", "精選"),
+        ItemSupplementSource.Loot => T("Loot", "Butin", "Beutegut", "戦利品"),
+        ItemSupplementSource.Gardening => T("Gardening", "Jardinage", "Gartenbau", "栽培"),
+        ItemSupplementSource.SkybuilderHandIn => T("Skybuilder hand-in", "Livraison à Azurée", "Lieferung an die Himmelsstadt", "蒼天街への納品"),
+        ItemSupplementSource.CardPacks => T("Card pack", "Pochette Triple Triade", "Boosterkarte", "トライアドパック"),
+        ItemSupplementSource.Coffer => T("Coffer", "Coffre", "Truhe", "宝箱"),
+        ItemSupplementSource.Logogram => T("Logogram", "Éclat Logos", "Logos-Splitter", "ロゴスシャード"),
+        ItemSupplementSource.PalaceOfTheDead => Place(1793, "The Palace of the Dead"),
+        ItemSupplementSource.HeavenOnHigh => Place(2775, "Heaven-on-High"),
+        ItemSupplementSource.EurekaOrthos => Place(2529, "Eureka Orthos"),
+        ItemSupplementSource.PilgrimsTraverse => Place(5277, "Pilgrim's Traverse"),
+        ItemSupplementSource.Anemos => Place(2414, "Eureka Anemos"),
+        ItemSupplementSource.Pagos => Place(2462, "Eureka Pagos"),
+        ItemSupplementSource.Pyros => Place(2530, "Eureka Pyros"),
+        ItemSupplementSource.Hydatos => Place(2545, "Eureka Hydatos"),
+        ItemSupplementSource.Bozja => Place(3534, "Bozjan Southern Front"),
+        ItemSupplementSource.Oizys => Place(5406, "Oizys"),
+        ItemSupplementSource.Auxesia => Place(5551, "Auxesia"),
+        ItemSupplementSource.Unknown => Source(SourceType.Unknown),
+        _ => source.ToString(),
+    };
+}

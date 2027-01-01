@@ -9,6 +9,7 @@ using Dalamud.Interface.Textures;
 using Dalamud.Interface.Utility;
 using Dalamud.Interface.Windowing;
 using TrouvailleXIV.Collectables;
+using TrouvailleXIV.Localization;
 
 namespace TrouvailleXIV.Windows;
 
@@ -75,7 +76,7 @@ public sealed class MainWindow : Window
     // Search and filters. They apply to every list in the window.
     private string search = string.Empty;
     private Show show = Show.All;
-    private string? source;
+    private SourceType? source;
     private Trade trade = Trade.Any;
     private int expansion;
     private string? cardType;
@@ -112,13 +113,13 @@ public sealed class MainWindow : Window
     {
         if (!loading.IsCompleted)
         {
-            ImGui.TextUnformatted("Loading collections...");
+            ImGui.TextUnformatted(Loc.Loading);
             return;
         }
 
         if (loading.IsFaulted)
         {
-            ImGui.TextUnformatted("Could not load the collections. See /xllog for details.");
+            ImGui.TextUnformatted(Loc.LoadingFailed);
             return;
         }
 
@@ -130,8 +131,9 @@ public sealed class MainWindow : Window
         DrawTopBar(catalog);
         ImGui.Separator();
 
-        if (ImGui.BeginChild("##sidebar", new Vector2(230 * Scale, 0)))
-            DrawSidebar();
+        var sidebar = SidebarEntries();
+        if (ImGui.BeginChild("##sidebar", new Vector2(SidebarWidth(sidebar), 0)))
+            DrawSidebar(sidebar);
         ImGui.EndChild();
 
         ImGui.SameLine();
@@ -213,7 +215,7 @@ public sealed class MainWindow : Window
             return false;
         if (excludeTimeLimited && c.TimeLimited)
             return false;
-        if (excludeUnknown && c.SourceType == SourceTypes.Unknown)
+        if (excludeUnknown && c.SourceType == SourceType.Unknown)
             return false;
         if (search.Length > 0 && !c.Name.Contains(search, StringComparison.OrdinalIgnoreCase))
             return false;
@@ -261,13 +263,13 @@ public sealed class MainWindow : Window
         Comparison<Collectable> compare = sortKey switch
         {
             SortKey.Owned => (a, b) => b.Owned.CompareTo(a.Owned),
-            SortKey.CardType => (a, b) => string.Compare(a.CardType, b.CardType, StringComparison.CurrentCultureIgnoreCase),
+            SortKey.CardType => (a, b) => Loc.Comparer.Compare(a.CardType, b.CardType),
             SortKey.CardStars => (a, b) => a.CardStars.CompareTo(b.CardStars),
             SortKey.Patch => (a, b) => (a.Patch ?? 0).CompareTo(b.Patch ?? 0),
-            SortKey.Source => (a, b) => string.Compare(a.SourceType, b.SourceType, StringComparison.CurrentCultureIgnoreCase),
+            SortKey.Source => (a, b) => Loc.Comparer.Compare(Loc.Source(a.SourceType), Loc.Source(b.SourceType)),
             SortKey.Tradeable => (a, b) => b.Tradeable.CompareTo(a.Tradeable),
-            SortKey.Where => (a, b) => string.Compare(a.SourceDetail, b.SourceDetail, StringComparison.CurrentCultureIgnoreCase),
-            _ => (a, b) => string.Compare(a.Name, b.Name, StringComparison.CurrentCultureIgnoreCase),
+            SortKey.Where => (a, b) => Loc.Comparer.Compare(a.SourceDetail, b.SourceDetail),
+            _ => (a, b) => Loc.Comparer.Compare(a.Name, b.Name),
         };
 
         var list = slices[kind].Visible;
@@ -298,15 +300,16 @@ public sealed class MainWindow : Window
         var padding = ImGui.GetStyle().FramePadding.X * 2;
         float ButtonWidth(string label) => ImGui.CalcTextSize(label).X + padding;
 
-        var buttons = ButtonWidth("All") + ButtonWidth("Owned") + ButtonWidth("Missing") + ButtonWidth("Reset") + (spacing * 4);
+        // Widths follow the texts: translated labels are often longer than the English ones.
+        var buttons = Enum.GetValues<Show>().Sum(option => ButtonWidth(ShowLabel(option))) + ButtonWidth(Loc.Reset) + (spacing * 4);
         ImGui.SetNextItemWidth(Math.Max(120 * Scale, ImGui.GetContentRegionAvail().X - buttons));
-        if (ImGui.InputTextWithHint("##search", "Search all collections...", ref search, 100))
+        if (ImGui.InputTextWithHint("##search", Loc.SearchHint, ref search, 100))
             dirty = true;
 
         foreach (var option in Enum.GetValues<Show>())
         {
             ImGui.SameLine();
-            if (ToggleButton(option.ToString(), show == option))
+            if (ToggleButton(ShowLabel(option), $"show{option}", show == option))
             {
                 show = option;
                 dirty = true;
@@ -316,30 +319,37 @@ public sealed class MainWindow : Window
         if (HasActiveFilters)
         {
             ImGui.SameLine();
-            if (ImGui.Button("Reset"))
+            if (ImGui.Button($"{Loc.Reset}###reset"))
                 ResetFilters();
         }
 
-        // Second line: the filters.
-        ImGui.SetNextItemWidth(150 * Scale);
-        if (ImGui.BeginCombo("##source", source ?? "All Sources"))
+        // Second line: the filters. Each one is as wide as its longest option, and goes to the
+        // next line when the window is too narrow for it.
+        ImGui.SetNextItemWidth(ComboWidth(catalog.SourceTypesPresent.Select(Loc.Source).Append(Loc.AllSources)));
+        if (ImGui.BeginCombo("##source", source is { } current ? Loc.Source(current) : Loc.AllSources))
         {
-            if (ImGui.Selectable("All Sources", source == null))
-                SetFilter(ref source, null);
+            if (ImGui.Selectable(Loc.AllSources, source == null))
+            {
+                source = null;
+                dirty = true;
+            }
+
             foreach (var type in catalog.SourceTypesPresent)
             {
-                if (ImGui.Selectable(type, source == type))
-                    SetFilter(ref source, type);
+                if (ImGui.Selectable($"{Loc.Source(type)}###{type}", source == type))
+                {
+                    source = type;
+                    dirty = true;
+                }
             }
 
             ImGui.EndCombo();
         }
 
-        ImGui.SameLine();
-        ImGui.SetNextItemWidth(170 * Scale);
-        if (ImGui.BeginCombo("##expansion", expansion == 0 ? "All Expansions" : ExpansionLabel(expansion)))
+        NextFilter(ComboWidth(catalog.ExpansionsPresent.Select(Loc.Expansion).Append(Loc.AllExpansions)));
+        if (ImGui.BeginCombo("##expansion", expansion == 0 ? Loc.AllExpansions : Loc.Expansion(expansion)))
         {
-            if (ImGui.Selectable("All Expansions", expansion == 0))
+            if (ImGui.Selectable(Loc.AllExpansions, expansion == 0))
             {
                 expansion = 0;
                 dirty = true;
@@ -347,7 +357,7 @@ public sealed class MainWindow : Window
 
             foreach (var option in catalog.ExpansionsPresent)
             {
-                if (ImGui.Selectable(ExpansionLabel(option), expansion == option))
+                if (ImGui.Selectable(Loc.Expansion(option), expansion == option))
                 {
                     expansion = option;
                     dirty = true;
@@ -357,8 +367,7 @@ public sealed class MainWindow : Window
             ImGui.EndCombo();
         }
 
-        ImGui.SameLine();
-        ImGui.SetNextItemWidth(150 * Scale);
+        NextFilter(ComboWidth(Enum.GetValues<Trade>().Select(TradeLabel)));
         if (ImGui.BeginCombo("##trade", TradeLabel(trade)))
         {
             foreach (var option in Enum.GetValues<Trade>())
@@ -375,11 +384,10 @@ public sealed class MainWindow : Window
 
         if (selected == CollectionKind.TripleTriadCards)
         {
-            ImGui.SameLine();
-            ImGui.SetNextItemWidth(110 * Scale);
-            if (ImGui.BeginCombo("##cardType", cardType ?? "All Types"))
+            NextFilter(ComboWidth(catalog.CardTypesPresent.Append(Loc.AllCardTypes)));
+            if (ImGui.BeginCombo("##cardType", cardType ?? Loc.AllCardTypes))
             {
-                if (ImGui.Selectable("All Types", cardType == null))
+                if (ImGui.Selectable(Loc.AllCardTypes, cardType == null))
                     SetFilter(ref cardType, null);
                 foreach (var type in catalog.CardTypesPresent)
                 {
@@ -390,11 +398,10 @@ public sealed class MainWindow : Window
                 ImGui.EndCombo();
             }
 
-            ImGui.SameLine();
-            ImGui.SetNextItemWidth(110 * Scale);
-            if (ImGui.BeginCombo("##cardStars", cardStars == 0 ? "All Rarities" : StarsLabel(cardStars)))
+            NextFilter(ComboWidth(Enumerable.Range(1, 5).Select(Loc.Stars).Append(Loc.AllRarities)));
+            if (ImGui.BeginCombo("##cardStars", cardStars == 0 ? Loc.AllRarities : Loc.Stars(cardStars)))
             {
-                if (ImGui.Selectable("All Rarities", cardStars == 0))
+                if (ImGui.Selectable(Loc.AllRarities, cardStars == 0))
                 {
                     cardStars = 0;
                     dirty = true;
@@ -402,7 +409,7 @@ public sealed class MainWindow : Window
 
                 for (var stars = 5; stars >= 1; stars--)
                 {
-                    if (ImGui.Selectable(StarsLabel(stars), cardStars == stars))
+                    if (ImGui.Selectable(Loc.Stars(stars), cardStars == stars))
                     {
                         cardStars = stars;
                         dirty = true;
@@ -413,24 +420,37 @@ public sealed class MainWindow : Window
             }
         }
 
-        ImGui.SameLine();
-        ImGui.SetNextItemWidth(130 * Scale);
-        if (ImGui.BeginCombo("##exclude", ExcludeCount > 0 ? $"Exclude ({ExcludeCount})" : "Exclude"))
+        NextFilter(ComboWidth([Loc.ExcludeCount(3)]));
+        if (ImGui.BeginCombo("##exclude", ExcludeCount > 0 ? Loc.ExcludeCount(ExcludeCount) : Loc.Exclude))
         {
-            if (ImGui.Checkbox("Premium", ref excludePremium))
+            if (ImGui.Checkbox($"{Loc.ExcludePremium}###premium", ref excludePremium))
                 dirty = true;
-            if (ImGui.Checkbox("Time Limited", ref excludeTimeLimited))
+            if (ImGui.Checkbox($"{Loc.ExcludeTimeLimited}###timeLimited", ref excludeTimeLimited))
                 dirty = true;
-            if (ImGui.Checkbox("Unknown source", ref excludeUnknown))
+            if (ImGui.Checkbox($"{Loc.ExcludeUnknownSource}###unknown", ref excludeUnknown))
                 dirty = true;
             ImGui.EndCombo();
         }
 
         if (!Plugin.ClientState.IsLoggedIn)
         {
-            ImGui.SameLine();
-            ImGui.TextDisabled("Log in to see what you own.");
+            NextFilter(ImGui.CalcTextSize(Loc.LogInHint).X, isCombo: false);
+            ImGui.TextDisabled(Loc.LogInHint);
         }
+    }
+
+    /// <summary>The width a combo needs to show the longest of its options without cutting it.</summary>
+    private static float ComboWidth(IEnumerable<string> options)
+        => options.Max(option => ImGui.CalcTextSize(option).X) + (ImGui.GetStyle().FramePadding.X * 2) + ImGui.GetFrameHeight();
+
+    /// <summary>Places the next filter after the previous one, or on a new line when it does not fit.</summary>
+    private static void NextFilter(float width, bool isCombo = true)
+    {
+        ImGui.SameLine();
+        if (ImGui.GetContentRegionAvail().X < width)
+            ImGui.NewLine();
+        if (isCombo)
+            ImGui.SetNextItemWidth(width);
     }
 
     private void SetFilter(ref string? field, string? value)
@@ -441,31 +461,26 @@ public sealed class MainWindow : Window
 
     private static string TradeLabel(Trade option) => option switch
     {
-        Trade.Tradeable => "Only Tradeable",
-        Trade.Untradeable => "Only Untradeable",
-        _ => "Any Tradeability",
+        Trade.Tradeable => Loc.OnlyTradeable,
+        Trade.Untradeable => Loc.OnlyUntradeable,
+        _ => Loc.AnyTradeability,
     };
 
-    private static string ExpansionLabel(int value) => value switch
+    private static string ShowLabel(Show option) => option switch
     {
-        2 => "A Realm Reborn (2.x)",
-        3 => "Heavensward (3.x)",
-        4 => "Stormblood (4.x)",
-        5 => "Shadowbringers (5.x)",
-        6 => "Endwalker (6.x)",
-        7 => "Dawntrail (7.x)",
-        _ => $"Patch {value}.x",
+        Show.Owned => Loc.ShowOwned,
+        Show.Missing => Loc.ShowMissing,
+        _ => Loc.ShowAll,
     };
 
     private static string PatchLabel(decimal? patch) => patch?.ToString("0.0#", System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty;
 
-    private static string StarsLabel(int stars) => stars == 1 ? "1 star" : $"{stars} stars";
-
-    private static bool ToggleButton(string label, bool active)
+    /// <summary>The id keeps the button's identity apart from its label, which changes with the language.</summary>
+    private static bool ToggleButton(string label, string id, bool active)
     {
         if (active)
             ImGui.PushStyleColor(ImGuiCol.Button, ImGui.GetStyle().Colors[(int)ImGuiCol.ButtonActive]);
-        var clicked = ImGui.Button(label);
+        var clicked = ImGui.Button($"{label}###{id}");
         if (active)
             ImGui.PopStyleColor();
         return clicked;
@@ -473,18 +488,46 @@ public sealed class MainWindow : Window
 
     // ---------------------------------------------------------------- sidebar
 
-    private void DrawSidebar()
+    /// <summary>The sidebar's lines: the overview (no kind), then one per collection.</summary>
+    private List<(CollectionKind? Kind, string Label, string Count)> SidebarEntries()
     {
         var owned = slices.Values.Sum(s => s.Owned);
         var total = slices.Values.Sum(s => s.Total);
-        if (SidebarEntry(OverviewIcon, "Overview", $"{Percent(owned, total)}%", Fraction(owned, total), selected == null, false))
-            Select(null);
+        var entries = new List<(CollectionKind? Kind, string Label, string Count)> { (null, Loc.Overview, $"{Percent(owned, total)}%") };
 
         foreach (var kind in CollectableCatalog.Kinds)
         {
             var slice = slices[kind];
-            var count = show == Show.All ? $"{slice.Owned}/{slice.Total}" : $"{slice.Visible.Count} {show.ToString().ToLowerInvariant()}";
-            if (SidebarEntry(KindIcon(kind), kind.DisplayName(), count, Fraction(slice.Owned, slice.Total), selected == kind, slice.Visible.Count == 0))
+            var count = show switch
+            {
+                Show.Owned => Loc.CountOwned(slice.Visible.Count),
+                Show.Missing => Loc.CountMissing(slice.Visible.Count),
+                _ => $"{slice.Owned}/{slice.Total}",
+            };
+            entries.Add((kind, Loc.Collection(kind), count));
+        }
+
+        return entries;
+    }
+
+    /// <summary>Wide enough for the icon, the longest name and its count side by side, whatever the language.</summary>
+    private static float SidebarWidth(List<(CollectionKind? Kind, string Label, string Count)> entries)
+    {
+        var pad = 4 * Scale;
+        var icon = ImGui.GetTextLineHeight() + (4 * Scale) + pad; // as in SidebarEntry
+        var text = entries.Max(e => ImGui.CalcTextSize(e.Label).X + ImGui.CalcTextSize(e.Count).X);
+        return Math.Max(230 * Scale, icon + text + (pad * 3) + (ImGui.GetStyle().ItemSpacing.X * 2));
+    }
+
+    private void DrawSidebar(List<(CollectionKind? Kind, string Label, string Count)> entries)
+    {
+        foreach (var (kind, label, count) in entries)
+        {
+            var owned = kind is { } k ? slices[k].Owned : slices.Values.Sum(s => s.Owned);
+            var total = kind is { } t ? slices[t].Total : slices.Values.Sum(s => s.Total);
+            var dimmed = kind is { } d && slices[d].Visible.Count == 0;
+            var icon = kind is { } i ? KindIcon(i) : OverviewIcon;
+            if (SidebarEntry(icon, label, count, kind?.ToString() ?? "overview", Fraction(owned, total), selected == kind, dimmed))
                 Select(kind);
         }
     }
@@ -495,7 +538,7 @@ public sealed class MainWindow : Window
         dirty = true;
     }
 
-    private static bool SidebarEntry(uint icon, string label, string count, float fraction, bool active, bool dimmed)
+    private static bool SidebarEntry(uint icon, string label, string count, string id, float fraction, bool active, bool dimmed)
     {
         var pad = 4 * Scale;
         var barHeight = 4 * Scale;
@@ -508,7 +551,7 @@ public sealed class MainWindow : Window
         if (dimmed)
             ImGui.PushStyleVar(ImGuiStyleVar.Alpha, ImGui.GetStyle().Alpha * 0.4f);
 
-        var clicked = ImGui.Selectable($"##{label}", active, ImGuiSelectableFlags.None, new Vector2(width, height));
+        var clicked = ImGui.Selectable($"##{id}", active, ImGuiSelectableFlags.None, new Vector2(width, height));
 
         var draw = ImGui.GetWindowDrawList();
         var countSize = ImGui.CalcTextSize(count);
@@ -535,15 +578,19 @@ public sealed class MainWindow : Window
     {
         var total = slices.Values.Sum(s => s.Total);
         ImGui.TextDisabled(HasActiveFilters
-            ? $"{total} items match the search and filters. Progress is measured on those only."
-            : $"{total} items in {CollectableCatalog.Kinds.Length} collections");
+            ? Loc.ItemsMatchingFilters(total)
+            : Loc.ItemsInCollections(total, CollectableCatalog.Kinds.Length));
 
         var spacing = ImGui.GetStyle().ItemSpacing.X;
         var available = ImGui.GetContentRegionAvail().X;
-        var columns = Math.Max(1, (int)((available + spacing) / ((250 * Scale) + spacing)));
-        var tileWidth = (available - (spacing * (columns - 1))) / columns;
         var tileHeight = (ImGui.GetTextLineHeightWithSpacing() * 3) + (ImGui.GetStyle().WindowPadding.Y * 2) + (6 * Scale);
         var tileIcon = tileHeight - (ImGui.GetStyle().WindowPadding.Y * 2);
+
+        // A tile must hold its icon, then the longest collection name and its percentage on one line.
+        var widestName = CollectableCatalog.Kinds.Max(kind => ImGui.CalcTextSize(Loc.Collection(kind)).X);
+        var minTileWidth = Math.Max(250 * Scale, tileIcon + widestName + ImGui.CalcTextSize("100%").X + (spacing * 3) + (ImGui.GetStyle().WindowPadding.X * 2));
+        var columns = Math.Max(1, (int)((available + spacing) / (minTileWidth + spacing)));
+        var tileWidth = (available - (spacing * (columns - 1))) / columns;
 
         var index = 0;
         foreach (var kind in CollectableCatalog.Kinds)
@@ -561,13 +608,13 @@ public sealed class MainWindow : Window
                 Icon(KindIcon(kind), tileIcon, Vector4.One);
                 ImGui.SameLine();
                 ImGui.BeginGroup();
-                ImGui.TextUnformatted(kind.DisplayName());
+                ImGui.TextUnformatted(Loc.Collection(kind));
                 RightAligned($"{Percent(slice.Owned, slice.Total)}%");
                 ImGui.PushStyleColor(ImGuiCol.PlotHistogram, BarColor);
                 ImGui.ProgressBar(Fraction(slice.Owned, slice.Total), new Vector2(-1, 6 * Scale), string.Empty);
                 ImGui.PopStyleColor();
                 ImGui.TextDisabled($"{slice.Owned} / {slice.Total}");
-                RightAligned(show == Show.Owned ? $"{slice.Owned} owned" : $"{slice.Total - slice.Owned} missing", true);
+                RightAligned(show == Show.Owned ? Loc.CountOwned(slice.Owned) : Loc.CountMissing(slice.Total - slice.Owned), true);
                 ImGui.EndGroup();
             }
 
@@ -604,26 +651,33 @@ public sealed class MainWindow : Window
         Icon(KindIcon(kind), ImGui.GetFrameHeight(), Vector4.One);
         ImGui.SameLine();
         ImGui.AlignTextToFramePadding();
-        ImGui.TextUnformatted(kind.DisplayName());
+        ImGui.TextUnformatted(Loc.Collection(kind));
         ImGui.SameLine();
-        ImGui.TextDisabled($"{shown} shown - {slice.Owned}/{slice.Total} collected");
+        ImGui.TextDisabled(Loc.ShownAndCollected(shown, slice.Owned, slice.Total));
 
         var padding = ImGui.GetStyle().FramePadding.X * 2;
         var spacing = ImGui.GetStyle().ItemSpacing.X;
-        var buttons = ImGui.CalcTextSize("Icons").X + ImGui.CalcTextSize("Table").X + ImGui.CalcTextSize("By source").X + (padding * 3) + (spacing * 2);
-        ImGui.SameLine(Math.Max(ImGui.GetCursorPosX(), ImGui.GetWindowContentRegionMax().X - buttons));
-        if (ToggleButton("Icons", view == View.Icons))
+        var buttons = ImGui.CalcTextSize(Loc.ViewIcons).X + ImGui.CalcTextSize(Loc.ViewTable).X + ImGui.CalcTextSize(Loc.ViewBySource).X + (padding * 3) + (spacing * 2);
+
+        // Right-aligned on the title's line, or on a line of their own when the title leaves no room.
+        ImGui.SameLine();
+        if (ImGui.GetContentRegionAvail().X < buttons)
+            ImGui.NewLine();
+        else
+            ImGui.SetCursorPosX(ImGui.GetWindowContentRegionMax().X - buttons);
+
+        if (ToggleButton(Loc.ViewIcons, "viewIcons", view == View.Icons))
             SetView(View.Icons);
         ImGui.SameLine();
-        if (ToggleButton("Table", view == View.Table))
+        if (ToggleButton(Loc.ViewTable, "viewTable", view == View.Table))
             SetView(View.Table);
         ImGui.SameLine();
-        if (ToggleButton("By source", view == View.BySource))
+        if (ToggleButton(Loc.ViewBySource, "viewBySource", view == View.BySource))
             SetView(View.BySource);
 
         if (shown == 0)
         {
-            ImGui.TextDisabled("Nothing matches the search and filters.");
+            ImGui.TextDisabled(Loc.NothingMatches);
             return;
         }
 
@@ -694,18 +748,18 @@ public sealed class MainWindow : Window
         var iconSize = 28 * IconScale;
         ImGui.TableSetupScrollFreeze(0, 1);
         ImGui.TableSetupColumn("##icon", ImGuiTableColumnFlags.WidthFixed | ImGuiTableColumnFlags.NoSort | ImGuiTableColumnFlags.NoResize, iconSize);
-        ImGui.TableSetupColumn("Name", ImGuiTableColumnFlags.WidthStretch | ImGuiTableColumnFlags.DefaultSort, 2f, (uint)SortKey.Name);
-        ImGui.TableSetupColumn("Owned", ImGuiTableColumnFlags.WidthFixed, 0f, (uint)SortKey.Owned);
+        ImGui.TableSetupColumn($"{Loc.ColumnName}###name", ImGuiTableColumnFlags.WidthStretch | ImGuiTableColumnFlags.DefaultSort, 2f, (uint)SortKey.Name);
+        ImGui.TableSetupColumn($"{Loc.ColumnOwned}###owned", ImGuiTableColumnFlags.WidthFixed, 0f, (uint)SortKey.Owned);
         if (cards)
         {
-            ImGui.TableSetupColumn("Type", ImGuiTableColumnFlags.WidthFixed, 0f, (uint)SortKey.CardType);
-            ImGui.TableSetupColumn("Rarity", ImGuiTableColumnFlags.WidthFixed, 0f, (uint)SortKey.CardStars);
+            ImGui.TableSetupColumn($"{Loc.ColumnCardType}###cardType", ImGuiTableColumnFlags.WidthFixed, 0f, (uint)SortKey.CardType);
+            ImGui.TableSetupColumn($"{Loc.ColumnRarity}###rarity", ImGuiTableColumnFlags.WidthFixed, 0f, (uint)SortKey.CardStars);
         }
 
-        ImGui.TableSetupColumn("Patch", ImGuiTableColumnFlags.WidthFixed, 0f, (uint)SortKey.Patch);
-        ImGui.TableSetupColumn("Source", ImGuiTableColumnFlags.WidthFixed, 0f, (uint)SortKey.Source);
-        ImGui.TableSetupColumn("Tradeable", ImGuiTableColumnFlags.WidthFixed, 0f, (uint)SortKey.Tradeable);
-        ImGui.TableSetupColumn("Where", ImGuiTableColumnFlags.WidthStretch, 3f, (uint)SortKey.Where);
+        ImGui.TableSetupColumn($"{Loc.ColumnPatch}###patch", ImGuiTableColumnFlags.WidthFixed, 0f, (uint)SortKey.Patch);
+        ImGui.TableSetupColumn($"{Loc.ColumnSource}###source", ImGuiTableColumnFlags.WidthFixed, 0f, (uint)SortKey.Source);
+        ImGui.TableSetupColumn($"{Loc.ColumnTradeable}###tradeable", ImGuiTableColumnFlags.WidthFixed, 0f, (uint)SortKey.Tradeable);
+        ImGui.TableSetupColumn($"{Loc.ColumnWhere}###where", ImGuiTableColumnFlags.WidthStretch, 3f, (uint)SortKey.Where);
         ImGui.TableHeadersRow();
 
         var specs = ImGui.TableGetSortSpecs();
@@ -735,7 +789,7 @@ public sealed class MainWindow : Window
             ImGui.TableNextColumn();
             CentredOnIcon(textOffset);
             if (item.Owned)
-                ImGui.TextColored(OwnedColor, "Yes");
+                ImGui.TextColored(OwnedColor, Loc.Yes);
 
             if (cards)
             {
@@ -753,12 +807,12 @@ public sealed class MainWindow : Window
 
             ImGui.TableNextColumn();
             CentredOnIcon(textOffset);
-            ImGui.TextUnformatted(item.TimeLimited ? $"{item.SourceType} (limited)" : item.SourceType);
+            ImGui.TextUnformatted(item.TimeLimited ? Loc.SourceLimited(Loc.Source(item.SourceType)) : Loc.Source(item.SourceType));
 
             ImGui.TableNextColumn();
             CentredOnIcon(textOffset);
             if (item.Tradeable)
-                ImGui.TextUnformatted("Yes");
+                ImGui.TextUnformatted(Loc.Yes);
 
             ImGui.TableNextColumn();
             CentredOnIcon(textOffset);
@@ -780,7 +834,7 @@ public sealed class MainWindow : Window
         var groups = items.GroupBy(c => c.SourceType).OrderByDescending(g => g.Count());
         foreach (var group in groups)
         {
-            if (!ImGui.CollapsingHeader($"{group.Key} - {group.Count(c => c.Owned)}/{group.Count()} collected###{group.Key}", ImGuiTreeNodeFlags.DefaultOpen))
+            if (!ImGui.CollapsingHeader($"{Loc.SourceGroup(Loc.Source(group.Key), group.Count(c => c.Owned), group.Count())}###{group.Key}", ImGuiTreeNodeFlags.DefaultOpen))
                 continue;
 
             foreach (var item in group)
@@ -830,21 +884,21 @@ public sealed class MainWindow : Window
         ImGui.BeginTooltip();
         ImGui.TextUnformatted(item.Name);
         if (item.Owned)
-            ImGui.TextColored(OwnedColor, "Owned");
+            ImGui.TextColored(OwnedColor, Loc.Owned);
         else
-            ImGui.TextColored(MissingColor, "Not owned");
+            ImGui.TextColored(MissingColor, Loc.NotOwned);
 
-        ImGui.TextDisabled(item.SourceDetail.Length > 0 ? $"{item.SourceType} - {item.SourceDetail}" : item.SourceType);
+        ImGui.TextDisabled(item.SourceDetail.Length > 0 ? $"{Loc.Source(item.SourceType)} - {item.SourceDetail}" : Loc.Source(item.SourceType));
         if (item.CardStars > 0)
-            ImGui.TextDisabled($"{item.CardType}, {StarsLabel(item.CardStars)}");
+            ImGui.TextDisabled($"{item.CardType}, {Loc.Stars(item.CardStars)}");
         if (item.Patch != null)
-            ImGui.TextDisabled($"Patch {PatchLabel(item.Patch)}");
+            ImGui.TextDisabled(Loc.PatchNumber(PatchLabel(item.Patch)));
         if (item.Tradeable)
-            ImGui.TextDisabled("Tradeable");
+            ImGui.TextDisabled(Loc.Tradeable);
         if (item.Unobtainable)
-            ImGui.TextDisabled("No longer obtainable");
+            ImGui.TextDisabled(Loc.NoLongerObtainable);
         if (item.TimeLimited)
-            ImGui.TextDisabled("Time limited");
+            ImGui.TextDisabled(Loc.TimeLimited);
         ImGui.EndTooltip();
     }
 
