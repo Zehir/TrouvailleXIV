@@ -96,6 +96,7 @@ public sealed class MainWindow : Window
     // The kinds whose entries earn a currency of their own, and those with vendors: a column each.
     private IReadOnlySet<CollectionKind> kindsWithCurrency = new HashSet<CollectionKind>();
     private IReadOnlySet<CollectionKind> kindsWithVendors = new HashSet<CollectionKind>();
+    private IReadOnlySet<CollectionKind> kindsWithSources = new HashSet<CollectionKind>();
     private IReadOnlyList<CollectionKind> kinds = [];
     private IDisposable? themeScope;
     private DateTime nextOwnedRefresh = DateTime.MinValue;
@@ -343,6 +344,7 @@ public sealed class MainWindow : Window
         kindsWithProgress = catalog.KindsWithProgress;
         kindsWithCurrency = catalog.KindsWithCurrency;
         kindsWithVendors = catalog.KindsWithVendors;
+        kindsWithSources = catalog.KindsWithSources;
         foreach (var kind in kinds)
         {
             var scope = catalog.Of(kind).Where(InScope).ToList();
@@ -1077,10 +1079,10 @@ public sealed class MainWindow : Window
         // The allied societies name their rank in a column of its own, right after the name, and
         // have no Source column: Where holds their quests in place of the text of the source.
         var alliedSocieties = kind == CollectionKind.AlliedSocieties;
-
-        // The source of an allied society and of a client of the custom deliveries is always a quest: not worth a column.
         var customDeliveries = kind == CollectionKind.CustomDeliveries;
-        var hasSource = !alliedSocieties && !customDeliveries;
+
+        // A source that is the same on every row of the collection, whatever the filters, is not worth a column.
+        var hasSource = kindsWithSources.Contains(kind);
 
         // What is left before the next reset: the quests of the day for a society, the deliveries of the week for a client.
         var hasAllowance = alliedSocieties || customDeliveries;

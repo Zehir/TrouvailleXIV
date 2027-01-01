@@ -105,6 +105,9 @@ public sealed partial class CollectableCatalog
     /// <summary>The kinds with at least one entry that earns a currency of its own: the others have no use for a Currency column.</summary>
     public IReadOnlySet<CollectionKind> KindsWithCurrency { get; private set; } = new HashSet<CollectionKind>();
 
+    /// <summary>The kinds whose entries do not all have the same source: the others have no use for a Source column.</summary>
+    public IReadOnlySet<CollectionKind> KindsWithSources { get; private set; } = new HashSet<CollectionKind>();
+
     /// <summary>The kinds with at least one entry that has vendors: the others have no use for a Vendor column.</summary>
     public IReadOnlySet<CollectionKind> KindsWithVendors { get; private set; } = new HashSet<CollectionKind>();
 
@@ -151,6 +154,7 @@ public sealed partial class CollectableCatalog
         catalog.KindsWithPlaces = Kinds.Where(k => catalog.byKind[k].Any(c => c.Places.Count > 0)).ToHashSet();
         catalog.KindsWithProgress = Kinds.Where(k => catalog.byKind[k].Any(c => c.Progress != null)).ToHashSet();
         catalog.KindsWithCurrency = Kinds.Where(k => catalog.byKind[k].Any(c => c.Currency != null)).ToHashSet();
+        catalog.KindsWithSources = Kinds.Where(k => catalog.byKind[k].Select(c => c.SourceType).Distinct().Skip(1).Any()).ToHashSet();
         catalog.KindsWithVendors = Kinds.Where(k => catalog.byKind[k].Any(c => c.Vendors.Count > 0)).ToHashSet();
         return catalog;
     }

@@ -41,6 +41,8 @@ With the current data, that leaves out:
 | Location | `TripleTriadNpcs`, `SightseeingLog`, `CraftingLog`, `GatheringLog`, `FishingLog`, `FishGuide`, `BeastmasterBestiary`, `Duties`, `VariantDungeonRecords` | Nothing sets `Places`: no entry has an unlocking item a shop could sell, and their own place, when they have one, is text in Where. |
 | Tradeable | `CraftingLog`, `GatheringLog`, `FishingLog`, `FishGuide`, `SightseeingLog`, `TripleTriadNpcs`, `Duties`, `HuntingLog`, `BeastmasterBestiary`, `BlueMagic`, `VariantDungeonRecords`, `AetherCurrents`, `Aetherytes`, `AlliedSocieties`, `CustomDeliveries`, `Quests` | No unlocking item (`ItemId` is 0), so `Tradeable` stays false. |
 | Tradeable | `MasterRecipeBooks`, `FolkloreBooks` | Every book is an item that cannot be traded. |
+| Source | `TripleTriadNpcs`, `CraftingLog`, `GatheringLog`, `FishingLog`, `FishGuide`, `SightseeingLog`, `HuntingLog`, `BeastmasterBestiary`, `Quests`, `Aetherytes`, `VariantDungeonRecords`, `AlliedSocieties`, `CustomDeliveries` | Every entry has the same `SourceType`: see the table of the next section. The tooltip still shows it. |
+| Source | `MasterRecipeBooks`, `FolkloreBooks` | Only while every book has the same `SourceType`: the column comes back with the first book sold or given another way. |
 | Progress | all **except** `HuntingLog`, `AlliedSocieties`, `CustomDeliveries` | Nothing sets `Progress`: their entries are simply owned or not. |
 | Currency, Vendor | all **except** `AlliedSocieties` | Nothing sets `Currency` or `Vendors`: only an allied society has a currency of its own, and a vendor that takes it. |
 
@@ -48,7 +50,7 @@ A collection that starts setting `Patch`, `Tradeable`, `Progress` (with its `Pro
 
 ## What the shared columns hold per collection
 
-Source is shown everywhere but for `AlliedSocieties` and `CustomDeliveries`, and Where everywhere but for `HuntingLog`, with a content that depends on the collection.
+Where is shown everywhere but for `HuntingLog`, with a content that depends on the collection. Source is what the entries hold as `SourceType`: the column is left out for the collections marked "Always" below, and for `BeastmasterBestiary`, whose source is the same on every entry. The tooltip shows the source in every case.
 
 | Collection | Source | Where |
 |---|---|---|
@@ -72,9 +74,9 @@ Source is shown everywhere but for `AlliedSocieties` and `CustomDeliveries`, and
 | `BozjaFieldNotes` | Not loaded: the notes obtained cannot be read (see below) | — |
 | `EurekaLogosActions` | Not loaded: the logos log cannot be read (see below) | — |
 | `PhantomJobs` | Not loaded: the job levels can only be read inside the Occult Crescent (see below) | — |
-| `VariantDungeonRecords` | Always Dungeon | The variant dungeon and the number of the record in its survey record: "The Sil'dihn Subterrane - No. 03". No Duty Finder button: the Duty Finder does not list the variant dungeons |
-| `AlliedSocieties` | No Source column: always Quest, which the tooltip still shows | Every quest on the way to the highest rank (`QuestSteps`), in place of the text of the source. The name of the rank reached is in Rank, the rank out of the highest in Progress, the daily quests left today in Allowance, the quest giver in Location, the currency held in Currency and the vendor that takes it in Vendor. `SourceDetail` still holds the name of the rank and, at the highest rank of reputation when a quest still makes the society an ally, the quest to do next ("Bloodsworn - Quest: Hero's Day Off"): the tooltip shows it |
-| `CustomDeliveries` | No Source column: always Quest, which the tooltip still shows | Every quest of the client (`QuestSteps`), in place of the text of the source: the one that opens the deliveries, then the ones a rank opens. The satisfaction rank out of the highest is in Progress, the deliveries left this week in Allowance, the client in Location. `SourceDetail` still holds the quest that opens the deliveries: the tooltip shows it |
+| `VariantDungeonRecords` | Always Dungeon | The variant dungeon and the number of the record in its survey record: "The Sil'dihn Subterrane - No. 03". It is a button, as the Duty Finder button is, that opens the V&C Dungeon Finder: the Duty Finder does not list the variant dungeons (see "Duty Finder button" below) |
+| `AlliedSocieties` | Always Quest | Every quest on the way to the highest rank (`QuestSteps`), in place of the text of the source. The name of the rank reached is in Rank, the rank out of the highest in Progress, the daily quests left today in Allowance, the quest giver in Location, the currency held in Currency and the vendor that takes it in Vendor. `SourceDetail` still holds the name of the rank and, at the highest rank of reputation when a quest still makes the society an ally, the quest to do next ("Bloodsworn - Quest: Hero's Day Off"): the tooltip shows it |
+| `CustomDeliveries` | Always Quest | Every quest of the client (`QuestSteps`), in place of the text of the source: the one that opens the deliveries, then the ones a rank opens. The satisfaction rank out of the highest is in Progress, the deliveries left this week in Allowance, the client in Location. `SourceDetail` still holds the quest that opens the deliveries: the tooltip shows it |
 
 The collections marked "Not implemented yet" have a kind and an empty loader only: with no entry, they are not shown anywhere, and the lists of the section above do not name them.
 
