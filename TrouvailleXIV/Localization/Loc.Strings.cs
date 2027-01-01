@@ -25,11 +25,19 @@ public static partial class Loc
 
     public static string Settings => T("Settings", "Paramètres", "Einstellungen", "設定");
 
-    public static string NoSettingsYet => T(
-        "No settings yet.",
-        "Aucun paramètre pour l'instant.",
-        "Noch keine Einstellungen.",
-        "設定項目はまだありません。");
+    public static string CurrencyDisplay => T("Currencies", "Monnaies", "Währungen", "通貨");
+
+    public static string CurrencyAsIcon => T("Icon", "Icône", "Symbol", "アイコン");
+
+    public static string CurrencyAsName => T("Name", "Nom", "Name", "名前");
+
+    public static string CurrencyAsBoth => T("Both", "Les deux", "Beides", "両方");
+
+    public static string CurrencyDisplayHint => T(
+        "How the currency of a price is shown. Hover an icon for its name.",
+        "Comment la monnaie d'un prix est affichée. Survolez une icône pour voir son nom.",
+        "Wie die Währung eines Preises angezeigt wird. Der Name erscheint beim Überfahren des Symbols.",
+        "価格の通貨の表示方法。アイコンにカーソルを合わせると名前が表示されます。");
 
     // ------------------------------------------------------------ loading
 
@@ -44,6 +52,13 @@ public static partial class Loc
         "Impossible de charger les collections. Voir /xllog pour les détails.",
         "Die Sammlungen konnten nicht geladen werden. Details unter /xllog.",
         "コレクションを読み込めませんでした。詳細は /xllog で確認できます。");
+
+    // ------------------------------------------------------------ context menu
+
+    public static string CopyName => T("Copy name", "Copier le nom", "Namen kopieren", "名前をコピー");
+
+    /// <summary>Writes a link to the unlocking item in the chat log, where only the player sees it.</summary>
+    public static string LinkInChat => T("Link in chat", "Lier dans le chat", "Im Chat verlinken", "チャットにリンク");
 
     // ------------------------------------------------------------ top bar
 

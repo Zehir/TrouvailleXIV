@@ -80,6 +80,9 @@ public sealed partial class CollectableCatalog
     /// <summary>The kinds with at least one tradeable entry: the others have no use for a Tradeable column.</summary>
     public IReadOnlySet<CollectionKind> KindsWithTradeable { get; private set; } = new HashSet<CollectionKind>();
 
+    /// <summary>The kinds with at least one entry that has places: the others have no use for a Location column.</summary>
+    public IReadOnlySet<CollectionKind> KindsWithPlaces { get; private set; } = new HashSet<CollectionKind>();
+
     public static CollectableCatalog Load(IDataManager data, IPluginLog log)
     {
         var catalog = new CollectableCatalog(data, log);
@@ -94,6 +97,7 @@ public sealed partial class CollectableCatalog
         catalog.ExpansionsPresent = catalog.All.Select(c => c.Expansion).Where(e => e != 0).Distinct().OrderBy(e => e).ToList();
         catalog.KindsWithPatch = Kinds.Where(k => catalog.byKind[k].Any(c => c.Patch != null)).ToHashSet();
         catalog.KindsWithTradeable = Kinds.Where(k => catalog.byKind[k].Any(c => c.Tradeable)).ToHashSet();
+        catalog.KindsWithPlaces = Kinds.Where(k => catalog.byKind[k].Any(c => c.Places.Count > 0)).ToHashSet();
         return catalog;
     }
 

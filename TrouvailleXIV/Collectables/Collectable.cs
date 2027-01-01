@@ -112,7 +112,17 @@ public sealed class Collectable
     /// <summary>Where exactly it comes from, already in the interface language.</summary>
     public string SourceDetail { get; set; } = string.Empty;
 
-    /// <summary>The places it is found at, when the source is a matter of places rather than of a text.</summary>
+    /// <summary>What it costs, when the source is a shop that names its currency. Shown after <see cref="SourceDetail"/>.</summary>
+    public Price? Price { get; set; }
+
+    /// <summary>The source as one text, the detail then the price: what the Where column sorts on.</summary>
+    public string SourceText
+        => Price == null ? SourceDetail : SourceDetail.Length == 0 ? Price.Text : $"{SourceDetail} - {Price.Text}";
+
+    /// <summary>
+    /// The places it is found at: those of the monster for the hunting log, those of the NPCs
+    /// that keep the shop when the source is a shop. Empty when none is known.
+    /// </summary>
     public IReadOnlyList<Place> Places { get; set; } = [];
 
     public bool TimeLimited { get; set; }
@@ -174,7 +184,17 @@ public sealed class Collectable
 /// inside it. Where the game gives only one of the two, it is the name and the detail is empty.
 /// </summary>
 /// <param name="Name">The zone.</param>
-/// <param name="Detail">The place inside the zone, empty if there is none.</param>
+/// <param name="Detail">The place inside the zone, or the NPC to see there and its coordinates: "Vendor (9.8, 11.2)". Empty if there is none.</param>
 /// <param name="AetheryteId">The aetheryte closest to the place, 0 if there is none.</param>
 /// <param name="AetheryteName">The name of that aetheryte.</param>
 public sealed record Place(string Name, string Detail, uint AetheryteId, string AetheryteName);
+
+/// <summary>
+/// A price in a currency of the game, already in the interface language. The window shows the
+/// currency as its icon, its name or both (see <see cref="CurrencyDisplay"/>).
+/// </summary>
+/// <param name="Amount">The amount alone: "30,000".</param>
+/// <param name="Currency">The full name of the currency, shown when its icon is hovered.</param>
+/// <param name="IconId">The icon of the currency, 0 if there is none.</param>
+/// <param name="Text">The price written out, amount and currency: "30,000 MGP".</param>
+public sealed record Price(string Amount, string Currency, uint IconId, string Text);

@@ -28,6 +28,17 @@ public sealed class ConfigWindow : Window
     public override void Draw()
     {
         using var content = Theme.PushContent();
-        ImGui.TextColored(Theme.TextMuted, Loc.NoSettingsYet);
+        ImGui.AlignTextToFramePadding();
+        ImGui.TextUnformatted(Loc.CurrencyDisplay);
+        ImGui.SameLine();
+
+        var choice = Enum.IsDefined(configuration.CurrencyDisplay) ? (int)configuration.CurrencyDisplay : 0;
+        if (Theme.Segmented("##currency", ref choice, [Loc.CurrencyAsIcon, Loc.CurrencyAsName, Loc.CurrencyAsBoth]))
+        {
+            configuration.CurrencyDisplay = (CurrencyDisplay)choice;
+            configuration.Save();
+        }
+
+        ImGui.TextColored(Theme.TextMuted, Loc.CurrencyDisplayHint);
     }
 }
