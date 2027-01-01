@@ -84,7 +84,6 @@ public sealed class MainWindow : Window
     private readonly Dictionary<CollectionKind, Slice> slices = [];
 
     // The kinds whose table has a Patch or a Tradeable column: those where it would not be empty on every row.
-    private IReadOnlySet<CollectionKind> kindsWithPatch = new HashSet<CollectionKind>();
     private IReadOnlySet<CollectionKind> kindsWithTradeable = new HashSet<CollectionKind>();
 
     // The kinds whose entries have places: their table has a Location column, and their rows are two lines high.
@@ -338,7 +337,6 @@ public sealed class MainWindow : Window
 
         // A kind with no entry at all has no slice: nothing in the window shows it.
         kinds = catalog.KindsPresent;
-        kindsWithPatch = catalog.KindsWithPatch;
         kindsWithTradeable = catalog.KindsWithTradeable;
         kindsWithPlaces = catalog.KindsWithPlaces;
         kindsWithProgress = catalog.KindsWithProgress;
@@ -1076,8 +1074,7 @@ public sealed class MainWindow : Window
         var flags = ImGuiTableFlags.Sortable | ImGuiTableFlags.RowBg | ImGuiTableFlags.ScrollY | ImGuiTableFlags.BordersInnerH | ImGuiTableFlags.Resizable;
         var huntingLog = kind == CollectionKind.HuntingLog;
 
-        // The allied societies name their rank in a column of its own, right after the name, and
-        // have no Source column: Where holds their quests in place of the text of the source.
+        // The allied societies name their rank in a column of its own, right after the patch.
         var alliedSocieties = kind == CollectionKind.AlliedSocieties;
         var customDeliveries = kind == CollectionKind.CustomDeliveries;
 
@@ -1087,9 +1084,8 @@ public sealed class MainWindow : Window
         // What is left before the next reset: the quests of the day for a society, the deliveries of the week for a client.
         var hasAllowance = alliedSocieties || customDeliveries;
 
-        // A column that would be empty on every row of the collection is left out. The hunting log
-        // knows its patches, but they are only the two of A Realm Reborn: not worth a column.
-        var hasPatch = !huntingLog && kindsWithPatch.Contains(kind);
+        // A column that would be empty on every row of the collection is left out. Not Patch, which
+        // every collection has, right after the name: its cells are empty where nothing dates the entry.
         var hasTradeable = kindsWithTradeable.Contains(kind);
         var hasProgress = kindsWithProgress.Contains(kind);
         var hasCurrency = !huntingLog && kindsWithCurrency.Contains(kind);
@@ -1099,7 +1095,7 @@ public sealed class MainWindow : Window
 
         // The hunting log always has its Location column, as its last one. The others have it before Where.
         var hasLocation = !huntingLog && kindsWithPlaces.Contains(kind);
-        var columns = 4 + (alliedSocieties ? 1 : 0) + (hasAllowance ? 1 : 0) + (hasSource ? 1 : 0) + (cards ? 2 : 0) + (duties ? 1 : 0) + (huntingLog ? 1 : 0) + (hasPatch ? 1 : 0) + (hasTradeable ? 1 : 0) + (hasProgress ? 1 : 0) + (hasCurrency ? 1 : 0) + (hasLocation ? 1 : 0) + (hasVendors ? 1 : 0);
+        var columns = 5 + (alliedSocieties ? 1 : 0) + (hasAllowance ? 1 : 0) + (hasSource ? 1 : 0) + (cards ? 2 : 0) + (duties ? 1 : 0) + (huntingLog ? 1 : 0) + (hasTradeable ? 1 : 0) + (hasProgress ? 1 : 0) + (hasCurrency ? 1 : 0) + (hasLocation ? 1 : 0) + (hasVendors ? 1 : 0);
 
         // One table per collection: they do not have the same columns.
         if (!ImGui.BeginTable($"##items{kind}", columns, flags))
@@ -1113,6 +1109,7 @@ public sealed class MainWindow : Window
         // to its right, the last one taking up the difference. A stretch column further left would make every
         // column after it trade its width with its neighbour instead.
         ImGui.TableSetupColumn($"{Loc.ColumnName}###name", ImGuiTableColumnFlags.WidthFixed, Theme.Px(240), (uint)SortKey.Name);
+        ImGui.TableSetupColumn($"{Loc.ColumnPatch}###patch", ImGuiTableColumnFlags.WidthFixed, 0f, (uint)SortKey.Patch);
         if (alliedSocieties)
             ImGui.TableSetupColumn($"{Loc.ColumnRank}###rank", ImGuiTableColumnFlags.WidthFixed, 0f, (uint)SortKey.Rank);
 
@@ -1140,9 +1137,6 @@ public sealed class MainWindow : Window
 
         if (huntingLog)
             ImGui.TableSetupColumn($"{Loc.ColumnLogEntry}###logEntry", ImGuiTableColumnFlags.WidthFixed, 0f, (uint)SortKey.LogEntry);
-
-        if (hasPatch)
-            ImGui.TableSetupColumn($"{Loc.ColumnPatch}###patch", ImGuiTableColumnFlags.WidthFixed, 0f, (uint)SortKey.Patch);
 
         if (hasSource)
             ImGui.TableSetupColumn($"{Loc.ColumnSource}###source", ImGuiTableColumnFlags.WidthFixed, 0f, (uint)SortKey.Source);
@@ -1233,6 +1227,10 @@ public sealed class MainWindow : Window
                         ImGui.SetTooltip(Loc.TimeLimited);
                 }
 
+                ImGui.TableNextColumn();
+                CentredOnIcon(textOffset);
+                ImGui.TextUnformatted(PatchCell(item));
+
                 if (alliedSocieties)
                 {
                     ImGui.TableNextColumn();
@@ -1298,13 +1296,6 @@ public sealed class MainWindow : Window
                     ImGui.TableNextColumn();
                     CentredOnIcon(textOffset);
                     ImGui.TextUnformatted(item.LogEntry);
-                }
-
-                if (hasPatch)
-                {
-                    ImGui.TableNextColumn();
-                    CentredOnIcon(textOffset);
-                    ImGui.TextUnformatted(PatchCell(item));
                 }
 
                 if (hasSource)

@@ -90,9 +90,6 @@ public sealed partial class CollectableCatalog
 
     public IReadOnlyList<int> ExpansionsPresent { get; private set; } = [];
 
-    /// <summary>The kinds with at least one entry whose patch is known: the others have no use for a Patch column.</summary>
-    public IReadOnlySet<CollectionKind> KindsWithPatch { get; private set; } = new HashSet<CollectionKind>();
-
     /// <summary>The kinds with at least one tradeable entry: the others have no use for a Tradeable column.</summary>
     public IReadOnlySet<CollectionKind> KindsWithTradeable { get; private set; } = new HashSet<CollectionKind>();
 
@@ -149,7 +146,6 @@ public sealed partial class CollectableCatalog
         catalog.CardTypesPresent = catalog.Of(CollectionKind.TripleTriadCards).Select(c => c.CardType).Distinct()
             .OrderBy(s => s, Loc.Comparer).ToList();
         catalog.ExpansionsPresent = catalog.All.Select(c => c.Expansion).Where(e => e != 0).Distinct().OrderBy(e => e).ToList();
-        catalog.KindsWithPatch = Kinds.Where(k => catalog.byKind[k].Any(c => c.Patch != null)).ToHashSet();
         catalog.KindsWithTradeable = Kinds.Where(k => catalog.byKind[k].Any(c => c.Tradeable)).ToHashSet();
         catalog.KindsWithPlaces = Kinds.Where(k => catalog.byKind[k].Any(c => c.Places.Count > 0)).ToHashSet();
         catalog.KindsWithProgress = Kinds.Where(k => catalog.byKind[k].Any(c => c.Progress != null)).ToHashSet();
