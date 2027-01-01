@@ -201,6 +201,13 @@ public static partial class Loc
         CollectionKind.Glasses => T("Glasses", "Accessoires de visage", "Gesichtsaccessoires", "フェイスアクセサリー"),
         CollectionKind.Bardings => T("Bardings", "Bardes", "Rossharnische", "バード"),
         CollectionKind.FramerKits => T("Framer's Kits", "L'Art du portrait", "Portraitmaterialien", "ポートレート教材"),
+        CollectionKind.TripleTriadNpcs => T("Triple Triad NPCs", "PNJ de Triple Triade", "Triple Triad-NPCs", "トリプルトライアドNPC"),
+        CollectionKind.SightseeingLog => T("Sightseeing Log", "Carnet d'exploration", "Eorzea Incognita", "探検手帳"),
+        CollectionKind.CraftingLog => T("Crafting Log", "Carnet d'artisanat", "Handwerker-Notizbuch", "製作手帳"),
+        CollectionKind.GatheringLog => T("Gathering Log", "Carnet de récolte", "Sammler-Notizbuch", "採集手帳"),
+        CollectionKind.FishingLog => T("Fishing Log", "Carnet de pêche", "Fischer-Notizbuch", "釣り手帳"),
+        CollectionKind.FishGuide => T("Fish Guide", "Nomenclature", "Fischverzeichnis", "魚類図鑑"),
+        CollectionKind.Duties => T("Duties", "Missions", "Inhalte", "コンテンツ"),
         _ => kind.ToString(),
     };
 

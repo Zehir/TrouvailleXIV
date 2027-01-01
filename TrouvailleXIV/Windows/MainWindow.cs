@@ -40,6 +40,14 @@ public sealed class MainWindow : Window
         public List<Collectable> Visible = [];
     }
 
+    /// <summary>One source of the "By source" view: the visible items of the collection that come from it.</summary>
+    private sealed class SourceGroup
+    {
+        public SourceType Type;
+        public int Owned;
+        public List<Collectable> Items = [];
+    }
+
     private static readonly TimeSpan OwnedRefreshInterval = TimeSpan.FromSeconds(2);
     private static readonly Vector4 MissingTint = new(0.30f, 0.30f, 0.30f, 1f);
 
@@ -57,12 +65,20 @@ public sealed class MainWindow : Window
         [CollectionKind.Glasses] = 92,
         [CollectionKind.Bardings] = 49, // Companion
         [CollectionKind.FramerKits] = 88, // Portraits
+        [CollectionKind.SightseeingLog] = 61,
+        [CollectionKind.CraftingLog] = 22,
+        [CollectionKind.GatheringLog] = 23,
+        [CollectionKind.FishingLog] = 24,
+        [CollectionKind.FishGuide] = 50,
+        [CollectionKind.Duties] = 46, // Duty Finder
     };
 
     private readonly Task<CollectableCatalog> loading;
     private readonly Dictionary<CollectionKind, uint> kindIcons = [];
     private float gameUiScale = 1f;
     private readonly Dictionary<CollectionKind, Slice> slices = [];
+    private readonly List<SourceGroup> sourceGroups = [];
+    private IReadOnlyList<CollectionKind> kinds = [];
     private readonly HashSet<SourceType> collapsedSources = [];
     private string[]? showLabels;
     private IDisposable? themeScope;
@@ -267,7 +283,10 @@ public sealed class MainWindow : Window
     private void Recompute(CollectableCatalog catalog)
     {
         dirty = false;
-        foreach (var kind in CollectableCatalog.Kinds)
+
+        // A kind with no entry at all has no slice: nothing in the window shows it.
+        kinds = catalog.KindsPresent;
+        foreach (var kind in kinds)
         {
             var scope = catalog.Of(kind).Where(InScope).ToList();
             var slice = new Slice
@@ -280,6 +299,7 @@ public sealed class MainWindow : Window
         }
 
         SortSelected();
+        GroupSelected();
     }
 
     private void SortSelected()
@@ -302,6 +322,32 @@ public sealed class MainWindow : Window
         var list = slices[kind].Visible;
         var sorted = sortAscending ? list.OrderBy(c => c, Comparer<Collectable>.Create(compare)) : list.OrderByDescending(c => c, Comparer<Collectable>.Create(compare));
         slices[kind].Visible = sorted.ToList();
+    }
+
+    /// <summary>Groups the selected collection by source for the "By source" view, the largest source first.</summary>
+    private void GroupSelected()
+    {
+        sourceGroups.Clear();
+        if (selected is not { } kind || view != View.BySource)
+            return;
+
+        var groups = new List<SourceGroup>();
+        var byType = new Dictionary<SourceType, SourceGroup>();
+        foreach (var item in slices[kind].Visible)
+        {
+            if (!byType.TryGetValue(item.SourceType, out var group))
+            {
+                group = new SourceGroup { Type = item.SourceType };
+                byType[item.SourceType] = group;
+                groups.Add(group);
+            }
+
+            group.Items.Add(item);
+            if (item.Owned)
+                group.Owned++;
+        }
+
+        sourceGroups.AddRange(groups.OrderByDescending(g => g.Items.Count));
     }
 
     private void ResetFilters()
@@ -516,7 +562,7 @@ public sealed class MainWindow : Window
         var total = slices.Values.Sum(s => s.Total);
         var entries = new List<(CollectionKind? Kind, string Label, string Count)> { (null, Loc.Overview, $"{Percent(owned, total)}%") };
 
-        foreach (var kind in CollectableCatalog.Kinds)
+        foreach (var kind in kinds)
         {
             var slice = slices[kind];
             var count = show switch
@@ -564,6 +610,7 @@ public sealed class MainWindow : Window
     {
         selected = kind;
         dirty = true;
+        GroupSelected(); // the lists are drawn once more before the next Recompute
     }
 
     private static bool SidebarEntry(uint icon, string label, string count, string id, float fraction, bool active, bool dimmed)
@@ -627,12 +674,12 @@ public sealed class MainWindow : Window
         ImGui.SameLine();
         Theme.StatCard(Loc.ShowMissing, (total - owned).ToString(), Loc.OutOf(total), Theme.Bad, cardWidth);
         ImGui.SameLine();
-        Theme.StatCard(Loc.CompleteCollections, $"{complete} / {CollectableCatalog.Kinds.Length}", Loc.CollectionsWord, Theme.Accent, cardWidth);
+        Theme.StatCard(Loc.CompleteCollections, $"{complete} / {kinds.Count}", Loc.CollectionsWord, Theme.Accent, cardWidth);
 
         ImGui.PushStyleColor(ImGuiCol.Text, Theme.TextMuted);
         ImGui.TextWrapped(HasActiveFilters
             ? Loc.ItemsMatchingFilters(total)
-            : Loc.ItemsInCollections(total, CollectableCatalog.Kinds.Length));
+            : Loc.ItemsInCollections(total, kinds.Count));
         ImGui.PopStyleColor();
 
         var pad = 10 * Scale;
@@ -643,13 +690,13 @@ public sealed class MainWindow : Window
         var tileIcon = tileHeight - (pad * 2);
 
         // A tile must hold its icon, then the longest collection name and its percentage on one line.
-        var widestName = CollectableCatalog.Kinds.Max(kind => ImGui.CalcTextSize(Loc.Collection(kind)).X);
+        var widestName = kinds.Count == 0 ? 0f : kinds.Max(kind => ImGui.CalcTextSize(Loc.Collection(kind)).X);
         var minTileWidth = Math.Max(250 * Scale, tileIcon + widestName + ImGui.CalcTextSize("100%").X + (pad * 3) + (spacing * 2));
         var columns = Math.Max(1, (int)((available + spacing) / (minTileWidth + spacing)));
         var tileSize = new Vector2(MathF.Floor((available - (spacing * (columns - 1))) / columns), tileHeight);
 
         var index = 0;
-        foreach (var kind in CollectableCatalog.Kinds)
+        foreach (var kind in kinds)
         {
             var slice = slices[kind];
             if (index++ % columns != 0)
@@ -797,7 +844,7 @@ public sealed class MainWindow : Window
                 DrawTable(kind, slice.Visible);
                 break;
             case View.BySource:
-                DrawBySource(slice.Visible);
+                DrawBySource();
                 break;
         }
     }
@@ -806,6 +853,7 @@ public sealed class MainWindow : Window
     {
         view = value;
         dirty = true;
+        GroupSelected(); // the lists are drawn once more before the next Recompute
     }
 
     private void DrawIcons(List<Collectable> items)
@@ -891,64 +939,73 @@ public sealed class MainWindow : Window
         var rowHeight = iconSize + (cellPadding * 2);
         var mouseY = ImGui.IsWindowHovered() ? ImGui.GetMousePos().Y : float.MinValue;
 
-        foreach (var item in items)
+        // Only the rows on screen are drawn. The clipper measures the first row and takes the others to be as tall.
+        var clipper = ImGui.ImGuiListClipper();
+        clipper.Begin(items.Count);
+        while (clipper.Step())
         {
-            ImGui.TableNextRow();
-            ImGui.TableNextColumn();
-            var rowTop = ImGui.GetCursorScreenPos().Y - cellPadding;
-            if (mouseY >= rowTop && mouseY < rowTop + rowHeight)
-                ImGui.TableSetBgColor(ImGuiTableBgTarget.RowBg1, Theme.U32(Theme.Secondary, 0.12f));
-
-            Icon(item, iconSize, dimIfMissing: true);
-            if (ImGui.IsItemHovered())
-                Tooltip(item);
-
-            ImGui.TableNextColumn();
-            CentredOnIcon(textOffset);
-            ImGui.TextUnformatted(item.Name);
-
-            ImGui.TableNextColumn();
-            CentredOnIcon(textOffset);
-            if (item.Owned)
-                Theme.Icon(FontAwesomeIcon.Check, Theme.Good);
-
-            if (cards)
+            for (var index = clipper.DisplayStart; index < clipper.DisplayEnd; index++)
             {
+                var item = items[index];
+                ImGui.TableNextRow();
+                ImGui.TableNextColumn();
+                var rowTop = ImGui.GetCursorScreenPos().Y - cellPadding;
+                if (mouseY >= rowTop && mouseY < rowTop + rowHeight)
+                    ImGui.TableSetBgColor(ImGuiTableBgTarget.RowBg1, Theme.U32(Theme.Secondary, 0.12f));
+
+                Icon(item, iconSize, dimIfMissing: true);
+                if (ImGui.IsItemHovered())
+                    Tooltip(item);
+
                 ImGui.TableNextColumn();
                 CentredOnIcon(textOffset);
-                ImGui.TextUnformatted(item.CardType);
+                ImGui.TextUnformatted(item.Name);
+
                 ImGui.TableNextColumn();
                 CentredOnIcon(textOffset);
-                ImGui.TextUnformatted(item.CardStars.ToString());
+                if (item.Owned)
+                    Theme.Icon(FontAwesomeIcon.Check, Theme.Good);
+
+                if (cards)
+                {
+                    ImGui.TableNextColumn();
+                    CentredOnIcon(textOffset);
+                    ImGui.TextUnformatted(item.CardType);
+                    ImGui.TableNextColumn();
+                    CentredOnIcon(textOffset);
+                    ImGui.TextUnformatted(item.CardStars.ToString());
+                }
+
+                ImGui.TableNextColumn();
+                CentredOnIcon(textOffset);
+                ImGui.TextUnformatted(PatchLabel(item.Patch));
+
+                ImGui.TableNextColumn();
+                CentredOnIcon(badgeOffset);
+                Theme.Badge(Loc.Source(item.SourceType), Theme.SourceColor(item.SourceType));
+                if (item.TimeLimited)
+                {
+                    ImGui.SameLine(0, 4 * Scale);
+                    Theme.Badge(Loc.TimeLimited, Theme.Warn);
+                }
+
+                ImGui.TableNextColumn();
+                CentredOnIcon(textOffset);
+                if (item.Tradeable)
+                    Theme.Icon(FontAwesomeIcon.Check, Theme.TextMuted);
+
+                ImGui.TableNextColumn();
+                CentredOnIcon(textOffset);
+                ImGui.TextColored(Theme.TextMuted, item.SourceDetail);
             }
-
-            ImGui.TableNextColumn();
-            CentredOnIcon(textOffset);
-            ImGui.TextUnformatted(PatchLabel(item.Patch));
-
-            ImGui.TableNextColumn();
-            CentredOnIcon(badgeOffset);
-            Theme.Badge(Loc.Source(item.SourceType), Theme.SourceColor(item.SourceType));
-            if (item.TimeLimited)
-            {
-                ImGui.SameLine(0, 4 * Scale);
-                Theme.Badge(Loc.TimeLimited, Theme.Warn);
-            }
-
-            ImGui.TableNextColumn();
-            CentredOnIcon(textOffset);
-            if (item.Tradeable)
-                Theme.Icon(FontAwesomeIcon.Check, Theme.TextMuted);
-
-            ImGui.TableNextColumn();
-            CentredOnIcon(textOffset);
-            ImGui.TextColored(Theme.TextMuted, item.SourceDetail);
         }
 
+        clipper.End();
+        clipper.Destroy();
         ImGui.EndTable();
     }
 
-    private void DrawBySource(List<Collectable> items)
+    private void DrawBySource()
     {
         if (!ImGui.BeginChild("##bysource", Vector2.Zero))
         {
@@ -958,14 +1015,31 @@ public sealed class MainWindow : Window
 
         var iconSize = 28 * IconScale;
         var textOffset = Math.Max(0f, (iconSize - ImGui.GetTextLineHeight()) / 2);
-        var groups = items.GroupBy(c => c.SourceType).OrderByDescending(g => g.Count());
-        foreach (var group in groups)
+        var spacing = ImGui.GetStyle().ItemSpacing.Y;
+        var headerHeight = ImGui.GetFrameHeight() + spacing;
+        var rowHeight = Math.Max(iconSize, ImGui.GetTextLineHeight()) + spacing;
+        var groupGap = (4 * Scale) + spacing;
+
+        // Only the rows on screen are drawn. Every row is as tall as the others, so the place of
+        // each header and each row follows from the groups before it, folded or not.
+        var origin = ImGui.GetCursorPos();
+        var top = ImGui.GetScrollY() - origin.Y;
+        var bottom = top + ImGui.GetWindowHeight();
+        var y = 0f;
+        foreach (var group in sourceGroups)
         {
-            if (!SourceHeader(group.Key, group.Count(c => c.Owned), group.Count()))
+            ImGui.SetCursorPos(new Vector2(origin.X, origin.Y + y));
+            var open = SourceHeader(group.Type, group.Owned, group.Items.Count);
+            y += headerHeight;
+            if (!open)
                 continue;
 
-            foreach (var item in group)
+            var first = Math.Max(0, (int)((top - y) / rowHeight));
+            var last = Math.Min(group.Items.Count, (int)((bottom - y) / rowHeight) + 1);
+            for (var index = first; index < last; index++)
             {
+                var item = group.Items[index];
+                ImGui.SetCursorPos(new Vector2(origin.X, origin.Y + y + (index * rowHeight)));
                 Icon(item, iconSize, dimIfMissing: true);
                 if (ImGui.IsItemHovered())
                     Tooltip(item);
@@ -980,9 +1054,11 @@ public sealed class MainWindow : Window
                 }
             }
 
-            ImGui.Dummy(new Vector2(0, 4 * Scale));
+            y += (group.Items.Count * rowHeight) + groupGap;
         }
 
+        ImGui.SetCursorPos(new Vector2(origin.X, origin.Y + y));
+        ImGui.Dummy(Vector2.One);
         ImGui.EndChild();
     }
 
