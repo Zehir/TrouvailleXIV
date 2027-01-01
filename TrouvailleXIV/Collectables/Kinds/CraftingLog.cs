@@ -18,7 +18,7 @@ public sealed partial class CollectableCatalog
     private const uint FirstRecipeWithoutCheckMark = 30000;
 
     // ClassJob rows of the crafting classes follow the CraftType rows: carpenter is 8, woodworking 0.
-    private const uint FirstCraftingClass = 8;
+    internal const uint FirstCraftingClass = 8;
 
     /// <summary>
     /// The recipes of the crafting log that can get a check mark, as the log lists them: class by
@@ -79,6 +79,8 @@ public sealed partial class CollectableCatalog
             }
 
             entry.SourceType = SourceType.Crafting;
+            entry.SourceRecipe = id;
+            entry.SourceRecipeJob = FirstCraftingClass + craft;
             entry.SourceDetail = Loc.CraftingLogDetail(className, recipe.RecipeLevelTable.ValueNullable?.ClassJobLevel ?? 0);
 
             // The sheet only knows the major patch of a recipe, and not before 4.1; the patch of the

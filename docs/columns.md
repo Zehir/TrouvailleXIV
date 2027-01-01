@@ -67,11 +67,11 @@ Where is shown everywhere but for `HuntingLog`, with a content that depends on t
 
 | Collection | Source | Where |
 |---|---|---|
-| `Mounts`, `Minions`, `TripleTriadCards`, `Emotes`, `Hairstyles`, `OrchestrionRolls`, `FashionAccessories`, `Glasses`, `Bardings` | Varies per item | Detail of the source, found by `SourceFinder` and `SupplementalSources`. For a shop: its name, then the price |
+| `Mounts`, `Minions`, `TripleTriadCards`, `Emotes`, `Hairstyles`, `OrchestrionRolls`, `FashionAccessories`, `Glasses`, `Bardings` | Varies per item | Detail of the source, found by `SourceFinder` and `SupplementalSources`. For a shop: its name, then the price. For a craft: the recipe, then the class and the level of the recipe, "Magitek Predator Identification Key - Blacksmith - Lv.  60", as a button that opens the crafting log (see "Crafting Log button" below) |
 | `FramerKits` | For a framer's kit, varies per item as above. For a portrait or plate element that comes without a kit, read from its `BannerCondition`: Quest, the type of the duty (Raid for an ultimate), Other when the game only gives a hint, Unknown when it gives nothing | For a framer's kit, as above. For an element, what it is, as the portrait and plate editors name it ("Portrait: Frame", "Plate: Backing"...: the `Loc` strings of `Loc.FramerKits.cs`), then after " - " the quest, the duty or the hint |
 | `Duties` | Dungeon, trial, raid... from the content type | Content type and required level |
 | `TripleTriadNpcs` | Always Gold Saucer | Where the opponent stands |
-| `CraftingLog` | Always Crafting | Class and recipe level: "Carpenter - Lv.  50" |
+| `CraftingLog` | Always Crafting | Class and recipe level: "Carpenter - Lv.  50", as a button that opens the crafting log on the recipe (see "Crafting Log button" below) |
 | `GatheringLog` | Always Other | Gathering details joined by " - " |
 | `FishingLog` | Always Other | Zone and gathering level |
 | `FishGuide` | Always Other | How and where the fish is caught |
@@ -100,6 +100,10 @@ The collections marked "Not implemented yet" have a kind and an empty loader onl
 When the entry is a duty (`Duties`), or when its source is a duty (`SourceDuties`, the first one, which is the one Where names), Where starts with the game icon of its `SourceType` (dungeon, trial, raid...) and the `SourceDetail` after it form one button: a click on either opens the Duty Finder of the game on that duty. `FinderDuty` holds the duty, and is 0, with no button, when the Duty Finder does not list it (neither `IsInDutyFinder` nor `HighEndDuty`). The context menu of the entry has the same action, which the grid view relies on. The tooltip, which cannot be clicked, does not show the button.
 
 The variant dungeons are entered from a window of their own, the V&C Dungeon Finder. An entry whose source is one (`VariantDungeon`: `VariantDungeonRecords`) has the same button, and the same action in its context menu, but a click opens that window (`DutyFinder.OpenVariant`, the "V&C Dungeon Finder" command of the main menu), on the dungeon it showed last: nothing known selects a dungeon in it. The game refuses on its own while the character has not unlocked the window.
+
+## Crafting Log button
+
+When the source is a craft (`SourceType.Crafting` found from the `Recipe` sheet, for any collection whose entry is unlocked by a crafted item), or when the entry is a recipe (`CraftingLog`), Where starts with the framed icon of the class that crafts it (`SourceRecipeJob`, a `ClassJob` row) and the `SourceDetail` after it form one button, drawn as the Duty Finder button is: a click on either opens the crafting log of the game on the recipe (`RecipeLog.Open`, with `SourceRecipe`, the `Recipe` row). For a crafted item the detail is the recipe, named as its result is, then the class and the level of the recipe; when several classes have a recipe for the item, the first of the sheet is the one shown. The context menu of the entry has the same action, which the grid view relies on. The tooltip, which cannot be clicked, shows the text alone.
 
 ## Places of a shop
 

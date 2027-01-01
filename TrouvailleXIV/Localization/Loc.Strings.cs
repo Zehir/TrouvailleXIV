@@ -62,6 +62,7 @@ public static partial class Loc
 
     /// <summary>Opens the Duty Finder of the game on the duty of the entry.</summary>
     public static string OpenInDutyFinder => T("Open in the Duty Finder", "Ouvrir dans l'outil de mission", "In der Inhaltssuche öffnen", "コンテンツファインダーで開く");
+    public static string OpenInCraftingLog => T("Open in the Crafting Log", "Ouvrir dans le carnet d'artisanat", "Im Handwerker-Notizbuch öffnen", "製作手帳で開く");
     public static string OpenVariantFinder => T("Open the V&C Dungeon Finder", "Ouvrir les donjons spéciaux", "Gewölbesuche öffnen", "特殊ダンジョン探索を開く");
 
     /// <summary>Writes a link to the unlocking item in the chat log, where only the player sees it.</summary>
@@ -278,7 +279,6 @@ public static partial class Loc
         _ => kind.ToString(),
     };
 
-    /// <summary>The type given to Triple Triad cards that have none.</summary>
     public static string Group(CollectionGroup group) => group switch
     {
         CollectionGroup.Character => T("Character", "Personnage", "Charakter", "キャラクター"),
@@ -290,6 +290,7 @@ public static partial class Loc
         _ => group.ToString(),
     };
 
+    /// <summary>The type given to Triple Triad cards that have none.</summary>
     public static string CardTypeNormal => T("Normal", "Normal", "Normal", "ノーマル");
 
     /// <summary>The name given to the hairstyle of the Ceremony of Eternal Bonding, which no item names.</summary>

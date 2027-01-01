@@ -58,7 +58,7 @@ internal static class SourceFinder
         var items = data.GetExcelSheet<Item>();
 
         // The duty is the ContentFinderCondition row of a source that is a duty, 0 for any other source.
-        void Set(Collectable c, int priority, SourceType type, string detail, bool timeLimited = false, uint duty = 0, Price? price = null, IReadOnlyList<Place>? places = null, uint quest = 0)
+        void Set(Collectable c, int priority, SourceType type, string detail, bool timeLimited = false, uint duty = 0, Price? price = null, IReadOnlyList<Place>? places = null, uint quest = 0, uint recipe = 0, uint recipeJob = 0)
         {
             if (rank.TryGetValue(c, out var current) && current <= priority)
             {
@@ -84,12 +84,14 @@ internal static class SourceFinder
             c.TimeLimited = timeLimited;
             c.SourceDuties = duty != 0 ? [duty] : [];
             c.SourceQuestId = quest;
+            c.SourceRecipe = recipe;
+            c.SourceRecipeJob = recipe != 0 ? recipeJob : 0;
         }
 
-        void SetItem(uint itemId, int priority, SourceType type, string detail, bool timeLimited = false, uint duty = 0, Price? price = null, IReadOnlyList<Place>? places = null, uint quest = 0)
+        void SetItem(uint itemId, int priority, SourceType type, string detail, bool timeLimited = false, uint duty = 0, Price? price = null, IReadOnlyList<Place>? places = null, uint quest = 0, uint recipe = 0, uint recipeJob = 0)
         {
             foreach (var c in byItem[itemId])
-                Set(c, priority, type, detail, timeLimited, duty, price, places, quest);
+                Set(c, priority, type, detail, timeLimited, duty, price, places, quest, recipe, recipeJob);
         }
 
         // Where the NPCs of the shops stand. Not needed until a shop sells a collectable.
@@ -237,11 +239,23 @@ internal static class SourceFinder
 
         CollectableCatalog.Section(log, "recipe sources", () =>
         {
+            // The recipe, as the crafting log names it, then the class that crafts it and its level.
+            // Of the recipes of several classes for one item, the first is the one shown.
+            var jobs = data.GetExcelSheet<ClassJob>();
             foreach (var row in data.GetExcelSheet<Recipe>())
             {
                 var itemId = row.ItemResult.RowId;
-                if (itemId != 0 && byItem.Contains(itemId))
-                    SetItem(itemId, 40, SourceType.Crafting, row.CraftType.ValueNullable?.Name.ExtractText() ?? string.Empty);
+                if (itemId == 0 || !byItem.Contains(itemId))
+                    continue;
+
+                var job = CollectableCatalog.FirstCraftingClass + row.CraftType.RowId;
+                var className = jobs.GetRowOrDefault(job) is { } classJob ? catalog.Title(classJob.Name.ExtractText(), 0) : string.Empty;
+                if (className.Length == 0)
+                    className = row.CraftType.ValueNullable?.Name.ExtractText() ?? string.Empty;
+
+                var recipeName = row.ItemResult.ValueNullable?.Name.ExtractText() ?? string.Empty;
+                var detail = Join(recipeName, Loc.CraftingLogDetail(className, row.RecipeLevelTable.ValueNullable?.ClassJobLevel ?? 0));
+                SetItem(itemId, 40, SourceType.Crafting, detail, recipe: row.RowId, recipeJob: job);
             }
         });
 

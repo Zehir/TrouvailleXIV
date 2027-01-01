@@ -213,7 +213,7 @@ public sealed partial class CollectableCatalog
     /// the other languages only a capital, after German declension markers are resolved.
     /// Gender is the sheet's Pronoun column.
     /// </summary>
-    private string Title(string singular, int gender) => titleCase
+    internal string Title(string singular, int gender) => titleCase
         ? CultureInfo.InvariantCulture.TextInfo.ToTitleCase(singular)
         : Loc.Capitalized(Loc.Noun(singular, gender));
 

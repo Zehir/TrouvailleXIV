@@ -328,6 +328,15 @@ public sealed class Collectable
     public uint FinderDuty { get; set; }
 
     /// <summary>
+    /// The recipe that makes this (Recipe row), when its source is a craft: the recipe itself for
+    /// an entry of the crafting log. The source opens the crafting log of the game on it. 0 when there is none.
+    /// </summary>
+    public uint SourceRecipe { get; set; }
+
+    /// <summary>The class <see cref="SourceRecipe"/> is crafted by (ClassJob row), 0 when there is no recipe.</summary>
+    public uint SourceRecipeJob { get; set; }
+
+    /// <summary>
     /// The source is a variant dungeon: the Duty Finder does not list it, it is entered from the
     /// V&amp;C Dungeon Finder, which the source opens in place of the Duty Finder.
     /// </summary>

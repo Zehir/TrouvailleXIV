@@ -1562,17 +1562,25 @@ public sealed class MainWindow : Window
 
     /// <summary>The room <see cref="DrawSourceText"/> takes, 0 when the source has no text.</summary>
     private static float SourceTextWidth(Collectable item, bool interactive)
-        => item.SourceSpot != null ? PlaceBlock.SpotWidth(item.SourceSpotLabel, interactive) : (HasDutyFinder(item, interactive) ? PlaceBlock.IconSize + DetailGap : 0f)
+        => item.SourceSpot != null ? PlaceBlock.SpotWidth(item.SourceSpotLabel, interactive) : (HasSourceButton(item, interactive) ? PlaceBlock.IconSize + DetailGap : 0f)
             + (item.Price != null ? PricedDetailWidth(item, interactive)
                 : item.SourceDetail.Length > 0 ? ImGui.CalcTextSize(item.SourceDetail).X + QuestIconWidth(item) : 0f);
 
     private static bool HasDutyFinder(Collectable item, bool interactive)
         => interactive && (item.FinderDuty != 0 || item.VariantDungeon);
 
+    private static bool HasRecipe(Collectable item, bool interactive)
+        => interactive && item.SourceRecipe != 0;
+
+    /// <summary>Whether the source is a button: a duty the Duty Finder opens on, or a recipe the crafting log opens on.</summary>
+    private static bool HasSourceButton(Collectable item, bool interactive)
+        => HasDutyFinder(item, interactive) || HasRecipe(item, interactive);
+
     /// <summary>
     /// The text of a source, on one line: its detail, and its price when it has one. Where it can
     /// be clicked, a source that is a duty has the icon of its kind first, and a click on the icon
-    /// or on the detail opens the Duty Finder.
+    /// or on the detail opens the Duty Finder. A source that is a recipe has the icon of the class
+    /// that crafts it, and a click opens the crafting log.
     /// </summary>
     private static void DrawSourceText(Collectable item, bool interactive)
     {
@@ -1584,13 +1592,13 @@ public sealed class MainWindow : Window
             return;
         }
 
-        if (HasDutyFinder(item, interactive))
+        if (HasSourceButton(item, interactive))
         {
             // Taller than the line of text: centred on it, like the aetheryte of a place.
             var top = ImGui.GetCursorPosY();
             ImGui.SetCursorPosY(top - MathF.Round((PlaceBlock.IconSize - ImGui.GetTextLineHeight()) / 2));
             // The detail is part of the button. A price, which a duty is not expected to have, stays apart.
-            DutyFinderButton(item, item.Price == null ? item.SourceDetail : string.Empty);
+            SourceButton(item, item.Price == null ? item.SourceDetail : string.Empty);
             if (item.Price == null)
                 return;
 
@@ -2041,25 +2049,32 @@ public sealed class MainWindow : Window
         }
     }
 
+    /// <summary>From the row of a class (ClassJob) to its framed icon.</summary>
+    private const uint ClassIconOffset = 62100;
+
     /// <summary>
     /// The icon of the kind of duty (dungeon, trial, raid...), then a text, as one button: a click
-    /// on either opens the Duty Finder on the duty.
+    /// on either opens the Duty Finder on the duty. For a source that is a recipe, the icon is the
+    /// one of the class that crafts it, and a click opens the crafting log on the recipe.
     /// </summary>
-    private static void DutyFinderButton(Collectable item, string text)
+    private static void SourceButton(Collectable item, string text)
     {
+        var recipe = !HasDutyFinder(item, true) && item.SourceRecipe != 0;
+        var iconId = recipe && item.SourceRecipeJob != 0 ? ClassIconOffset + item.SourceRecipeJob : Theme.SourceIcon(item.SourceType);
+
         var icon = new Vector2(PlaceBlock.IconSize);
         var size = icon;
         if (text.Length > 0)
             size.X += DetailGap + ImGui.CalcTextSize(text).X;
 
         var pos = ImGui.GetCursorScreenPos();
-        ImGui.PushID($"dutyFinder{item.Kind}{item.Id}");
-        var clicked = ImGui.InvisibleButton("##dutyFinder", size);
+        ImGui.PushID($"sourceButton{item.Kind}{item.Id}");
+        var clicked = ImGui.InvisibleButton("##sourceButton", size);
         ImGui.PopID();
 
         var hovered = ImGui.IsItemHovered();
         var draw = ImGui.GetWindowDrawList();
-        if (GameIcon(Theme.SourceIcon(item.SourceType)) is { } texture)
+        if (GameIcon(iconId) is { } texture)
             draw.AddImage(texture, pos, pos + icon, Vector2.Zero, Vector2.One, Theme.U32(Vector4.One, hovered ? 1f : 0.75f));
 
         if (text.Length > 0)
@@ -2071,10 +2086,15 @@ public sealed class MainWindow : Window
         if (hovered)
         {
             ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
-            ImGui.SetTooltip(item.VariantDungeon ? Loc.OpenVariantFinder : Loc.OpenInDutyFinder);
+            ImGui.SetTooltip(recipe ? Loc.OpenInCraftingLog : item.VariantDungeon ? Loc.OpenVariantFinder : Loc.OpenInDutyFinder);
         }
 
-        if (clicked)
+        if (!clicked)
+            return;
+
+        if (recipe)
+            RecipeLog.Open(item.SourceRecipe);
+        else
             OpenDutyFinder(item);
     }
 
@@ -2151,6 +2171,9 @@ public sealed class MainWindow : Window
 
         if (HasDutyFinder(item, true) && ImGui.MenuItem(item.VariantDungeon ? Loc.OpenVariantFinder : Loc.OpenInDutyFinder))
             OpenDutyFinder(item);
+
+        if (item.SourceRecipe != 0 && ImGui.MenuItem(Loc.OpenInCraftingLog))
+            RecipeLog.Open(item.SourceRecipe);
 
         // Only what an item unlocks can be linked: the game links items, not mounts or emotes.
         if (item.ItemId != 0 && ImGui.MenuItem(Loc.LinkInChat))
