@@ -8,7 +8,7 @@ Collections are named by their `CollectionKind`. Headers are the `Loc.Column*` s
 
 | # | Header | `Loc` string | Shown for | Cell | Sort (`SortKey`) | Width |
 |---|---|---|---|---|---|---|
-| 1 | # | — | all | Icon, dimmed when not owned. Hovering it opens the tooltip. | `Id` (the internal number of the entry), the default sort | fixed (icon size), not resizable |
+| 1 | # | — | all | Icon, dimmed when not owned. Hovering it opens the tooltip. | `Id` (the internal number of the entry; for `BlueMagic`, the number of the spell in the spellbook), the default sort | fixed (icon size), not resizable |
 | 2 | Name | `ColumnName` | all | `Name` | `Name` | fixed, 240 px |
 | 3 | Owned, State for `Duties` | `Owned`, `ColumnDutyState` for `Duties` | all | A check when `Owned`. For `Duties`, a badge: completed, unlocked or locked | `Owned` (owned first, then for duties unlocked before locked) | fixed, auto |
 | 4 | Collectables | `ColumnDutyLoot` | **only** `Duties` | "owned / total" of `DutyLoot`, empty when the duty holds none | `DutyLoot` (the total) | fixed, auto |
@@ -19,7 +19,7 @@ Collections are named by their `CollectionKind`. Headers are the `Loc.Column*` s
 | 9 | Source | `ColumnSource` | all | Badge of the `SourceType` (its game icon from `Theme.SourceIcon`, then its name), then a "time limited" badge when `TimeLimited` | `Source` (the badge's text) | fixed, auto |
 | 10 | Tradeable | `ColumnTradeable` | collections with a tradeable entry (see below) | A check when `Tradeable` | `Tradeable` | fixed, auto |
 | 11 | Progress | `Progress` | **only** `HuntingLog` | Kill progress: a small bar, then "2/3" | `Progress` (the share done) | fixed, auto |
-| 12 | Location | `ColumnLocation` | collections with an entry that has places (see below) | Every place of `Places`, side by side: teleport button (the aetheryte symbol, when the place has an aetheryte), then the zone with, on a second line, the place in the zone (`HuntingLog`) or the NPC and its coordinates (shops) | `Location` (first place: zone, then second line) | stretch for `HuntingLog`, fixed, auto for the others |
+| 12 | Location | `ColumnLocation` | collections with an entry that has places (see below) | Every place of `Places`, side by side: teleport button (the aetheryte symbol, when the place has an aetheryte), then the zone with, on a second line, the place in the zone (`HuntingLog`), the NPC and its coordinates (shops) or the coordinates of the current (`AetherCurrents`); the zone alone for `BlueMagic` and `Aetherytes` | `Location` (first place: zone, then second line) | stretch for `HuntingLog`, fixed, auto for the others |
 | 13 | Where | `ColumnWhere` | all **except** `HuntingLog`, whose progress and place have their own columns | When the entry has a duty the Duty Finder lists (`FinderDuty`: see below), a button that opens the Duty Finder on it. Then `SourceDetail`, then the `Price` when the source is a shop (see below). Never the places: they are in Location | `Where` (`SourceText`: the detail and the price as text) | stretch |
 
 Only the last column stretches, Location for `HuntingLog` and Where for the others: see the comment in `DrawTable` before moving it.
@@ -32,10 +32,10 @@ With the current data, that leaves out:
 
 | Column | Not shown for | Why |
 |---|---|---|
-| Patch | `FishingLog`, `TripleTriadNpcs`, `Duties`, `BeastmasterBestiary` | Nothing sets `Patch`. `Duties` only knows its expansion (`ExpansionWithoutPatch`). |
+| Patch | `FishingLog`, `TripleTriadNpcs`, `Duties`, `BeastmasterBestiary`, `VariantDungeonRecords`, `AetherCurrents`, `IslandSanctuary`, `Aetherytes` | Nothing sets `Patch`. At best they know their expansion (`ExpansionWithoutPatch`). |
 | Patch | `HuntingLog` | The one hard-coded exception: it sets `Patch`, but only to 2.0 or 2.4, not worth a column. |
-| Location | `TripleTriadNpcs`, `SightseeingLog`, `CraftingLog`, `GatheringLog`, `FishingLog`, `FishGuide`, `BeastmasterBestiary`, `Duties` | Nothing sets `Places`: no entry has an unlocking item a shop could sell, and their own place, when they have one, is text in Where. |
-| Tradeable | `CraftingLog`, `GatheringLog`, `FishingLog`, `FishGuide`, `SightseeingLog`, `TripleTriadNpcs`, `Duties`, `HuntingLog`, `BeastmasterBestiary` | No unlocking item (`ItemId` is 0), so `Tradeable` stays false. |
+| Location | `TripleTriadNpcs`, `SightseeingLog`, `CraftingLog`, `GatheringLog`, `FishingLog`, `FishGuide`, `BeastmasterBestiary`, `Duties`, `VariantDungeonRecords`, `IslandSanctuary` | Nothing sets `Places`: no entry has an unlocking item a shop could sell, and their own place, when they have one, is text in Where. |
+| Tradeable | `CraftingLog`, `GatheringLog`, `FishingLog`, `FishGuide`, `SightseeingLog`, `TripleTriadNpcs`, `Duties`, `HuntingLog`, `BeastmasterBestiary`, `BlueMagic`, `VariantDungeonRecords`, `AetherCurrents`, `IslandSanctuary`, `Aetherytes` | No unlocking item (`ItemId` is 0), so `Tradeable` stays false. |
 
 A collection that starts setting `Patch`, `Tradeable` or `Places` gets the column without a change to the table: update the lists above. The rows of a collection with a Location column are two lines of text high.
 
@@ -56,21 +56,23 @@ Source is shown everywhere and Where everywhere but for `HuntingLog`, with a con
 | `SightseeingLog` | Always Other | Zone and emote |
 | `HuntingLog` | Always Monsters | No Where column: the kill progress is in Progress, its places (up to three) in Location |
 | `BeastmasterBestiary` | Unknown | Nothing |
-| `BlueMagic` | Not implemented yet | Not implemented yet |
-| `AetherCurrents` | Not implemented yet | Not implemented yet |
+| `BlueMagic` | Dungeon, trial or raid for a spell learned in a duty, Monsters for one learned in a zone, Other for the others | The duty, with its Duty Finder button. Nothing for a spell learned in a zone: the zone is in Location, with the aetheryte to reach it. Else what the spellbook says: "Learned via Whalaqee Totem", "Learned First" |
+| `AetherCurrents` | Quest for the currents a quest gives, Other for those of the field | The name of the quest; "In the field" for the others. The place is in Location: see below |
 | `Quests` | Not implemented yet | Not implemented yet |
 | `MasterRecipeBooks` | Not implemented yet | Not implemented yet |
 | `FolkloreBooks` | Not implemented yet | Not implemented yet |
-| `Aetherytes` | Not implemented yet | Not implemented yet |
-| `BozjaFieldNotes` | Not implemented yet | Not implemented yet |
-| `EurekaLogosActions` | Not implemented yet | Not implemented yet |
-| `PhantomJobs` | Not implemented yet | Not implemented yet |
-| `VariantDungeonRecords` | Not implemented yet | Not implemented yet |
+| `Aetherytes` | Always Other | The sort, in the game's own words: "Aetheryte" or "Aethernet Shard" |
+| `BozjaFieldNotes` | Not loaded: the notes obtained cannot be read (see below) | — |
+| `EurekaLogosActions` | Not loaded: the logos log cannot be read (see below) | — |
+| `PhantomJobs` | Not loaded: the job levels can only be read inside the Occult Crescent (see below) | — |
+| `VariantDungeonRecords` | Always Dungeon | The variant dungeon and the number of the record in its survey record: "The Sil'dihn Subterrane - No. 03". No Duty Finder button: the Duty Finder does not list the variant dungeons |
 | `AlliedSocieties` | Not implemented yet | Not implemented yet |
 | `CustomDeliveries` | Not implemented yet | Not implemented yet |
-| `IslandSanctuary` | Not implemented yet | Not implemented yet |
+| `IslandSanctuary` | Always Other | Kind of thing, then the permit that unlocks it: "Landmark - Water Otter Fountain Permit". Only the landmarks a permit unlocks are loaded |
 
 The collections marked "Not implemented yet" have a kind and an empty loader only: with no entry, they are not shown anywhere, and the lists of the section above do not name them.
+
+`BozjaFieldNotes`, `EurekaLogosActions` and `PhantomJobs` are in the same case, on purpose: their entries are in the game sheets, but what the character owns cannot be read wherever they stand, and a wrong state is worse than no collection. The field notes obtained and the logos log are in no structure the plugin can read; the levels of the phantom jobs are only in memory inside the Occult Crescent. The comment of each loader (`Kinds/BozjaFieldNotes.cs`, `Kinds/EurekaLogosActions.cs`, `Kinds/PhantomJobs.cs`) says what was looked at. Once loaded, `PhantomJobs` is to put the level of the job in Progress, out of its maximum (`ProgressGoal`).
 
 ## Duty Finder button
 
@@ -79,6 +81,14 @@ When the entry is a duty (`Duties`), or when its source is a duty (`SourceDuties
 ## Places of a shop
 
 When the source is a shop, `Places` holds where the NPCs that keep it stand, found by `ShopLocator`: up to three, each the zone, then the NPC and its map coordinates, with the closest aetheryte for the teleport button, or the one the zone is reached from when its map has none (Tuliyollal for the Occult Crescent). It is empty when no NPC of the shop has a known position (most seasonal vendors, a few NPCs the data does not place). An item sold in several shops shows the first one whose place is known.
+
+## Places of an aether current
+
+Every entry of `AetherCurrents` has one place in `Places`. For a current of the field: its zone, then its map coordinates, which the `Level` sheet gives for the event object of the current. For a current a quest gives: the zone the quest starts in, which is not always the zone of the current, then the NPC that gives the quest and its coordinates. Both come with the closest aetheryte for the teleport button and can be shown on the map. A current or a quest the sheets do not place has the zone of the current alone.
+
+## Place of an aetheryte
+
+An entry of `Aetherytes` has one place: its zone, with the aetheryte to teleport to, which is itself, or for an aethernet shard the aetheryte of its city. The teleport button is there only while the character is attuned to that aetheryte (`AttunedPlace` in `Kinds/Aetherytes.cs`): the Teleporter plugin silently ignores a request for an aetheryte the Teleport window does not list. The entries are numbered, and so sorted by default, in the order of the Teleport window, each city followed by its shards.
 
 ## Prices
 
