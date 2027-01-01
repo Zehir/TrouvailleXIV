@@ -15,23 +15,26 @@ Collections are named by their `CollectionKind`. Headers are the `Loc.Column*` s
 | 5 | Type | `ColumnCardType` | **only** `TripleTriadCards` | `CardType` | `CardType` | fixed, auto |
 | 6 | Rarity | `ColumnRarity` | **only** `TripleTriadCards` | `CardStars` | `CardStars` | fixed, auto |
 | 7 | Entry | `ColumnLogEntry` | **only** `HuntingLog` | `LogEntry`: "Gladiator 01" | `LogEntry` (by id) | fixed, auto |
-| 8 | Patch | `ColumnPatch` | all **except** `HuntingLog`, `BeastmasterBestiary` | `Patch` as "6.4", empty when unknown | `Patch` | fixed, auto |
+| 8 | Patch | `ColumnPatch` | collections with a known patch, **except** `HuntingLog` (see below) | `Patch` as "6.4", empty when unknown | `Patch` | fixed, auto |
 | 9 | Source | `ColumnSource` | all | Badge of the `SourceType`, then a "time limited" badge when `TimeLimited` | `Source` (the badge's text) | fixed, auto |
-| 10 | Tradeable | `ColumnTradeable` | all **except** `HuntingLog`, `BeastmasterBestiary` | A check when `Tradeable` | `Tradeable` | fixed, auto |
+| 10 | Tradeable | `ColumnTradeable` | collections with a tradeable entry (see below) | A check when `Tradeable` | `Tradeable` | fixed, auto |
 | 11 | Where | `ColumnWhere` | all | Progress, teleport button, then `SourceDetail` and `SourceSubDetail` | `Where` (`SourceDetail` as text) | stretch, the only one |
 
 Only the last column stretches: see the comment in `DrawTable` before moving it.
 
-## Columns shown but always empty
+## Columns left out when they would be empty
 
-These collections show the column and never fill it. They are the first candidates when standardising.
+Patch and Tradeable are not tied to a list of collections. The catalog works out, once loaded, which collections have at least one entry with a known patch (`KindsWithPatch`) or one tradeable entry (`KindsWithTradeable`), and `DrawTable` shows the column for those only. The filters do not change this: the column stays when the rows on screen happen to be empty.
 
-| Column | Always empty for | Why |
+With the current data, that leaves out:
+
+| Column | Not shown for | Why |
 |---|---|---|
-| Patch | `FishingLog`, `TripleTriadNpcs`, `Duties` | Nothing sets `Patch`. `Duties` only knows its expansion (`ExpansionWithoutPatch`). |
-| Tradeable | `CraftingLog`, `GatheringLog`, `FishingLog`, `FishGuide`, `SightseeingLog`, `TripleTriadNpcs`, `Duties` | No unlocking item (`ItemId` is 0), so `Tradeable` stays false. |
+| Patch | `FishingLog`, `TripleTriadNpcs`, `Duties`, `BeastmasterBestiary` | Nothing sets `Patch`. `Duties` only knows its expansion (`ExpansionWithoutPatch`). |
+| Patch | `HuntingLog` | The one hard-coded exception: it sets `Patch`, but only to 2.0 or 2.4, not worth a column. |
+| Tradeable | `CraftingLog`, `GatheringLog`, `FishingLog`, `FishGuide`, `SightseeingLog`, `TripleTriadNpcs`, `Duties`, `HuntingLog`, `BeastmasterBestiary` | No unlocking item (`ItemId` is 0), so `Tradeable` stays false. |
 
-The reverse also exists: `HuntingLog` sets `Patch` (2.0 or 2.4) and does not show the column.
+A collection that starts setting `Patch` or `Tradeable` gets the column without a change to the table: update the lists above.
 
 ## What the shared columns hold per collection
 

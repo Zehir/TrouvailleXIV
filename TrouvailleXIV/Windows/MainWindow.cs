@@ -83,6 +83,10 @@ public sealed class MainWindow : Window
     private readonly Dictionary<CollectionKind, uint> kindIcons = [];
     private float gameUiScale = 1f;
     private readonly Dictionary<CollectionKind, Slice> slices = [];
+
+    // The kinds whose table has a Patch or a Tradeable column: those where it would not be empty on every row.
+    private IReadOnlySet<CollectionKind> kindsWithPatch = new HashSet<CollectionKind>();
+    private IReadOnlySet<CollectionKind> kindsWithTradeable = new HashSet<CollectionKind>();
     private readonly List<SourceGroup> sourceGroups = [];
     private IReadOnlyList<CollectionKind> kinds = [];
     private readonly HashSet<SourceType> collapsedSources = [];
@@ -318,6 +322,8 @@ public sealed class MainWindow : Window
 
         // A kind with no entry at all has no slice: nothing in the window shows it.
         kinds = catalog.KindsPresent;
+        kindsWithPatch = catalog.KindsWithPatch;
+        kindsWithTradeable = catalog.KindsWithTradeable;
         foreach (var kind in kinds)
         {
             var scope = catalog.Of(kind).Where(InScope).ToList();
@@ -955,9 +961,11 @@ public sealed class MainWindow : Window
         var flags = ImGuiTableFlags.Sortable | ImGuiTableFlags.RowBg | ImGuiTableFlags.ScrollY | ImGuiTableFlags.BordersInnerH | ImGuiTableFlags.Resizable;
         var huntingLog = kind == CollectionKind.HuntingLog;
 
-        // The two bestiaries have no item: nothing to trade, and no patch worth a column.
-        var hasItems = kind is not (CollectionKind.HuntingLog or CollectionKind.BeastmasterBestiary);
-        var columns = 4 + (cards ? 2 : 0) + (duties ? 2 : 0) + (huntingLog ? 1 : 0) + (hasItems ? 2 : 0);
+        // A column that would be empty on every row of the collection is left out. The hunting log
+        // knows its patches, but they are only the two of A Realm Reborn: not worth a column.
+        var hasPatch = !huntingLog && kindsWithPatch.Contains(kind);
+        var hasTradeable = kindsWithTradeable.Contains(kind);
+        var columns = 4 + (cards ? 2 : 0) + (duties ? 2 : 0) + (huntingLog ? 1 : 0) + (hasPatch ? 1 : 0) + (hasTradeable ? 1 : 0);
 
         // One table per collection: they do not have the same columns.
         if (!ImGui.BeginTable($"##items{kind}", columns, flags))
@@ -986,11 +994,11 @@ public sealed class MainWindow : Window
         if (huntingLog)
             ImGui.TableSetupColumn($"{Loc.ColumnLogEntry}###logEntry", ImGuiTableColumnFlags.WidthFixed, 0f, (uint)SortKey.LogEntry);
 
-        if (hasItems)
+        if (hasPatch)
             ImGui.TableSetupColumn($"{Loc.ColumnPatch}###patch", ImGuiTableColumnFlags.WidthFixed, 0f, (uint)SortKey.Patch);
 
         ImGui.TableSetupColumn($"{Loc.ColumnSource}###source", ImGuiTableColumnFlags.WidthFixed, 0f, (uint)SortKey.Source);
-        if (hasItems)
+        if (hasTradeable)
             ImGui.TableSetupColumn($"{Loc.ColumnTradeable}###tradeable", ImGuiTableColumnFlags.WidthFixed, 0f, (uint)SortKey.Tradeable);
 
         ImGui.TableSetupColumn($"{Loc.ColumnWhere}###where", ImGuiTableColumnFlags.WidthStretch, 3f, (uint)SortKey.Where);
@@ -1073,7 +1081,7 @@ public sealed class MainWindow : Window
                     ImGui.TextUnformatted(item.LogEntry);
                 }
 
-                if (hasItems)
+                if (hasPatch)
                 {
                     ImGui.TableNextColumn();
                     CentredOnIcon(textOffset);
@@ -1089,7 +1097,7 @@ public sealed class MainWindow : Window
                     Theme.Badge(Loc.TimeLimited, Theme.Warn);
                 }
 
-                if (hasItems)
+                if (hasTradeable)
                 {
                     ImGui.TableNextColumn();
                     CentredOnIcon(textOffset);
