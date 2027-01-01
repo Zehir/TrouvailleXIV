@@ -1068,7 +1068,7 @@ public sealed class MainWindow : Window
         var hasPatch = !huntingLog && kindsWithPatch.Contains(kind);
         var hasTradeable = kindsWithTradeable.Contains(kind);
         var hasProgress = kindsWithProgress.Contains(kind);
-        var hasCurrency = kindsWithCurrency.Contains(kind);
+        var hasCurrency = !huntingLog && kindsWithCurrency.Contains(kind);
 
         // The vendors go before Where, which the hunting log does not have.
         var hasVendors = !huntingLog && kindsWithVendors.Contains(kind);
@@ -1123,9 +1123,6 @@ public sealed class MainWindow : Window
         if (hasTradeable)
             ImGui.TableSetupColumn($"{Loc.ColumnTradeable}###tradeable", ImGuiTableColumnFlags.WidthFixed, 0f, (uint)SortKey.Tradeable);
 
-        if (hasCurrency)
-            ImGui.TableSetupColumn($"{Loc.ColumnCurrency}###currency", ImGuiTableColumnFlags.WidthFixed, 0f, (uint)SortKey.Currency);
-
         // The hunting log has its progress and its places in columns of their own, which leaves
         // nothing for Where: the places are its last column, the one that stretches.
         if (huntingLog)
@@ -1136,6 +1133,8 @@ public sealed class MainWindow : Window
         {
             if (hasLocation)
                 ImGui.TableSetupColumn($"{Loc.ColumnLocation}###location", ImGuiTableColumnFlags.WidthFixed, 0f, (uint)SortKey.Location);
+            if (hasCurrency)
+                ImGui.TableSetupColumn($"{Loc.ColumnCurrency}###currency", ImGuiTableColumnFlags.WidthFixed, 0f, (uint)SortKey.Currency);
             if (hasVendors)
                 ImGui.TableSetupColumn($"{Loc.ColumnVendor}###vendor", ImGuiTableColumnFlags.WidthFixed, 0f, (uint)SortKey.Vendor);
             if (hasQuestSteps)
@@ -1290,23 +1289,13 @@ public sealed class MainWindow : Window
                         Theme.Icon(FontAwesomeIcon.Check, Theme.TextMuted);
                 }
 
-                if (hasCurrency)
-                {
-                    ImGui.TableNextColumn();
-                    if (item.Currency != null)
-                    {
-                        CentredOnIcon(textOffset);
-                        DrawCurrency(item.Currency);
-                    }
-                }
-
                 if (huntingLog)
                 {
                     ImGui.TableNextColumn();
                     if (item.Places.Count > 0)
                     {
-                        CentredOnIcon(MathF.Round((content - PlacesHeight(item, interactive: true)) / 2));
-                        DrawPlaces(item, interactive: true);
+                        CentredOnIcon(MathF.Round((content - PlaceBlock.RowHeight(item.Places, interactive: true)) / 2));
+                        PlaceBlock.DrawRow(item.Places, $"place{item.Kind}{item.Id}", interactive: true);
                     }
 
                     continue;
@@ -1317,8 +1306,18 @@ public sealed class MainWindow : Window
                     ImGui.TableNextColumn();
                     if (item.Places.Count > 0)
                     {
-                        CentredOnIcon(MathF.Round((content - PlacesHeight(item, interactive: true)) / 2));
-                        DrawPlaces(item, interactive: true);
+                        CentredOnIcon(MathF.Round((content - PlaceBlock.RowHeight(item.Places, interactive: true)) / 2));
+                        PlaceBlock.DrawRow(item.Places, $"place{item.Kind}{item.Id}", interactive: true);
+                    }
+                }
+
+                if (hasCurrency)
+                {
+                    ImGui.TableNextColumn();
+                    if (item.Currency != null)
+                    {
+                        CentredOnIcon(textOffset);
+                        DrawCurrency(item.Currency);
                     }
                 }
 
@@ -1327,8 +1326,8 @@ public sealed class MainWindow : Window
                     ImGui.TableNextColumn();
                     if (item.Vendors.Count > 0)
                     {
-                        CentredOnIcon(MathF.Round((content - PlacesHeight(item.Vendors, interactive: true)) / 2));
-                        DrawPlaces(item.Vendors, $"vendor{item.Kind}{item.Id}", interactive: true);
+                        CentredOnIcon(MathF.Round((content - PlaceBlock.RowHeight(item.Vendors, interactive: true)) / 2));
+                        PlaceBlock.DrawRow(item.Vendors, $"vendor{item.Kind}{item.Id}", interactive: true);
                     }
                 }
 
@@ -1410,45 +1409,15 @@ public sealed class MainWindow : Window
             ? texture.GetWrapOrEmpty().Handle
             : null;
 
-    private const uint AetheryteIcon = 60453;
-
     private static float DetailGap => 4 * Scale;
-
-    /// <summary>The aetheryte a click teleports to, drawn before a place: half as high again as a line of text.</summary>
-    private static float PlaceIconSize => MathF.Round(ImGui.GetTextLineHeight() * 1.5f);
-
-    /// <summary>The room between two places drawn side by side.</summary>
-    private static float PlaceGap => ImGui.GetStyle().ItemSpacing.X * 2;
 
     /// <summary>What the Location column sorts on: the first place, its zone then the place inside it.</summary>
     private static string PlaceSortText(IReadOnlyList<Place> places)
         => places.Count > 0 ? $"{places[0].Name}\n{places[0].Detail}" : string.Empty;
 
-    private static bool HasTeleport(Place place, bool interactive) => interactive && place.AetheryteId != 0;
-
-    private static float PlaceTextHeight(Place place)
-        => ImGui.GetTextLineHeight() * (place.Detail.Length > 0 ? 2 : 1);
-
-    private static float PlaceHeight(Place place, bool interactive)
-        => Math.Max(PlaceTextHeight(place), HasTeleport(place, interactive) ? PlaceIconSize : 0f);
-
-    private static float PlaceWidth(Place place, bool interactive)
-    {
-        var width = ImGui.CalcTextSize(place.Name).X;
-        if (place.Detail.Length > 0)
-            width = Math.Max(width, ImGui.CalcTextSize(place.Detail).X);
-        return width + (HasTeleport(place, interactive) ? PlaceIconSize + DetailGap : 0f);
-    }
-
-    /// <summary>The height <see cref="DrawPlaces"/> takes: that of its tallest place, text or aetheryte.</summary>
-    private static float PlacesHeight(Collectable item, bool interactive) => PlacesHeight(item.Places, interactive);
-
-    private static float PlacesHeight(IReadOnlyList<Place> places, bool interactive)
-        => places.Count > 0 ? places.Max(place => PlaceHeight(place, interactive)) : 0f;
-
     /// <summary>The room <see cref="DrawSourceText"/> takes, 0 when the source has no text.</summary>
     private static float SourceTextWidth(Collectable item, bool interactive)
-        => (HasDutyFinder(item, interactive) ? PlaceIconSize + DetailGap : 0f)
+        => (HasDutyFinder(item, interactive) ? PlaceBlock.IconSize + DetailGap : 0f)
             + (item.Price != null ? PricedDetailWidth(item, interactive)
                 : item.SourceDetail.Length > 0 ? ImGui.CalcTextSize(item.SourceDetail).X + QuestIconWidth(item) : 0f);
 
@@ -1465,7 +1434,7 @@ public sealed class MainWindow : Window
         {
             // Taller than the line of text: centred on it, like the aetheryte of a place.
             var top = ImGui.GetCursorPosY();
-            ImGui.SetCursorPosY(top - MathF.Round((PlaceIconSize - ImGui.GetTextLineHeight()) / 2));
+            ImGui.SetCursorPosY(top - MathF.Round((PlaceBlock.IconSize - ImGui.GetTextLineHeight()) / 2));
             // The detail is part of the button. A price, which a duty is not expected to have, stays apart.
             DutyFinderButton(item, item.Price == null ? item.SourceDetail : string.Empty);
             if (item.Price == null)
@@ -1777,80 +1746,12 @@ public sealed class MainWindow : Window
     }
 
     /// <summary>
-    /// The places of an item, side by side so that the row stays as high as the others. Each is
-    /// the aetheryte closest to it, which a click teleports to, then the zone with the place
-    /// inside it on a second line, all centred on the tallest. The aetherytes are left out where
-    /// they cannot be clicked.
-    /// </summary>
-    private static void DrawPlaces(Collectable item, bool interactive)
-        => DrawPlaces(item.Places, $"teleport{item.Kind}{item.Id}", interactive);
-
-    /// <summary>The same for any places of an item: the id tells the buttons of two lists of one row apart.</summary>
-    private static void DrawPlaces(IReadOnlyList<Place> places, string id, bool interactive)
-    {
-        var top = ImGui.GetCursorPosY();
-        var height = PlacesHeight(places, interactive);
-        for (var index = 0; index < places.Count; index++)
-        {
-            var place = places[index];
-            if (index > 0)
-                ImGui.SameLine(0, PlaceGap);
-
-            if (HasTeleport(place, interactive))
-            {
-                ImGui.SetCursorPosY(top + MathF.Round((height - PlaceIconSize) / 2));
-                TeleportButton(place, $"{id}.{index}");
-                ImGui.SameLine(0, DetailGap);
-            }
-
-            ImGui.SetCursorPosY(top + MathF.Round((height - PlaceTextHeight(place)) / 2));
-            DrawPlaceText(place);
-        }
-    }
-
-    /// <summary>The zone of a place, then the place inside it on a second line.</summary>
-    private static void DrawPlaceText(Place place)
-    {
-        // Two lines with nothing between them, so the pair is exactly two lines of text high.
-        ImGui.BeginGroup();
-        ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, Vector2.Zero);
-        ImGui.TextColored(Theme.TextMuted, place.Name);
-        if (place.Detail.Length > 0)
-            ImGui.TextColored(Theme.TextFaint, place.Detail);
-        ImGui.PopStyleVar();
-        ImGui.EndGroup();
-    }
-
-    /// <summary>The aetheryte symbol of the map: a click teleports to the aetheryte of the place.</summary>
-    private static void TeleportButton(Place place, string id)
-    {
-        var size = new Vector2(PlaceIconSize);
-        var pos = ImGui.GetCursorScreenPos();
-        ImGui.PushID(id);
-        var clicked = ImGui.InvisibleButton("##teleport", size);
-        ImGui.PopID();
-
-        var hovered = ImGui.IsItemHovered();
-        if (GameIcon(AetheryteIcon) is { } texture)
-            ImGui.GetWindowDrawList().AddImage(texture, pos, pos + size, Vector2.Zero, Vector2.One, Theme.U32(Vector4.One, hovered ? 1f : 0.75f));
-
-        if (hovered)
-        {
-            ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
-            ImGui.SetTooltip(Loc.TeleportTo(place.AetheryteName));
-        }
-
-        if (clicked)
-            Teleport(place);
-    }
-
-    /// <summary>
     /// The icon of the kind of duty (dungeon, trial, raid...), then a text, as one button: a click
     /// on either opens the Duty Finder on the duty.
     /// </summary>
     private static void DutyFinderButton(Collectable item, string text)
     {
-        var icon = new Vector2(PlaceIconSize);
+        var icon = new Vector2(PlaceBlock.IconSize);
         var size = icon;
         if (text.Length > 0)
             size.X += DetailGap + ImGui.CalcTextSize(text).X;
@@ -1881,12 +1782,6 @@ public sealed class MainWindow : Window
             DutyFinder.Open(item.FinderDuty);
     }
 
-    private static void Teleport(Place place)
-    {
-        if (!Teleporter.TryTeleport(place.AetheryteId))
-            Plugin.Notifications.AddNotification(new Notification { Content = Loc.TeleporterNeeded, Type = NotificationType.Warning });
-    }
-
     /// <summary>Opens the context menu of the item under the mouse when the right button is let go.</summary>
     private void ContextMenuOnRightClick(Collectable item)
     {
@@ -1899,8 +1794,7 @@ public sealed class MainWindow : Window
 
     /// <summary>
     /// A right click on a quest a row shows, its icon or its name, opens the context menu of that
-    /// quest in place of the one of the row: its name to copy, the journal, the link in the chat
-    /// and where its NPC stands. The quest is kept until the menu is drawn, after the rows: the
+    /// quest in place of the one of the row: its name to copy, the journal and the link in the chat. The quest is kept until the menu is drawn, after the rows: the
     /// row under the mouse has asked for its own menu by then.
     /// </summary>
     private static void QuestContextMenuOnRightClick(Collectable quest)
@@ -1910,50 +1804,6 @@ public sealed class MainWindow : Window
     }
 
     private static Collectable? questRightClicked;
-
-    /// <summary>
-    /// The places of a row in its context menu, grouped by aetheryte, several often sharing
-    /// theirs: the teleport, then the NPCs reached from it. Those without an aetheryte come last,
-    /// in a group of their own. The title, when there is one, says whose places they are; the id
-    /// tells the entries of two lists apart.
-    /// </summary>
-    private static void ContextPlaces(IReadOnlyList<Place> places, string title, string id)
-    {
-        var groups = places
-            .Select((place, index) => (Place: place, Index: index))
-            .Where(entry => entry.Place.AetheryteId != 0 || entry.Place.Spot is not null)
-            .GroupBy(entry => entry.Place.AetheryteId)
-            .OrderBy(group => group.Key == 0)
-            .ToList();
-        if (groups.Count == 0)
-            return;
-
-        var titled = title.Length == 0;
-        foreach (var group in groups)
-        {
-            ImGui.Separator();
-            if (!titled)
-            {
-                ImGui.TextColored(Theme.TextMuted, title);
-                titled = true;
-            }
-
-            if (group.Key != 0 && ImGui.MenuItem($"{Loc.TeleportTo(group.First().Place.AetheryteName)}###teleport{id}{group.Key}"))
-                Teleport(group.First().Place);
-
-            // One entry per NPC: the flag of the map goes where it stands, and the map opens on it.
-            foreach (var (place, index) in group)
-            {
-                if (place.Spot is not { } spot)
-                    continue;
-
-                // The zone tells apart NPCs of the same name: "Mist - Housing Merchant (11.4, 11.3)".
-                var label = place.Detail.Length > 0 ? $"{place.Name} - {place.Detail}" : place.Name;
-                if (ImGui.MenuItem($"{Loc.ShowOnMap(label)}###map{id}{index}"))
-                    Plugin.GameGui.OpenMapWithMapLink(new MapLinkPayload(spot.TerritoryId, spot.MapId, spot.X, spot.Y));
-            }
-        }
-    }
 
     /// <summary>
     /// The menu a right click on an item opens: what can be done with it. Drawn once, by the
@@ -2008,13 +1858,6 @@ public sealed class MainWindow : Window
             if (ImGui.MenuItem(Loc.LinkQuestInChat))
                 QuestJournal.Link(linked.QuestId, linked.Name);
         }
-
-        // Every place of the row: its own, then its vendors and the NPC of the quest its source
-        // names, each under a line that says what they are.
-        ContextPlaces(item.Places, string.Empty, "place");
-        ContextPlaces(item.Vendors, Loc.ColumnVendor, "vendor");
-        if (item.SourceQuest is { } quest)
-            ContextPlaces(quest.Places, quest.Name, "quest");
 
         ImGui.EndPopup();
     }
@@ -2201,17 +2044,8 @@ public sealed class MainWindow : Window
 
         foreach (var place in item.Places)
         {
-            // The aetheryte before every place, even one no aetheryte leads to: a tooltip cannot
-            // be clicked, so there the icon only says that what follows is a place.
-            Flow(PlaceWidth(place, interactive: false) + PlaceIconSize + DetailGap, PlaceGap);
-            var top = ImGui.GetCursorPosY();
-            var height = Math.Max(PlaceTextHeight(place), PlaceIconSize);
-            ImGui.SetCursorPosY(top + MathF.Round((height - PlaceIconSize) / 2));
-            Icon(AetheryteIcon, PlaceIconSize, Vector4.One);
-            ImGui.SameLine(0, DetailGap);
-
-            ImGui.SetCursorPosY(top + MathF.Round((height - PlaceTextHeight(place)) / 2));
-            DrawPlaceText(place);
+            Flow(PlaceBlock.Width(place, interactive: false), PlaceBlock.Gap);
+            PlaceBlock.Draw(place, string.Empty, interactive: false);
         }
     }
 
