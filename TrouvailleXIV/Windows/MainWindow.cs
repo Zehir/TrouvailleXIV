@@ -1577,6 +1577,13 @@ public sealed class MainWindow : Window
                     continue;
                 }
 
+                if (item.SourceItems.Count > 0)
+                {
+                    // The treasure maps, one per line, stand for the text of the source.
+                    DrawSourceItemsBox(item, Math.Max(1f, ImGui.GetContentRegionAvail().X), content);
+                    continue;
+                }
+
                 // The places have their own column: only the text of the source is left here.
                 CentredOnIcon(textOffset);
                 DrawSourceText(item, interactive: true);
@@ -1702,6 +1709,55 @@ public sealed class MainWindow : Window
                 DrawQuestDetail(item, quest, interactive);
             else
                 ImGui.TextColored(Theme.TextMuted, item.SourceDetail);
+        }
+    }
+
+    /// <summary>The room between two lines of <see cref="DrawSourceItemsBox"/>.</summary>
+    private static float SourceItemLineGap => MathF.Round(3 * Scale);
+
+    /// <summary>
+    /// The items a source starts from in a cell, the treasure maps: its lines in a box as tall as
+    /// the row and as wide as the column, which scrolls on its own when the maps are more than it
+    /// holds. Fewer lines than the row is tall are centred in it.
+    /// </summary>
+    private static void DrawSourceItemsBox(Collectable item, float width, float height)
+    {
+        // A little room between the lines: the icons, as tall as the text, would touch.
+        var gap = SourceItemLineGap;
+        ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, new Vector2(ImGui.GetStyle().ItemSpacing.X, gap));
+        if (ImGui.BeginChild($"##from{item.Kind}{item.Id}", new Vector2(width, height)))
+        {
+            var spare = height - (item.SourceItems.Count * ImGui.GetTextLineHeight()) - ((item.SourceItems.Count - 1) * gap);
+            if (spare > 0)
+                ImGui.SetCursorPosY(MathF.Round(spare / 2));
+            DrawSourceItems(item, interactive: true);
+        }
+
+        ImGui.EndChild();
+        ImGui.PopStyleVar();
+    }
+
+    /// <summary>
+    /// The items a source starts from, the treasure maps, one per line: its icon then its name.
+    /// Where it can be hovered, either opens the tooltip of the item, and a name too long for the
+    /// room left is cut.
+    /// </summary>
+    private static void DrawSourceItems(Collectable item, bool interactive)
+    {
+        foreach (var from in item.SourceItems)
+        {
+            var hovered = false;
+            if (from.IconId != 0)
+            {
+                Icon(from.IconId, CurrencyIconSize, Vector4.One);
+                hovered |= ImGui.IsItemHovered();
+                ImGui.SameLine(0, DetailGap);
+            }
+
+            ImGui.TextColored(Theme.TextMuted, interactive ? Truncated(from.Name, ImGui.GetContentRegionAvail().X) : from.Name);
+            hovered |= ImGui.IsItemHovered();
+            if (interactive && hovered && !ItemTooltip(from.ItemId))
+                ImGui.SetTooltip(from.Name);
         }
     }
 
@@ -2562,6 +2618,13 @@ public sealed class MainWindow : Window
             ImGui.TextColored(Theme.TextMuted, lines.Name);
             DrawSourceLines(lines, interactive: false);
         }
+        else if (item.SourceItems.Count > 0)
+        {
+            // The places, the treasure dungeons, after the badge, then the treasure maps, each on a line of its own.
+            DrawPlaces();
+            DrawSourceItems(item, interactive: false);
+            return;
+        }
         else if (textWidth > 0)
         {
             // A text longer than a whole line wraps like the description.
@@ -2583,10 +2646,15 @@ public sealed class MainWindow : Window
             ImGui.PopTextWrapPos();
         }
 
-        foreach (var place in item.Places)
+        DrawPlaces();
+
+        void DrawPlaces()
         {
-            Flow(PlaceBlock.Width(place, interactive: false), PlaceBlock.Gap);
-            PlaceBlock.Draw(place, string.Empty, interactive: false);
+            foreach (var place in item.Places)
+            {
+                Flow(PlaceBlock.Width(place, interactive: false), PlaceBlock.Gap);
+                PlaceBlock.Draw(place, string.Empty, interactive: false);
+            }
         }
     }
 

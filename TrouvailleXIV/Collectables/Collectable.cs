@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Dalamud.Plugin.Services;
 
 namespace TrouvailleXIV.Collectables;
@@ -204,6 +205,13 @@ public sealed class Collectable
     /// </summary>
     public SourceLines? SourceLines { get; set; }
 
+    /// <summary>
+    /// The items the source starts from: the treasure maps that lead to the treasure the entry is
+    /// found in, or to the treasure dungeon it is found in, which is in <see cref="Places"/>.
+    /// Drawn one per line, each as its icon then its name. Empty for any other source.
+    /// </summary>
+    public IReadOnlyList<SourceItem> SourceItems { get; set; } = [];
+
     /// <summary>What it costs, when the source is a shop that names its currency. Shown after <see cref="SourceDetail"/>.</summary>
     public Price? Price { get; set; }
 
@@ -222,13 +230,14 @@ public sealed class Collectable
 
     private string? sourceSpotLabel;
 
-    /// <summary>The source as one text, the detail then the price: what the Where column sorts on.</summary>
+    /// <summary>The source as one text, the detail then the items it starts from and the price: what the Where column sorts on.</summary>
     public string SourceText
-        => Price == null ? SourceDetail : SourceDetail.Length == 0 ? Price.Text : $"{SourceDetail} - {Price.Text}";
+        => string.Join(" - ", new[] { SourceDetail, string.Join(", ", SourceItems.Select(i => i.Name)), Price?.Text ?? string.Empty }.Where(t => t.Length > 0));
 
     /// <summary>
     /// The places it is found at: those of the monster for the hunting log, those of the NPCs
-    /// that keep the shop when the source is a shop. Empty when none is known.
+    /// that keep the shop when the source is a shop, the treasure dungeons when the source is
+    /// one. Empty when none is known.
     /// </summary>
     public IReadOnlyList<Place> Places { get; set; } = [];
 
@@ -407,6 +416,12 @@ public sealed record MapSpot(uint TerritoryId, uint MapId, float X, float Y);
 /// <param name="Text">The price written out, amount and currency: "30,000 MGP".</param>
 /// <param name="ItemId">The currency as a row of the Item sheet, for the tooltip the game has of it. 0 when it is not an item.</param>
 public sealed record Price(string Amount, string Currency, uint IconId, string Text, uint ItemId = 0);
+
+/// <summary>An item a source starts from: a treasure map.</summary>
+/// <param name="ItemId">The row of the Item sheet, for the tooltip the game has of it.</param>
+/// <param name="IconId">The icon of the item, 0 if there is none.</param>
+/// <param name="Name">The name of the item: "Timeworn Dragonskin Map".</param>
+public sealed record SourceItem(uint ItemId, uint IconId, string Name);
 
 /// <summary>The quests to complete to reach a rank, as the entries the quests collection has of them.</summary>
 /// <param name="Rank">The rank the quests lead to, from 1.</param>

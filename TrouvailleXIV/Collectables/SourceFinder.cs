@@ -48,6 +48,9 @@ internal static class SourceFinder
 
     private const uint GilItem = 1;
 
+    // How many treasure dungeons Location names for an entry found in several: what a cell holds.
+    private const int MaxDungeonPlaces = 3;
+
     // How the script parameters of a quest that hold a mount start: "MOUNT0", "MOUNT_KIRIN"...
     private const string MountParameter = "MOUNT";
 
@@ -58,7 +61,7 @@ internal static class SourceFinder
         var items = data.GetExcelSheet<Item>();
 
         // The duty is the ContentFinderCondition row of a source that is a duty, 0 for any other source.
-        void Set(Collectable c, int priority, SourceType type, string detail, bool timeLimited = false, uint duty = 0, Price? price = null, IReadOnlyList<Place>? places = null, uint quest = 0, uint recipe = 0, uint recipeJob = 0, SourceLines? lines = null)
+        void Set(Collectable c, int priority, SourceType type, string detail, bool timeLimited = false, uint duty = 0, Price? price = null, IReadOnlyList<Place>? places = null, uint quest = 0, uint recipe = 0, uint recipeJob = 0, SourceLines? lines = null, IReadOnlyList<SourceItem>? from = null)
         {
             if (rank.TryGetValue(c, out var current) && current <= priority)
             {
@@ -72,7 +75,18 @@ internal static class SourceFinder
 
                 // Dropped in another duty as well: the first one stays the source shown, and it belongs to both.
                 if (current == priority && duty != 0 && c.SourceDuties.Count > 0 && !c.SourceDuties.Contains(duty))
+                {
                     c.SourceDuties = [.. c.SourceDuties, duty];
+
+                    // Another treasure dungeon: it is one more place, and its maps are named with the others.
+                    if (from is { Count: > 0 } && c.SourceItems.Count > 0)
+                    {
+                        if (places != null && c.Places.Count < MaxDungeonPlaces)
+                            c.Places = [.. c.Places, .. places];
+                        c.SourceItems = [.. c.SourceItems, .. from.Where(map => c.SourceItems.All(known => known.ItemId != map.ItemId))];
+                    }
+                }
+
                 return;
             }
 
@@ -87,12 +101,13 @@ internal static class SourceFinder
             c.SourceRecipe = recipe;
             c.SourceRecipeJob = recipe != 0 ? recipeJob : 0;
             c.SourceLines = lines;
+            c.SourceItems = from ?? [];
         }
 
-        void SetItem(uint itemId, int priority, SourceType type, string detail, bool timeLimited = false, uint duty = 0, Price? price = null, IReadOnlyList<Place>? places = null, uint quest = 0, uint recipe = 0, uint recipeJob = 0, SourceLines? lines = null)
+        void SetItem(uint itemId, int priority, SourceType type, string detail, bool timeLimited = false, uint duty = 0, Price? price = null, IReadOnlyList<Place>? places = null, uint quest = 0, uint recipe = 0, uint recipeJob = 0, SourceLines? lines = null, IReadOnlyList<SourceItem>? from = null)
         {
             foreach (var c in byItem[itemId])
-                Set(c, priority, type, detail, timeLimited, duty, price, places, quest, recipe, recipeJob, lines);
+                Set(c, priority, type, detail, timeLimited, duty, price, places, quest, recipe, recipeJob, lines, from);
         }
 
         // Where the NPCs of the shops stand. Not needed until a shop sells a collectable.
@@ -261,7 +276,7 @@ internal static class SourceFinder
         });
 
         // The supplemental sources name no quest.
-        SupplementalSources.Fill(catalog, data, log, byItem, (itemId, priority, type, detail, timeLimited, duty, price, places, lines) => SetItem(itemId, priority, type, detail, timeLimited, duty, price, places, lines: lines));
+        SupplementalSources.Fill(catalog, data, log, byItem, (itemId, priority, type, detail, timeLimited, duty, price, places, lines, from) => SetItem(itemId, priority, type, detail, timeLimited, duty, price, places, lines: lines, from: from));
 
         CollectableCatalog.Section(log, "card acquisition hints", () =>
         {

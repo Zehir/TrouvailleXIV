@@ -20,8 +20,9 @@ internal static class SupplementalSources
     /// Records a source for every collectable unlocked by an item. The lowest priority wins.
     /// The duty is the ContentFinderCondition row of a source that is a duty, 0 for any other source.
     /// The lines are where the item comes back from, for a source that is a voyage or a retainer venture.
+    /// The items the source starts from are the treasure maps, for a source that is a treasure hunt.
     /// </summary>
-    public delegate void SetItemSource(uint itemId, int priority, SourceType type, string detail, bool timeLimited = false, uint duty = 0, Price? price = null, IReadOnlyList<Place>? places = null, SourceLines? lines = null);
+    public delegate void SetItemSource(uint itemId, int priority, SourceType type, string detail, bool timeLimited = false, uint duty = 0, Price? price = null, IReadOnlyList<Place>? places = null, SourceLines? lines = null, IReadOnlyList<SourceItem>? from = null);
 
     public static void Fill(CollectableCatalog catalog, IDataManager data, IPluginLog log, ILookup<uint, Collectable> byItem, SetItemSource setItem)
     {
@@ -36,6 +37,9 @@ internal static class SupplementalSources
             return rows;
         }
 
+        SourceItem? Map(uint itemId)
+            => items.GetRowOrDefault(itemId) is { } map && map.Name.ExtractText() is { Length: > 0 } name ? new SourceItem(itemId, map.Icon, Loc.Capitalized(name)) : null;
+
         CollectableCatalog.Section(log, "duty drops", () =>
         {
             var duties = data.GetExcelSheet<ContentFinderCondition>();
@@ -46,8 +50,18 @@ internal static class SupplementalSources
                     return;
 
                 var name = duty.Name.ExtractText();
-                if (name.Length > 0)
-                    setItem(itemId, 22, DutyType(duty), Loc.Capitalized(name), duty: duty.RowId);
+                if (name.Length == 0)
+                    return;
+
+                // A treasure dungeon is entered through the portal a treasure map opens: the maps stand
+                // for the text of the source, and the dungeon, which no aetheryte leads to, is its place.
+                if (TreasureDungeonMaps.TryGetValue(dutyId, out var mapIds) && mapIds.Select(Map).OfType<SourceItem>().ToList() is { Count: > 0 } maps)
+                {
+                    setItem(itemId, 22, DutyType(duty), string.Empty, duty: duty.RowId, places: [new Place(Loc.Capitalized(name), string.Empty, 0, string.Empty)], from: maps);
+                    return;
+                }
+
+                setItem(itemId, 22, DutyType(duty), Loc.Capitalized(name), duty: duty.RowId);
             }
 
             foreach (var row in Load<DungeonBossChest>(CsvLoader.DungeonBossChestResourceName))
@@ -103,9 +117,21 @@ internal static class SupplementalSources
 
         CollectableCatalog.Section(log, "coffers, card packs and other item sources", () =>
         {
-            foreach (var row in Load<ItemSupplement>(CsvLoader.ItemSupplementResourceName))
+            // The treasure maps, which the data set lists as any other item a loot comes from.
+            var treasureMaps = data.GetExcelSheet<TreasureHuntRank>().Select(r => r.ItemName.RowId).Where(id => id != 0).ToHashSet();
+            var supplements = Load<ItemSupplement>(CsvLoader.ItemSupplementResourceName).Where(row => byItem.Contains(row.ItemId)).ToList();
+
+            // An item is found in the treasure of several maps: they are gathered first, to name them all at once.
+            foreach (var found in supplements.Where(row => treasureMaps.Contains(row.SourceItemId)).ToLookup(row => row.ItemId, row => row.SourceItemId))
             {
-                if (!byItem.Contains(row.ItemId))
+                var maps = found.Distinct().Select(Map).OfType<SourceItem>().ToList();
+                if (maps.Count > 0)
+                    setItem(found.Key, 55, SourceType.TreasureHunt, string.Empty, from: maps);
+            }
+
+            foreach (var row in supplements)
+            {
+                if (treasureMaps.Contains(row.SourceItemId))
                     continue;
 
                 var type = row.ItemSupplementSource switch
@@ -254,6 +280,25 @@ internal static class SupplementalSources
     // Items whose icon stands for a kind of voyage: the first hull of each vessel.
     private const uint SubmarineHullItem = 21794; // Shark-class Pressure Hull
     private const uint AirshipHullItem = 10156;   // Bronco-type Hull
+
+    /// <summary>
+    /// The treasure maps (Item rows) that open a portal to a treasure dungeon (ContentFinderCondition
+    /// row): the one that is gathered, then the one that always opens it. The sheets do not tie a
+    /// map to its dungeon: a new dungeon shows its name alone until it is added here.
+    /// </summary>
+    private static readonly Dictionary<uint, uint[]> TreasureDungeonMaps = new()
+    {
+        [179] = [12243],         // The Aquapolis: Timeworn Dragonskin Map
+        [268] = [17836, 24794],  // The Lost Canals of Uznair: Timeworn Gazelleskin Map, Seemingly Special Timeworn Map
+        [586] = [17836, 24794],  // The Shifting Altars of Uznair: the same
+        [276] = [19770],         // The Hidden Canals of Uznair: Timeworn Thief's Map
+        [688] = [26745, 33328],  // The Dungeons of Lyhe Ghiah: Timeworn Zonureskin Map, Ostensibly Special Timeworn Map
+        [745] = [26745, 33328],  // The Shifting Oubliettes of Lyhe Ghiah: the same
+        [819] = [36612, 39593],  // The Excitatron 6000: Timeworn Kumbhiraskin Map, Potentially Special Timeworn Map
+        [909] = [39591, 39918],  // The Shifting Gymnasion Agonon: Timeworn Ophiotauroskin Map, Conceivably Special Timeworn Map
+        [993] = [43557, 44349],  // Cenote Ja Ja Gural: Timeworn Br'aaxskin Map, Presumably Special Timeworn Map
+        [1060] = [46185],        // Vault Oneiron: Timeworn Gargantuaskin Map
+    };
 
     // The item whose icon stands for a retainer venture: the token a venture costs.
     private const uint VentureItem = 21072; // Venture
