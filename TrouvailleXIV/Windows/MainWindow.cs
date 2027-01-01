@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
 using System.Threading.Tasks;
+using Dalamud.Game.Config;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.Textures;
 using Dalamud.Interface.Utility;
@@ -19,7 +20,7 @@ public sealed class MainWindow : Window
 {
     private enum Show { All, Owned, Missing }
 
-    private enum View { Icons, Table, MissingBySource }
+    private enum View { Icons, Table, BySource }
 
     private enum Trade { Any, Tradeable, Untradeable }
 
@@ -42,7 +43,25 @@ public sealed class MainWindow : Window
     private static readonly Vector4 MissingTint = new(0.30f, 0.30f, 0.30f, 1f);
     private static readonly Vector4 BarColor = new(0.35f, 0.64f, 0.41f, 1f);
 
+    private const uint OverviewIcon = 85;
+
+    /// <summary>Main menu icons of the game, for the collections that have an entry there.</summary>
+    private static readonly Dictionary<CollectionKind, uint> MenuIcons = new()
+    {
+        [CollectionKind.Mounts] = 58,
+        [CollectionKind.Minions] = 59,
+        [CollectionKind.TripleTriadCards] = 62, // Gold Saucer
+        [CollectionKind.Emotes] = 9,
+        [CollectionKind.OrchestrionRolls] = 67,
+        [CollectionKind.FashionAccessories] = 86,
+        [CollectionKind.Glasses] = 92,
+        [CollectionKind.Bardings] = 49, // Companion
+        [CollectionKind.FramerKits] = 88, // Portraits
+    };
+
     private readonly Task<CollectableCatalog> loading;
+    private readonly Dictionary<CollectionKind, uint> kindIcons = [];
+    private float gameUiScale = 1f;
     private readonly Dictionary<CollectionKind, Slice> slices = [];
     private DateTime nextOwnedRefresh = DateTime.MinValue;
     private bool dirty = true;
@@ -81,6 +100,9 @@ public sealed class MainWindow : Window
 
     private static float Scale => ImGuiHelpers.GlobalScale;
 
+    /// <summary>Scale of the icons: they follow the UI resolution of the game when it is larger than Dalamud's.</summary>
+    private float IconScale => Math.Max(Scale, gameUiScale);
+
     private int ExcludeCount => (excludePremium ? 1 : 0) + (excludeTimeLimited ? 1 : 0) + (excludeUnknown ? 1 : 0);
 
     private bool HasActiveFilters
@@ -108,7 +130,7 @@ public sealed class MainWindow : Window
         DrawTopBar(catalog);
         ImGui.Separator();
 
-        if (ImGui.BeginChild("##sidebar", new Vector2(200 * Scale, 0)))
+        if (ImGui.BeginChild("##sidebar", new Vector2(230 * Scale, 0)))
             DrawSidebar();
         ImGui.EndChild();
 
@@ -133,6 +155,7 @@ public sealed class MainWindow : Window
             return;
 
         nextOwnedRefresh = DateTime.UtcNow + OwnedRefreshInterval;
+        RefreshGameUiScale();
         var loggedIn = Plugin.ClientState.IsLoggedIn;
         foreach (var c in catalog.All)
         {
@@ -155,6 +178,33 @@ public sealed class MainWindow : Window
                 dirty = true;
             }
         }
+    }
+
+    /// <summary>Reads "UI Resolution" from the system configuration of the game: 100%, 150%, 200% or 300%.</summary>
+    private void RefreshGameUiScale()
+    {
+        if (!Plugin.GameConfig.TryGet(SystemConfigOption.UiHighScale, out uint level))
+            return;
+
+        gameUiScale = level switch
+        {
+            1 => 1.5f,
+            2 => 2f,
+            3 => 3f,
+            _ => 1f,
+        };
+    }
+
+    /// <summary>The icon of a collection: its main menu icon, or the icon of its first item.</summary>
+    private uint KindIcon(CollectionKind kind)
+    {
+        if (kindIcons.TryGetValue(kind, out var icon))
+            return icon;
+
+        if (!MenuIcons.TryGetValue(kind, out icon))
+            icon = loading.Result.Of(kind).FirstOrDefault()?.IconId ?? 0;
+        kindIcons[kind] = icon;
+        return icon;
     }
 
     private bool InScope(Collectable c)
@@ -427,14 +477,14 @@ public sealed class MainWindow : Window
     {
         var owned = slices.Values.Sum(s => s.Owned);
         var total = slices.Values.Sum(s => s.Total);
-        if (SidebarEntry("Overview", $"{Percent(owned, total)}%", Fraction(owned, total), selected == null, false))
+        if (SidebarEntry(OverviewIcon, "Overview", $"{Percent(owned, total)}%", Fraction(owned, total), selected == null, false))
             Select(null);
 
         foreach (var kind in CollectableCatalog.Kinds)
         {
             var slice = slices[kind];
             var count = show == Show.All ? $"{slice.Owned}/{slice.Total}" : $"{slice.Visible.Count} {show.ToString().ToLowerInvariant()}";
-            if (SidebarEntry(kind.DisplayName(), count, Fraction(slice.Owned, slice.Total), selected == kind, slice.Visible.Count == 0))
+            if (SidebarEntry(KindIcon(kind), kind.DisplayName(), count, Fraction(slice.Owned, slice.Total), selected == kind, slice.Visible.Count == 0))
                 Select(kind);
         }
     }
@@ -445,13 +495,15 @@ public sealed class MainWindow : Window
         dirty = true;
     }
 
-    private static bool SidebarEntry(string label, string count, float fraction, bool active, bool dimmed)
+    private static bool SidebarEntry(uint icon, string label, string count, float fraction, bool active, bool dimmed)
     {
         var pad = 4 * Scale;
         var barHeight = 4 * Scale;
         var width = ImGui.GetContentRegionAvail().X;
         var height = ImGui.GetTextLineHeight() + barHeight + (pad * 2);
         var pos = ImGui.GetCursorScreenPos();
+        var iconSize = height - pad;
+        var left = pos.X + pad + iconSize + pad;
 
         if (dimmed)
             ImGui.PushStyleVar(ImGuiStyleVar.Alpha, ImGui.GetStyle().Alpha * 0.4f);
@@ -460,10 +512,12 @@ public sealed class MainWindow : Window
 
         var draw = ImGui.GetWindowDrawList();
         var countSize = ImGui.CalcTextSize(count);
-        draw.AddText(new Vector2(pos.X + pad, pos.Y + (pad / 2)), ImGui.GetColorU32(ImGuiCol.Text), label);
+        if (GameIcon(icon) is { } texture)
+            draw.AddImage(texture, new Vector2(pos.X + pad, pos.Y + (pad / 2)), new Vector2(pos.X + pad + iconSize, pos.Y + (pad / 2) + iconSize), Vector2.Zero, Vector2.One, ImGui.GetColorU32(Vector4.One));
+        draw.AddText(new Vector2(left, pos.Y + (pad / 2)), ImGui.GetColorU32(ImGuiCol.Text), label);
         draw.AddText(new Vector2(pos.X + width - pad - countSize.X, pos.Y + (pad / 2)), ImGui.GetColorU32(ImGuiCol.TextDisabled), count);
 
-        var barMin = new Vector2(pos.X + pad, pos.Y + height - barHeight - (pad / 2));
+        var barMin = new Vector2(left, pos.Y + height - barHeight - (pad / 2));
         var barMax = new Vector2(pos.X + width - pad, barMin.Y + barHeight);
         draw.AddRectFilled(barMin, barMax, ImGui.GetColorU32(ImGuiCol.FrameBg), barHeight / 2);
         if (fraction > 0)
@@ -486,9 +540,10 @@ public sealed class MainWindow : Window
 
         var spacing = ImGui.GetStyle().ItemSpacing.X;
         var available = ImGui.GetContentRegionAvail().X;
-        var columns = Math.Max(1, (int)((available + spacing) / ((200 * Scale) + spacing)));
+        var columns = Math.Max(1, (int)((available + spacing) / ((250 * Scale) + spacing)));
         var tileWidth = (available - (spacing * (columns - 1))) / columns;
         var tileHeight = (ImGui.GetTextLineHeightWithSpacing() * 3) + (ImGui.GetStyle().WindowPadding.Y * 2) + (6 * Scale);
+        var tileIcon = tileHeight - (ImGui.GetStyle().WindowPadding.Y * 2);
 
         var index = 0;
         foreach (var kind in CollectableCatalog.Kinds)
@@ -503,6 +558,9 @@ public sealed class MainWindow : Window
 
             if (ImGui.BeginChild($"##tile{kind}", new Vector2(tileWidth, tileHeight), true, ImGuiWindowFlags.NoScrollbar))
             {
+                Icon(KindIcon(kind), tileIcon, Vector4.One);
+                ImGui.SameLine();
+                ImGui.BeginGroup();
                 ImGui.TextUnformatted(kind.DisplayName());
                 RightAligned($"{Percent(slice.Owned, slice.Total)}%");
                 ImGui.PushStyleColor(ImGuiCol.PlotHistogram, BarColor);
@@ -510,6 +568,7 @@ public sealed class MainWindow : Window
                 ImGui.PopStyleColor();
                 ImGui.TextDisabled($"{slice.Owned} / {slice.Total}");
                 RightAligned(show == Show.Owned ? $"{slice.Owned} owned" : $"{slice.Total - slice.Owned} missing", true);
+                ImGui.EndGroup();
             }
 
             ImGui.EndChild();
@@ -540,8 +599,10 @@ public sealed class MainWindow : Window
     private void DrawCollection(CollectionKind kind)
     {
         var slice = slices[kind];
-        var shown = view == View.MissingBySource ? slice.Visible.Count(c => !c.Owned) : slice.Visible.Count;
+        var shown = slice.Visible.Count;
 
+        Icon(KindIcon(kind), ImGui.GetFrameHeight(), Vector4.One);
+        ImGui.SameLine();
         ImGui.AlignTextToFramePadding();
         ImGui.TextUnformatted(kind.DisplayName());
         ImGui.SameLine();
@@ -549,7 +610,7 @@ public sealed class MainWindow : Window
 
         var padding = ImGui.GetStyle().FramePadding.X * 2;
         var spacing = ImGui.GetStyle().ItemSpacing.X;
-        var buttons = ImGui.CalcTextSize("Icons").X + ImGui.CalcTextSize("Table").X + ImGui.CalcTextSize("Missing by source").X + (padding * 3) + (spacing * 2);
+        var buttons = ImGui.CalcTextSize("Icons").X + ImGui.CalcTextSize("Table").X + ImGui.CalcTextSize("By source").X + (padding * 3) + (spacing * 2);
         ImGui.SameLine(Math.Max(ImGui.GetCursorPosX(), ImGui.GetWindowContentRegionMax().X - buttons));
         if (ToggleButton("Icons", view == View.Icons))
             SetView(View.Icons);
@@ -557,12 +618,12 @@ public sealed class MainWindow : Window
         if (ToggleButton("Table", view == View.Table))
             SetView(View.Table);
         ImGui.SameLine();
-        if (ToggleButton("Missing by source", view == View.MissingBySource))
-            SetView(View.MissingBySource);
+        if (ToggleButton("By source", view == View.BySource))
+            SetView(View.BySource);
 
         if (shown == 0)
         {
-            ImGui.TextDisabled(view == View.MissingBySource ? "Nothing missing here." : "Nothing matches the search and filters.");
+            ImGui.TextDisabled("Nothing matches the search and filters.");
             return;
         }
 
@@ -574,8 +635,8 @@ public sealed class MainWindow : Window
             case View.Table:
                 DrawTable(kind, slice.Visible);
                 break;
-            case View.MissingBySource:
-                DrawMissingBySource(slice.Visible);
+            case View.BySource:
+                DrawBySource(slice.Visible);
                 break;
         }
     }
@@ -586,7 +647,7 @@ public sealed class MainWindow : Window
         dirty = true;
     }
 
-    private static void DrawIcons(List<Collectable> items)
+    private void DrawIcons(List<Collectable> items)
     {
         if (!ImGui.BeginChild("##icons", Vector2.Zero))
         {
@@ -594,7 +655,7 @@ public sealed class MainWindow : Window
             return;
         }
 
-        var size = 44 * Scale;
+        var size = 44 * IconScale;
         var cell = size + (4 * Scale);
         var columns = Math.Max(1, (int)(ImGui.GetContentRegionAvail().X / cell));
         var rows = (items.Count + columns - 1) / columns;
@@ -630,7 +691,7 @@ public sealed class MainWindow : Window
         if (!ImGui.BeginTable("##items", cards ? 9 : 7, flags))
             return;
 
-        var iconSize = 28 * Scale;
+        var iconSize = 28 * IconScale;
         ImGui.TableSetupScrollFreeze(0, 1);
         ImGui.TableSetupColumn("##icon", ImGuiTableColumnFlags.WidthFixed | ImGuiTableColumnFlags.NoSort | ImGuiTableColumnFlags.NoResize, iconSize);
         ImGui.TableSetupColumn("Name", ImGuiTableColumnFlags.WidthStretch | ImGuiTableColumnFlags.DefaultSort, 2f, (uint)SortKey.Name);
@@ -664,64 +725,79 @@ public sealed class MainWindow : Window
             if (ImGui.IsItemHovered())
                 Tooltip(item);
 
+            // The icon makes the row taller than a line of text: centre the text on it.
+            var textOffset = Math.Max(0f, (iconSize - ImGui.GetTextLineHeight()) / 2);
+
             ImGui.TableNextColumn();
-            ImGui.AlignTextToFramePadding();
+            CentredOnIcon(textOffset);
             ImGui.TextUnformatted(item.Name);
 
             ImGui.TableNextColumn();
+            CentredOnIcon(textOffset);
             if (item.Owned)
                 ImGui.TextColored(OwnedColor, "Yes");
 
             if (cards)
             {
                 ImGui.TableNextColumn();
+                CentredOnIcon(textOffset);
                 ImGui.TextUnformatted(item.CardType);
                 ImGui.TableNextColumn();
+                CentredOnIcon(textOffset);
                 ImGui.TextUnformatted(item.CardStars.ToString());
             }
 
             ImGui.TableNextColumn();
+            CentredOnIcon(textOffset);
             ImGui.TextUnformatted(PatchLabel(item.Patch));
 
             ImGui.TableNextColumn();
+            CentredOnIcon(textOffset);
             ImGui.TextUnformatted(item.TimeLimited ? $"{item.SourceType} (limited)" : item.SourceType);
 
             ImGui.TableNextColumn();
+            CentredOnIcon(textOffset);
             if (item.Tradeable)
                 ImGui.TextUnformatted("Yes");
 
             ImGui.TableNextColumn();
+            CentredOnIcon(textOffset);
             ImGui.TextDisabled(item.SourceDetail);
         }
 
         ImGui.EndTable();
     }
 
-    private static void DrawMissingBySource(List<Collectable> items)
+    private void DrawBySource(List<Collectable> items)
     {
-        if (!ImGui.BeginChild("##missing", Vector2.Zero))
+        if (!ImGui.BeginChild("##bysource", Vector2.Zero))
         {
             ImGui.EndChild();
             return;
         }
 
-        var iconSize = 28 * Scale;
-        var groups = items.Where(c => !c.Owned).GroupBy(c => c.SourceType).OrderByDescending(g => g.Count());
+        var iconSize = 28 * IconScale;
+        var groups = items.GroupBy(c => c.SourceType).OrderByDescending(g => g.Count());
         foreach (var group in groups)
         {
-            if (!ImGui.CollapsingHeader($"{group.Key} - {group.Count()} missing###{group.Key}", ImGuiTreeNodeFlags.DefaultOpen))
+            if (!ImGui.CollapsingHeader($"{group.Key} - {group.Count(c => c.Owned)}/{group.Count()} collected###{group.Key}", ImGuiTreeNodeFlags.DefaultOpen))
                 continue;
 
             foreach (var item in group)
             {
-                Icon(item, iconSize, dimIfMissing: false);
+                Icon(item, iconSize, dimIfMissing: true);
                 if (ImGui.IsItemHovered())
                     Tooltip(item);
+                var textOffset = Math.Max(0f, (iconSize - ImGui.GetTextLineHeight()) / 2);
                 ImGui.SameLine();
-                ImGui.AlignTextToFramePadding();
+                CentredOnIcon(textOffset);
                 ImGui.TextUnformatted(item.Name);
                 if (item.SourceDetail.Length > 0)
-                    RightAligned(item.SourceDetail, true);
+                {
+                    ImGui.SameLine(ImGui.GetWindowContentRegionMax().X - ImGui.CalcTextSize(item.SourceDetail).X);
+                    CentredOnIcon(textOffset);
+                    ImGui.TextDisabled(item.SourceDetail);
+                }
             }
         }
 
@@ -731,13 +807,23 @@ public sealed class MainWindow : Window
     // ---------------------------------------------------------------- shared pieces
 
     private static void Icon(Collectable item, float size, bool dimIfMissing)
+        => Icon(item.IconId, size, dimIfMissing && !item.Owned ? MissingTint : Vector4.One);
+
+    private static void Icon(uint iconId, float size, Vector4 tint)
     {
-        var tint = dimIfMissing && !item.Owned ? MissingTint : Vector4.One;
-        if (item.IconId != 0 && Plugin.TextureProvider.TryGetFromGameIcon(new GameIconLookup(item.IconId), out var texture))
-            ImGui.Image(texture.GetWrapOrEmpty().Handle, new Vector2(size), Vector2.Zero, Vector2.One, tint);
+        if (GameIcon(iconId) is { } texture)
+            ImGui.Image(texture, new Vector2(size), Vector2.Zero, Vector2.One, tint);
         else
             ImGui.Dummy(new Vector2(size));
     }
+
+    private static ImTextureID? GameIcon(uint iconId)
+        => iconId != 0 && Plugin.TextureProvider.TryGetFromGameIcon(new GameIconLookup(iconId), out var texture)
+            ? texture.GetWrapOrEmpty().Handle
+            : null;
+
+    /// <summary>Moves the text about to be drawn down, so it sits in the middle of the icon of its row.</summary>
+    private static void CentredOnIcon(float offset) => ImGui.SetCursorPosY(ImGui.GetCursorPosY() + offset);
 
     private static void Tooltip(Collectable item)
     {
