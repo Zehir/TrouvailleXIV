@@ -28,6 +28,7 @@ public sealed partial class CollectableCatalog
     private const uint OrchestrionAction = 25183;
     private const uint FashionAccessoryAction = 20086;
     private const uint GlassesAction = 37312;
+    private const char UnreleasedMarker = '●';
     private const uint FramerKitAction = 29459;
 
     private const uint OrchestrionRollIcon = 25945;
@@ -136,7 +137,8 @@ public sealed partial class CollectableCatalog
     /// </summary>
     private Collectable? Add(CollectionKind kind, uint id, string name, uint icon, Func<IUnlockState, bool> isUnlocked, Item? item = null, string cardType = "", int cardStars = 0)
     {
-        if (string.IsNullOrWhiteSpace(name))
+        // The developers mark the rows that are not released with a bullet at the start of the name.
+        if (string.IsNullOrWhiteSpace(name) || name.StartsWith(UnreleasedMarker))
             return null;
 
         var collectable = new Collectable
