@@ -1237,9 +1237,18 @@ public sealed class MainWindow : Window
                 ImGui.TableNextColumn();
                 CentredOnIcon(textOffset);
                 if (item.QuestId != 0)
+                {
                     QuestName(item, item.Name, interactive: true);
+                }
                 else
+                {
                     ImGui.TextUnformatted(item.Name);
+
+                    // An entry an item unlocks: its name opens the tooltip of that item. The icon keeps the one of the entry.
+                    if (item.ItemId != 0 && ImGui.IsItemHovered())
+                        ItemTooltip(item.ItemId);
+                }
+
                 if (item.TimeLimited)
                 {
                     // An hourglass after the name of an entry that is time limited.
