@@ -5,6 +5,7 @@ using System.Linq;
 using Dalamud.Game;
 using Dalamud.Plugin.Services;
 using Lumina.Excel.Sheets;
+using TrouvailleXIV.Localization;
 
 namespace TrouvailleXIV.Collectables;
 
@@ -37,7 +38,8 @@ public sealed class CollectableCatalog
 
     public IEnumerable<Collectable> All => Kinds.SelectMany(k => byKind[k]);
 
-    public IReadOnlyList<string> SourceTypesPresent { get; private set; } = [];
+    /// <summary>The source types in use, in the order of their names in the interface language.</summary>
+    public IReadOnlyList<SourceType> SourceTypesPresent { get; private set; } = [];
 
     public IReadOnlyList<string> CardTypesPresent { get; private set; } = [];
 
@@ -92,20 +94,22 @@ public sealed class CollectableCatalog
             });
         }
 
-        string Title(string singular) => titleCase
+        // The sheets hold these names as common nouns ("company chocobo"). English gets title case;
+        // the other languages only a capital, after German declension markers are resolved.
+        string Title(string singular, int gender) => titleCase
             ? CultureInfo.InvariantCulture.TextInfo.ToTitleCase(singular)
-            : singular.Length > 0 ? char.ToUpper(singular[0], CultureInfo.CurrentCulture) + singular[1..] : singular;
+            : Loc.Capitalized(Loc.Noun(singular, gender));
 
         Section(log, "mounts", () =>
         {
             foreach (var row in data.GetExcelSheet<Mount>().Where(r => r.Icon != 0 && r.Order >= 0).OrderBy(r => r.Order))
-                Add(CollectionKind.Mounts, row.RowId, Title(row.Singular.ExtractText()), row.Icon, u => u.IsMountUnlocked(row), ItemFor(MountAction, row.RowId));
+                Add(CollectionKind.Mounts, row.RowId, Title(row.Singular.ExtractText(), row.Pronoun), row.Icon, u => u.IsMountUnlocked(row), ItemFor(MountAction, row.RowId));
         });
 
         Section(log, "minions", () =>
         {
             foreach (var row in data.GetExcelSheet<Companion>().Where(r => r.Icon != 0).OrderBy(r => r.Order))
-                Add(CollectionKind.Minions, row.RowId, Title(row.Singular.ExtractText()), row.Icon, u => u.IsCompanionUnlocked(row), ItemFor(MinionAction, row.RowId));
+                Add(CollectionKind.Minions, row.RowId, Title(row.Singular.ExtractText(), row.Pronoun), row.Icon, u => u.IsCompanionUnlocked(row), ItemFor(MinionAction, row.RowId));
         });
 
         Section(log, "Triple Triad cards", () =>
@@ -121,7 +125,7 @@ public sealed class CollectableCatalog
                 Add(
                     CollectionKind.TripleTriadCards, row.RowId, row.Name.ExtractText(), CardIconOffset + row.RowId,
                     u => u.IsTripleTriadCardUnlocked(row), ItemFor(CardAction, row.RowId),
-                    string.IsNullOrEmpty(cardType) ? "Normal" : cardType,
+                    string.IsNullOrEmpty(cardType) ? Loc.CardTypeNormal : cardType,
                     resident?.TripleTriadCardRarity.ValueNullable?.Stars ?? 0);
             }
         });
@@ -161,7 +165,7 @@ public sealed class CollectableCatalog
         Section(log, "fashion accessories", () =>
         {
             foreach (var row in data.GetExcelSheet<Ornament>().Where(r => r.RowId != 0 && r.Icon != 0).OrderBy(r => r.Order))
-                Add(CollectionKind.FashionAccessories, row.RowId, Title(row.Singular.ExtractText()), row.Icon, u => u.IsOrnamentUnlocked(row), ItemFor(FashionAccessoryAction, row.RowId));
+                Add(CollectionKind.FashionAccessories, row.RowId, Title(row.Singular.ExtractText(), row.Pronoun), row.Icon, u => u.IsOrnamentUnlocked(row), ItemFor(FashionAccessoryAction, row.RowId));
         });
 
         Section(log, "glasses", () =>
@@ -195,9 +199,9 @@ public sealed class CollectableCatalog
         SourceFinder.Fill(catalog, data, log);
 
         catalog.SourceTypesPresent = catalog.All.Select(c => c.SourceType).Distinct()
-            .OrderBy(s => s == SourceTypes.Unknown).ThenBy(s => s, StringComparer.Ordinal).ToList();
+            .OrderBy(s => s == SourceType.Unknown).ThenBy(Loc.Source, Loc.Comparer).ToList();
         catalog.CardTypesPresent = catalog.Of(CollectionKind.TripleTriadCards).Select(c => c.CardType).Distinct()
-            .OrderBy(s => s, StringComparer.Ordinal).ToList();
+            .OrderBy(s => s, Loc.Comparer).ToList();
         catalog.ExpansionsPresent = catalog.All.Select(c => c.Expansion).Where(e => e != 0).Distinct().OrderBy(e => e).ToList();
         return catalog;
     }

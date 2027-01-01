@@ -3,6 +3,7 @@ using Dalamud.Interface.Windowing;
 using Dalamud.IoC;
 using Dalamud.Plugin;
 using Dalamud.Plugin.Services;
+using TrouvailleXIV.Localization;
 using TrouvailleXIV.Windows;
 
 namespace TrouvailleXIV;
@@ -27,6 +28,9 @@ public sealed class Plugin : IDalamudPlugin
 
     public Plugin()
     {
+        // The interface follows the language of the game client.
+        Loc.Setup(DataManager);
+
         Configuration = PluginInterface.GetPluginConfig() as Configuration ?? new Configuration();
 
         mainWindow = new MainWindow();
@@ -36,7 +40,7 @@ public sealed class Plugin : IDalamudPlugin
 
         CommandManager.AddHandler(CommandName, new CommandInfo(OnCommand)
         {
-            HelpMessage = "Open the TrouvailleXIV window.",
+            HelpMessage = Loc.CommandHelp,
         });
 
         PluginInterface.UiBuilder.Draw += windowSystem.Draw;

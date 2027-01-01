@@ -17,51 +17,36 @@ public enum CollectionKind
     FramerKits,
 }
 
-public static class CollectionKindExtensions
+/// <summary>
+/// The kinds of source, as used by the Source filter and the "Missing by source" view.
+/// These are keys: the text shown for each one is in Loc.Source.
+/// </summary>
+public enum SourceType
 {
-    public static string DisplayName(this CollectionKind kind) => kind switch
-    {
-        CollectionKind.Mounts => "Mounts",
-        CollectionKind.Minions => "Minions",
-        CollectionKind.TripleTriadCards => "Triple Triad Cards",
-        CollectionKind.Emotes => "Emotes",
-        CollectionKind.Hairstyles => "Hairstyles",
-        CollectionKind.OrchestrionRolls => "Orchestrion Rolls",
-        CollectionKind.FashionAccessories => "Fashion Accessories",
-        CollectionKind.Glasses => "Glasses",
-        CollectionKind.Bardings => "Bardings",
-        CollectionKind.FramerKits => "Framer's Kits",
-        _ => kind.ToString(),
-    };
-}
-
-/// <summary>Names of the source types shown in the Source filter.</summary>
-public static class SourceTypes
-{
-    public const string Achievement = "Achievement";
-    public const string Bozja = "Bozja";
-    public const string Crafting = "Crafting";
-    public const string DeepDungeon = "Deep Dungeon";
-    public const string Dungeon = "Dungeon";
-    public const string Duty = "Duty";
-    public const string Eureka = "Eureka";
-    public const string Event = "Event";
-    public const string Fate = "FATE";
-    public const string GoldSaucer = "Gold Saucer";
-    public const string Hunts = "Hunts";
-    public const string OccultCrescent = "Occult Crescent";
-    public const string Other = "Other";
-    public const string Premium = "Premium";
-    public const string Purchase = "Purchase";
-    public const string PvP = "PvP";
-    public const string Quest = "Quest";
-    public const string Raid = "Raid";
-    public const string Skybuilders = "Skybuilders";
-    public const string TreasureHunt = "Treasure Hunt";
-    public const string Trial = "Trial";
-    public const string Unknown = "Unknown";
-    public const string Venture = "Venture";
-    public const string Voyages = "Voyages";
+    Unknown,
+    Achievement,
+    Bozja,
+    Crafting,
+    DeepDungeon,
+    Dungeon,
+    Duty,
+    Eureka,
+    Event,
+    Fate,
+    GoldSaucer,
+    Hunts,
+    OccultCrescent,
+    Other,
+    Premium,
+    Purchase,
+    PvP,
+    Quest,
+    Raid,
+    Skybuilders,
+    TreasureHunt,
+    Trial,
+    Venture,
+    Voyages,
 }
 
 /// <summary>One thing the player can collect: a mount, a minion, a card...</summary>
@@ -81,7 +66,9 @@ public sealed class Collectable
     /// <summary>True when the unlocking item can be sold on the market board.</summary>
     public bool Tradeable { get; set; }
 
-    public string SourceType { get; set; } = SourceTypes.Unknown;
+    public SourceType SourceType { get; set; } = SourceType.Unknown;
+
+    /// <summary>Where exactly it comes from, already in the interface language.</summary>
     public string SourceDetail { get; set; } = string.Empty;
     public bool TimeLimited { get; set; }
 
