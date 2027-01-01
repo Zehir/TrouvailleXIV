@@ -1570,10 +1570,10 @@ public sealed class MainWindow : Window
                     continue;
                 }
 
-                if (item.SourceVoyage is { } voyage)
+                if (item.SourceLines is { } lines)
                 {
-                    // The destinations of a voyage, one per line, stand for the text of the source.
-                    DrawVoyageBox(item, voyage, Math.Max(1f, ImGui.GetContentRegionAvail().X), content);
+                    // The destinations of a voyage or the retainer ventures, one per line, stand for the text of the source.
+                    DrawSourceLinesBox(item, lines, Math.Max(1f, ImGui.GetContentRegionAvail().X), content);
                     continue;
                 }
 
@@ -1849,20 +1849,20 @@ public sealed class MainWindow : Window
     }
 
     /// <summary>
-    /// A voyage in a cell: its lines in a box as tall as the row and as wide as the column, which
-    /// scrolls on its own when the destinations are more than it holds. Fewer lines than the row
-    /// is tall are centred in it.
+    /// A source written on several lines in a cell: its lines in a box as tall as the row and as
+    /// wide as the column, which scrolls on its own when the lines are more than it holds. Fewer
+    /// lines than the row is tall are centred in it.
     /// </summary>
-    private static void DrawVoyageBox(Collectable item, Voyage voyage, float width, float height)
+    private static void DrawSourceLinesBox(Collectable item, SourceLines source, float width, float height)
     {
         // The lines touch: the box holds a whole number of them.
         ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, new Vector2(ImGui.GetStyle().ItemSpacing.X, 0));
-        if (ImGui.BeginChild($"##voyage{item.Kind}{item.Id}", new Vector2(width, height)))
+        if (ImGui.BeginChild($"##lines{item.Kind}{item.Id}", new Vector2(width, height)))
         {
-            var spare = height - (voyage.Destinations.Count * ImGui.GetTextLineHeight());
+            var spare = height - (source.Lines.Count * ImGui.GetTextLineHeight());
             if (spare > 0)
                 ImGui.SetCursorPosY(MathF.Round(spare / 2));
-            DrawVoyage(voyage, interactive: true);
+            DrawSourceLines(source, interactive: true);
         }
 
         ImGui.EndChild();
@@ -1870,44 +1870,52 @@ public sealed class MainWindow : Window
     }
 
     /// <summary>
-    /// A voyage, one destination per line, the lowest ranks first: the icon of the vessel, which
-    /// stands for the kind of voyage and names it when hovered, the rank the vessel needs, the
-    /// ranks lined up on the right, the sector, then the map it is on. In a cell, what is too
-    /// long for the room left is cut.
+    /// A source written on several lines, the lowest ranks or levels first: a voyage, one
+    /// destination per line; a retainer venture, one venture per line. The icon of the source,
+    /// which stands for its kind and names it when hovered, what the line asks for (the rank of
+    /// the vessel, the level of the retainer), lined up on the right, its name (the sector, the
+    /// venture), then its tail, fainter (the map, the class and the chance). In a cell, what is
+    /// too long for the room left is cut.
     /// </summary>
-    private static void DrawVoyage(Voyage voyage, bool interactive)
+    private static void DrawSourceLines(SourceLines source, bool interactive)
     {
-        var iconWidth = voyage.IconId != 0 ? CurrencyIconSize + DetailGap : 0f;
-        var rankWidth = voyage.Destinations.Max(d => ImGui.CalcTextSize(Loc.RankNamed(d.Rank, string.Empty)).X);
+        var iconWidth = source.IconId != 0 ? CurrencyIconSize + DetailGap : 0f;
+        var leadWidth = source.Lines.Max(l => ImGui.CalcTextSize(l.Lead).X);
         var gap = DetailGap * 2;
-        foreach (var destination in voyage.Destinations)
+
+        // Lines that ask for nothing have no column to keep for it.
+        var nameOffset = leadWidth > 0 ? leadWidth + gap : 0f;
+        foreach (var line in source.Lines)
         {
             var left = ImGui.GetCursorPosX();
-            if (voyage.IconId != 0)
+            if (source.IconId != 0)
             {
-                Icon(voyage.IconId, CurrencyIconSize, Vector4.One);
+                Icon(source.IconId, CurrencyIconSize, Vector4.One);
                 if (interactive && ImGui.IsItemHovered())
-                    ImGui.SetTooltip(voyage.Name);
+                    ImGui.SetTooltip(source.Name);
                 ImGui.SameLine(0, 0);
                 left += iconWidth;
             }
 
-            var rank = Loc.RankNamed(destination.Rank, string.Empty);
-            ImGui.SetCursorPosX(left + rankWidth - ImGui.CalcTextSize(rank).X);
-            ImGui.TextColored(Theme.TextFaint, rank);
-            ImGui.SameLine(0, 0);
-            ImGui.SetCursorPosX(left + rankWidth + gap);
-            ImGui.TextColored(Theme.TextMuted, interactive ? Truncated(destination.Name, ImGui.GetContentRegionAvail().X) : destination.Name);
-            if (destination.Map.Length == 0)
+            if (line.Lead.Length > 0)
+            {
+                ImGui.SetCursorPosX(left + leadWidth - ImGui.CalcTextSize(line.Lead).X);
+                ImGui.TextColored(Theme.TextFaint, line.Lead);
+                ImGui.SameLine(0, 0);
+            }
+
+            ImGui.SetCursorPosX(left + nameOffset);
+            ImGui.TextColored(Theme.TextMuted, interactive ? Truncated(line.Name, ImGui.GetContentRegionAvail().X) : line.Name);
+            if (line.Tail.Length == 0)
                 continue;
 
-            // The map after the sector, as long as some room is left for it.
+            // The tail after the name, as long as some room is left for it.
             ImGui.SameLine(0, gap);
             var room = ImGui.GetContentRegionAvail().X;
             if (!interactive)
-                ImGui.TextColored(Theme.TextFaint, destination.Map);
+                ImGui.TextColored(Theme.TextFaint, line.Tail);
             else if (room > ImGui.CalcTextSize(Ellipsis).X)
-                ImGui.TextColored(Theme.TextFaint, Truncated(destination.Map, room));
+                ImGui.TextColored(Theme.TextFaint, Truncated(line.Tail, room));
             else
                 ImGui.NewLine();
         }
@@ -2546,13 +2554,13 @@ public sealed class MainWindow : Window
             DrawProgress(item);
         }
 
-        var textWidth = item.SourceVoyage != null ? 0f : SourceTextWidth(item, interactive: false);
-        if (item.SourceVoyage is { } voyage)
+        var textWidth = item.SourceLines != null ? 0f : SourceTextWidth(item, interactive: false);
+        if (item.SourceLines is { } lines)
         {
-            // The kind of voyage after the badge, as nothing can be hovered here, then every destination on a line of its own.
-            Flow(ImGui.CalcTextSize(voyage.Name).X, spacing);
-            ImGui.TextColored(Theme.TextMuted, voyage.Name);
-            DrawVoyage(voyage, interactive: false);
+            // The kind of voyage or of venture after the badge, as nothing can be hovered here, then every line on a line of its own.
+            Flow(ImGui.CalcTextSize(lines.Name).X, spacing);
+            ImGui.TextColored(Theme.TextMuted, lines.Name);
+            DrawSourceLines(lines, interactive: false);
         }
         else if (textWidth > 0)
         {

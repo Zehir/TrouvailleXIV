@@ -345,6 +345,14 @@ public static partial class Loc
 
     public static string RetainerVenture => T("Retainer venture", "Tâche de servant", "Gehilfen-Unternehmung", "リテイナーベンチャー");
 
+    /// <summary>A share out of a hundred, with one decimal at most: "1.9%", "1,9 %" in French.</summary>
+    public static string Percent(decimal share)
+    {
+        // The sign is added here: the one of the culture comes with a space the font does not have.
+        var number = share.ToString("0.#", Culture);
+        return T($"{number}%", $"{number} %", $"{number} %", $"{number}%");
+    }
+
     public static string SubmarineVoyage => T("Submarine voyage", "Expédition de sous-marin", "Tauchbooterkundung", "潜水艦ボイジャー");
 
     public static string AirshipVoyage => T("Airship voyage", "Expédition d'aéronef", "Luftschifferkundung", "飛空艇ボイジャー");

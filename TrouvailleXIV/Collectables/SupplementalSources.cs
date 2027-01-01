@@ -19,9 +19,9 @@ internal static class SupplementalSources
     /// <summary>
     /// Records a source for every collectable unlocked by an item. The lowest priority wins.
     /// The duty is the ContentFinderCondition row of a source that is a duty, 0 for any other source.
-    /// The voyage is where the item comes back from, for a source that is a voyage.
+    /// The lines are where the item comes back from, for a source that is a voyage or a retainer venture.
     /// </summary>
-    public delegate void SetItemSource(uint itemId, int priority, SourceType type, string detail, bool timeLimited = false, uint duty = 0, Price? price = null, IReadOnlyList<Place>? places = null, Voyage? voyage = null);
+    public delegate void SetItemSource(uint itemId, int priority, SourceType type, string detail, bool timeLimited = false, uint duty = 0, Price? price = null, IReadOnlyList<Place>? places = null, SourceLines? lines = null);
 
     public static void Fill(CollectableCatalog catalog, IDataManager data, IPluginLog log, ILookup<uint, Collectable> byItem, SetItemSource setItem)
     {
@@ -123,10 +123,56 @@ internal static class SupplementalSources
 
         CollectableCatalog.Section(log, "retainer ventures", () =>
         {
-            foreach (var row in Load<RetainerVentureItem>(CsvLoader.RetainerVentureItemResourceName))
+            // An item is brought back by several ventures: they are gathered first, to name them all at once.
+            // The data set names a venture by its row of RetainerTaskRandom, which the RetainerTask
+            // that holds its level and its class points to.
+            var ventures = data.GetExcelSheet<RetainerTask>()
+                .Where(t => t.IsRandom)
+                .GroupBy(t => t.Task.RowId)
+                .ToDictionary(g => g.Key, g => g.First());
+            var names = data.GetExcelSheet<RetainerTaskRandom>();
+            var jobs = data.GetExcelSheet<ClassJob>();
+            var icon = (uint)(items.GetRowOrDefault(VentureItem)?.Icon ?? 0);
+
+            var drops = Load<RetainerVentureItem>(CsvLoader.RetainerVentureItemResourceName)
+                .Where(row => byItem.Contains(row.ItemId))
+                .ToLookup(row => row.ItemId);
+            foreach (var item in drops)
             {
-                if (byItem.Contains(row.ItemId))
-                    setItem(row.ItemId, 60, SourceType.Venture, Loc.RetainerVenture);
+                var lines = new List<(int Level, SourceLine Line)>();
+                foreach (var row in item.GroupBy(r => r.RetainerTaskRandomId).Select(g => g.First()))
+                {
+                    var name = names.GetRowOrDefault(row.RetainerTaskRandomId)?.Name.ExtractText() ?? string.Empty;
+                    if (name.Length == 0)
+                        continue;
+
+                    // The quick exploration asks for no level and no class.
+                    var level = 0;
+                    var job = string.Empty;
+                    if (ventures.TryGetValue(row.RetainerTaskRandomId, out var venture))
+                    {
+                        level = venture.RetainerLevel;
+                        var category = venture.ClassJobCategory.RowId;
+                        job = Loc.Capitalized(category is >= FirstGathererCategory and <= LastGathererCategory
+                            ? jobs.GetRowOrDefault(category - 1)?.Name.ExtractText() ?? string.Empty
+                            : venture.ClassJobCategory.ValueNullable?.Name.ExtractText() ?? string.Empty);
+                    }
+
+                    var chance = row.Probability is > 0 ? Loc.Percent(row.Probability.Value) : string.Empty;
+                    var tail = job.Length > 0 && chance.Length > 0 ? $"{job} - {chance}" : job + chance;
+                    lines.Add((level, new SourceLine(level > 0 ? Loc.QuestLevel(level) : string.Empty, Loc.Capitalized(name), tail)));
+                }
+
+                if (lines.Count == 0)
+                {
+                    setItem(item.Key, 60, SourceType.Venture, Loc.RetainerVenture);
+                    continue;
+                }
+
+                // The lowest levels first; the sort keeps the order of the data set among equals.
+                var sorted = lines.OrderBy(l => l.Level).Select(l => l.Line).ToList();
+                var text = string.Join(", ", sorted.Select(l => l.Lead.Length > 0 ? $"{l.Name} ({l.Lead})" : l.Name));
+                setItem(item.Key, 60, SourceType.Venture, $"{Loc.RetainerVenture} - {text}", lines: new SourceLines(Loc.RetainerVenture, icon, sorted));
             }
         });
 
@@ -209,6 +255,17 @@ internal static class SupplementalSources
     private const uint SubmarineHullItem = 21794; // Shark-class Pressure Hull
     private const uint AirshipHullItem = 10156;   // Bronco-type Hull
 
+    // The item whose icon stands for a retainer venture: the token a venture costs.
+    private const uint VentureItem = 21072; // Venture
+
+    // The ClassJobCategory rows of one class alone are the row of that class plus one: those of
+    // the miner, the botanist and the fisher, whose name is written in place of "MIN".
+    private const uint FirstGathererCategory = 17;
+    private const uint LastGathererCategory = 19;
+
+    /// <summary>A destination of a voyage, before it is written as a line.</summary>
+    private sealed record VoyageDestination(string Map, string Name, int Rank);
+
     /// <summary>
     /// Records a voyage as the source of an item: the destinations it comes back from, the lowest
     /// ranks first, drawn one per line. The detail holds them as one text, for the sort:
@@ -228,7 +285,8 @@ internal static class SupplementalSources
             var names = string.Join(", ", map.Select(d => $"{d.Name} ({Loc.RankNamed(d.Rank, string.Empty)})"));
             return map.Key.Length > 0 ? Loc.Labelled(map.Key, names) : names;
         });
-        setItem(itemId, 60, SourceType.Voyages, $"{name} - {string.Join(" - ", maps)}", voyage: new Voyage(name, icon, known));
+        var lines = known.Select(d => new SourceLine(Loc.RankNamed(d.Rank, string.Empty), d.Name, d.Map)).ToList();
+        setItem(itemId, 60, SourceType.Voyages, $"{name} - {string.Join(" - ", maps)}", lines: new SourceLines(name, icon, lines));
     }
 
     private static SourceType DutyType(ContentFinderCondition duty) => duty.ContentType.RowId switch
