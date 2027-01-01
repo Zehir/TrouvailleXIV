@@ -96,10 +96,14 @@ internal static class SupplementalSources
         CollectableCatalog.Section(log, "FATE rewards", () =>
         {
             var fates = data.GetExcelSheet<Fate>();
-            foreach (var row in Load<FateItem>(CsvLoader.FateItemResourceName))
+            var rewards = Load<FateItem>(CsvLoader.FateItemResourceName).Where(row => byItem.Contains(row.ItemId)).ToList();
+
+            // Where each FATE takes place, which the layout of its zone holds: read for these FATEs only.
+            var places = catalog.LocateFates(rewards.Select(row => row.FateId));
+            foreach (var row in rewards)
             {
-                if (byItem.Contains(row.ItemId))
-                    setItem(row.ItemId, 45, SourceType.Fate, fates.GetRowOrDefault(row.FateId)?.Name.ExtractText() ?? string.Empty);
+                setItem(row.ItemId, 45, SourceType.Fate, fates.GetRowOrDefault(row.FateId)?.Name.ExtractText() ?? string.Empty,
+                    places: places.TryGetValue(row.FateId, out var place) ? [place] : null);
             }
         });
 

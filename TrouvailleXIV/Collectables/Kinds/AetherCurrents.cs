@@ -108,12 +108,22 @@ public sealed partial class CollectableCatalog
         if (level.Territory.ValueNullable is not { } territory || (level.Map.ValueNullable ?? territory.Map.ValueNullable) is not { SizeFactor: not 0 } map)
             return ZoneOf(fallback, aetherytes);
 
+        return PlaceAt(territory, map, level.X, level.Z, name, aetherytes);
+    }
+
+    /// <summary>
+    /// The place of a point of the world: its zone, its map coordinates after the name of what
+    /// stands there, if any, and the closest aetheryte.
+    /// </summary>
+    /// <param name="worldX">The X axis of the world.</param>
+    /// <param name="worldZ">The Z axis of the world, which is the vertical axis of a map.</param>
+    private static Place PlaceAt(TerritoryType territory, Map map, float worldX, float worldZ, string name, AetheryteFinder aetherytes)
+    {
         var zone = territory.PlaceName.ValueNullable?.Name.ExtractText() ?? string.Empty;
         if (zone.Length == 0)
             zone = map.PlaceName.ValueNullable?.Name.ExtractText() ?? string.Empty;
 
-        // The vertical axis of a map is the Z axis of the world.
-        var (x, y) = (MapCoordinate(level.X, map.OffsetX, map.SizeFactor), MapCoordinate(level.Z, map.OffsetY, map.SizeFactor));
+        var (x, y) = (MapCoordinate(worldX, map.OffsetX, map.SizeFactor), MapCoordinate(worldZ, map.OffsetY, map.SizeFactor));
         var coordinates = string.Create(CultureInfo.InvariantCulture, $"({x:0.0}, {y:0.0})");
         var detail = name.Length == 0 ? coordinates : $"{name} {coordinates}";
         if (zone.Length == 0)
