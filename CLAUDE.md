@@ -21,7 +21,7 @@ Single-context: one `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/ag
 
 ## Manual data
 
-`docs/manual-data.md` lists the tables written by hand in the code: what neither the game sheets nor the data set hold, which falls behind when a patch adds content.
+`docs/manual-data.md` lists the tables written by hand, all in `TrouvailleXIV/Collectables/ManualData.cs`: what neither the game sheets nor the data set hold, which falls behind when a patch adds content.
 
 - Update `docs/manual-data.md` in the same change whenever such a table is added, removed or moved, or holds something else.
-- Before writing a table by hand, look for the data in the game sheets and in the data set first.
+- Before writing a table by hand, look for the data in the game sheets and in the data set first. Then write it in `ManualData.cs`, not in the file that uses it.

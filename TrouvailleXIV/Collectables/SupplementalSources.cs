@@ -55,7 +55,7 @@ internal static class SupplementalSources
 
                 // A treasure dungeon is entered through the portal a treasure map opens: the maps stand
                 // for the text of the source, and the dungeon, which no aetheryte leads to, is its place.
-                if (TreasureDungeonMaps.TryGetValue(dutyId, out var mapIds) && mapIds.Select(Map).OfType<SourceItem>().ToList() is { Count: > 0 } maps)
+                if (ManualData.TreasureDungeonMaps.TryGetValue(dutyId, out var mapIds) && mapIds.Select(Map).OfType<SourceItem>().ToList() is { Count: > 0 } maps)
                 {
                     setItem(itemId, 22, DutyType(duty), string.Empty, duty: duty.RowId, places: [new Place(Loc.Capitalized(name), string.Empty, 0, string.Empty)], from: maps);
                     return;
@@ -119,11 +119,11 @@ internal static class SupplementalSources
                 // The zone is the place of the coffer: it is not named again in the detail.
                 var zone = catalog.ZonePlace(row.Type switch
                 {
-                    FieldOpType.Pagos => PagosZone,
-                    FieldOpType.Pyros => PyrosZone,
-                    FieldOpType.Hydatos => HydatosZone,
-                    FieldOpType.OccultTreasure or FieldOpType.OccultPot or FieldOpType.OccultGoldenCoffer => SouthHornZone,
-                    FieldOpType.OccultNorthHornTreasure or FieldOpType.OccultNorthHornPot or FieldOpType.OccultNorthHornGoldenCoffer => NorthHornZone,
+                    FieldOpType.Pagos => ManualData.PagosZone,
+                    FieldOpType.Pyros => ManualData.PyrosZone,
+                    FieldOpType.Hydatos => ManualData.HydatosZone,
+                    FieldOpType.OccultTreasure or FieldOpType.OccultPot or FieldOpType.OccultGoldenCoffer => ManualData.SouthHornZone,
+                    FieldOpType.OccultNorthHornTreasure or FieldOpType.OccultNorthHornPot or FieldOpType.OccultNorthHornGoldenCoffer => ManualData.NorthHornZone,
                     _ => 0,
                 });
                 setItem(row.ItemId, 50, type, Loc.FieldOpCoffer(row.Type, row.CofferType, withPlace: zone == null), places: zone != null ? [zone] : null);
@@ -162,22 +162,22 @@ internal static class SupplementalSources
                 // A source that is a zone is the place of the entry: the detail names what the item comes from alone.
                 var zone = catalog.ZonePlace(row.ItemSupplementSource switch
                 {
-                    ItemSupplementSource.Anemos => AnemosZone,
-                    ItemSupplementSource.Pagos => PagosZone,
-                    ItemSupplementSource.Pyros => PyrosZone,
-                    ItemSupplementSource.Hydatos => HydatosZone,
-                    ItemSupplementSource.Bozja => row.SourceItemId == ZadnorLockbox ? ZadnorZone : BozjaZone,
-                    ItemSupplementSource.Oizys => OizysZone,
-                    ItemSupplementSource.Auxesia => AuxesiaZone,
+                    ItemSupplementSource.Anemos => ManualData.AnemosZone,
+                    ItemSupplementSource.Pagos => ManualData.PagosZone,
+                    ItemSupplementSource.Pyros => ManualData.PyrosZone,
+                    ItemSupplementSource.Hydatos => ManualData.HydatosZone,
+                    ItemSupplementSource.Bozja => row.SourceItemId == ManualData.ZadnorLockbox ? ManualData.ZadnorZone : ManualData.BozjaZone,
+                    ItemSupplementSource.Oizys => ManualData.OizysZone,
+                    ItemSupplementSource.Auxesia => ManualData.AuxesiaZone,
                     _ => 0,
                 });
                 // A deep dungeon is entered through an NPC: that is its place, and the detail still names it.
                 var entrance = row.ItemSupplementSource switch
                 {
-                    ItemSupplementSource.PalaceOfTheDead => catalog.LocateDuties().DeepDungeon(PalaceOfTheDead),
-                    ItemSupplementSource.HeavenOnHigh => catalog.LocateDuties().DeepDungeon(HeavenOnHigh),
-                    ItemSupplementSource.EurekaOrthos => catalog.LocateDuties().DeepDungeon(EurekaOrthos),
-                    ItemSupplementSource.PilgrimsTraverse => catalog.LocateDuties().DeepDungeon(PilgrimsTraverse),
+                    ItemSupplementSource.PalaceOfTheDead => catalog.LocateDuties().DeepDungeon(ManualData.PalaceOfTheDead),
+                    ItemSupplementSource.HeavenOnHigh => catalog.LocateDuties().DeepDungeon(ManualData.HeavenOnHigh),
+                    ItemSupplementSource.EurekaOrthos => catalog.LocateDuties().DeepDungeon(ManualData.EurekaOrthos),
+                    ItemSupplementSource.PilgrimsTraverse => catalog.LocateDuties().DeepDungeon(ManualData.PilgrimsTraverse),
                     _ => null,
                 };
                 if (zone != null && from.Length > 0)
@@ -320,46 +320,6 @@ internal static class SupplementalSources
     // Items whose icon stands for a kind of voyage: the first hull of each vessel.
     private const uint SubmarineHullItem = 21794; // Shark-class Pressure Hull
     private const uint AirshipHullItem = 10156;   // Bronco-type Hull
-
-    /// <summary>
-    /// The treasure maps (Item rows) that open a portal to a treasure dungeon (ContentFinderCondition
-    /// row): the one that is gathered, then the one that always opens it. The sheets do not tie a
-    /// map to its dungeon: a new dungeon shows its name alone until it is added here.
-    /// </summary>
-    private static readonly Dictionary<uint, uint[]> TreasureDungeonMaps = new()
-    {
-        [179] = [12243],         // The Aquapolis: Timeworn Dragonskin Map
-        [268] = [17836, 24794],  // The Lost Canals of Uznair: Timeworn Gazelleskin Map, Seemingly Special Timeworn Map
-        [586] = [17836, 24794],  // The Shifting Altars of Uznair: the same
-        [276] = [19770],         // The Hidden Canals of Uznair: Timeworn Thief's Map
-        [688] = [26745, 33328],  // The Dungeons of Lyhe Ghiah: Timeworn Zonureskin Map, Ostensibly Special Timeworn Map
-        [745] = [26745, 33328],  // The Shifting Oubliettes of Lyhe Ghiah: the same
-        [819] = [36612, 39593],  // The Excitatron 6000: Timeworn Kumbhiraskin Map, Potentially Special Timeworn Map
-        [909] = [39591, 39918],  // The Shifting Gymnasion Agonon: Timeworn Ophiotauroskin Map, Conceivably Special Timeworn Map
-        [993] = [43557, 44349],  // Cenote Ja Ja Gural: Timeworn Br'aaxskin Map, Presumably Special Timeworn Map
-        [1060] = [46185],        // Vault Oneiron: Timeworn Gargantuaskin Map
-    };
-
-    // The zones (TerritoryType rows) the data set names as a kind of source.
-    private const uint AnemosZone = 732;
-    private const uint PagosZone = 763;
-    private const uint PyrosZone = 795;
-    private const uint HydatosZone = 827;
-    private const uint BozjaZone = 920;
-    private const uint ZadnorZone = 975;
-    private const uint SouthHornZone = 1252;
-    private const uint NorthHornZone = 1346;
-    private const uint OizysZone = 1310;
-    private const uint AuxesiaZone = 1319;
-
-    // The deep dungeons (DeepDungeon rows) the data set names as a kind of source.
-    private const uint PalaceOfTheDead = 1;
-    private const uint HeavenOnHigh = 2;
-    private const uint EurekaOrthos = 3;
-    private const uint PilgrimsTraverse = 4;
-
-    // The data set files the lockboxes of Zadnor under Bozja: this item tells them apart.
-    private const uint ZadnorLockbox = 33797; // Zadnor Lockbox
 
     // The item whose icon stands for a retainer venture: the token a venture costs.
     private const uint VentureItem = 21072; // Venture

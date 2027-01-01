@@ -14,19 +14,6 @@ namespace TrouvailleXIV.Collectables;
 /// </summary>
 internal static class SourceFinder
 {
-    // Currency items that say more about a shop than "Purchase" does.
-    private static readonly Dictionary<uint, SourceType> CurrencySources = new()
-    {
-        [25] = SourceType.PvP,          // Wolf Mark
-        [36656] = SourceType.PvP,       // Trophy Crystal
-        [29] = SourceType.GoldSaucer,   // MGP
-        [27] = SourceType.Hunts,        // Allied Seal
-        [10307] = SourceType.Hunts,     // Centurio Seal
-        [26533] = SourceType.Hunts,     // Sack of Nuts
-        [26807] = SourceType.Fate,      // Bicolor Gemstone
-        [28063] = SourceType.Skybuilders, // Skybuilders' Scrip
-    };
-
     // Below this id, a shop cost is not an item but the number of a currency, which means
     // something different for each kind of shop (SpecialShop.UseCurrencyType).
     private const uint FirstRealCostItem = 20;
@@ -34,17 +21,8 @@ internal static class SourceFinder
     // Shops whose cost numbers are those of the TomestonesItem sheet.
     private const byte TomestoneShop = 4;
 
-    // Shops whose cost numbers are the ones below. The game has no sheet for these.
+    // Shops whose cost numbers are those of ManualData.NumberedCurrencies: the game has no sheet for these.
     private const byte NumberedCurrencyShop = 16;
-
-    private static readonly Dictionary<uint, uint> NumberedCurrencies = new()
-    {
-        [1] = 28,    // Allagan Tomestone of Poetics
-        [2] = 33913, // Purple Crafters' Scrip
-        [4] = 33914, // Purple Gatherers' Scrip
-        [6] = 41784, // Orange Crafters' Scrip
-        [7] = 41785, // Orange Gatherers' Scrip
-    };
 
     private const uint GilItem = 1;
 
@@ -185,7 +163,7 @@ internal static class SourceFinder
             uint CostItem(uint costId, byte shopType)
                 => costId >= FirstRealCostItem ? costId
                     : shopType == TomestoneShop ? tomestones.GetValueOrDefault(costId)
-                    : shopType == NumberedCurrencyShop ? NumberedCurrencies.GetValueOrDefault(costId)
+                    : shopType == NumberedCurrencyShop ? ManualData.NumberedCurrencies.GetValueOrDefault(costId)
                     : 0;
 
             foreach (var shop in data.GetExcelSheet<SpecialShop>())
@@ -212,7 +190,7 @@ internal static class SourceFinder
                                 continue;
 
                             var costId = CostItem(cost.ItemCost.RowId, shop.UseCurrencyType);
-                            if (!seasonal && CurrencySources.TryGetValue(costId, out var currencyType))
+                            if (!seasonal && ManualData.CurrencySources.TryGetValue(costId, out var currencyType))
                                 type = currencyType;
 
                             amount = Number(cost.CurrencyCost);

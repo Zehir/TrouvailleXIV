@@ -101,7 +101,7 @@ public sealed partial class CollectableCatalog
         /// decks of Limsa Lominsa are reached from the aetheryte of the lower decks). Failing
         /// those, the one the game gives as the way into the zone (Tuliyollal for the Phantom
         /// Village), or the one the whole area of the zone is reached from (see <see cref="OfArea"/>),
-        /// or the one written by hand for its kind of zone (see <see cref="WaysIntoKinds"/>).
+        /// or the one written by hand for its kind of zone (see <see cref="ManualData.WaysIntoKinds"/>).
         /// </summary>
         public Aetheryte? Nearest(TerritoryType territory, Map map, double x, double y)
         {
@@ -151,22 +151,9 @@ public sealed partial class CollectableCatalog
             return WayInto(territory) ?? OfArea(territory) ?? OfKind(territory);
         }
 
-        /// <summary>
-        /// The aetheryte (Aetheryte row) the zones of a kind (TerritoryIntendedUse row) are reached
-        /// from, for the kinds the sheets give no way into: the zones of Eureka are entered from
-        /// the pier of Kugane, which nothing in the sheets says. The Bozjan southern front and
-        /// Zadnor are entered from Gangos, which the sheets reach from the Doman Enclave, but their
-        /// area is shared with zones of the First and gives no single way in.
-        /// </summary>
-        private static readonly Dictionary<uint, uint> WaysIntoKinds = new()
-        {
-            [41] = 111, // Eureka: Kugane
-            [48] = 127, // The Bozjan southern front and Zadnor: the Doman Enclave
-        };
-
         /// <summary>The aetheryte written by hand for the kind of a zone, null when there is none.</summary>
         private Aetheryte? OfKind(TerritoryType territory)
-            => WaysIntoKinds.TryGetValue(territory.TerritoryIntendedUse.RowId, out var id) && data.GetExcelSheet<Aetheryte>().GetRowOrDefault(id) is { IsAetheryte: true } aetheryte ? aetheryte : null;
+            => ManualData.WaysIntoKinds.TryGetValue(territory.TerritoryIntendedUse.RowId, out var id) && data.GetExcelSheet<Aetheryte>().GetRowOrDefault(id) is { IsAetheryte: true } aetheryte ? aetheryte : null;
 
         /// <summary>The aetheryte the game gives as the way into a zone that has none of its own.</summary>
         private static Aetheryte? WayInto(TerritoryType territory)

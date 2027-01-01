@@ -10,10 +10,6 @@ namespace TrouvailleXIV.Collectables;
 
 public sealed partial class CollectableCatalog
 {
-    // The sheets do not date the clients. The patch of what a client asks for stands for it, but
-    // for the clients the data set dates wrong (SatisfactionNpc row, then the patch).
-    private static readonly Dictionary<uint, decimal> ClientPatches = new() { [8] = 6.15m };
-
     /// <summary>
     /// The clients of the custom deliveries, one entry each. The progress is the satisfaction
     /// rank out of the highest, and Where lists the quests of the client: the one that opens the
@@ -80,7 +76,7 @@ public sealed partial class CollectableCatalog
                 client.Places = [place];
 
             // The patch of the client: that of the first thing it asks for, which came with it.
-            client.Patch = ClientPatches.TryGetValue(row.RowId, out var known) ? known
+            client.Patch = ManualData.ClientPatches.TryGetValue(row.RowId, out var known) ? known
                 : row.SatisfactionNpcParams
                     .Where(rank => rank.SupplyIndex > 0 && supplies.HasRow((uint)rank.SupplyIndex))
                     .SelectMany(rank => supplies.GetRow((uint)rank.SupplyIndex))

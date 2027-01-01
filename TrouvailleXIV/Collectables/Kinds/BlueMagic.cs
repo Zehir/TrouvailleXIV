@@ -16,10 +16,6 @@ public sealed partial class CollectableCatalog
     private const uint SpellLearnedWithTotemText = 12269;
     private const uint SpellLearnedFirstText = 12270;
 
-    // The sheets do not date the spells. They came in four batches that follow the numbers of the
-    // spellbook: the last number of each batch, and its patch.
-    private static readonly (int LastNumber, decimal Patch)[] SpellPatches = [(49, 4.5m), (80, 5.15m), (104, 5.45m), (124, 6.45m)];
-
     /// <summary>
     /// The spells of the blue magic spellbook. The id of an entry is its number in the spellbook,
     /// so that the default sort is the order of the spellbook: the rows of the sheet are not.
@@ -52,7 +48,7 @@ public sealed partial class CollectableCatalog
             spell.ImageId = details.Icon;
             Describe(spell, () => details.Description);
 
-            if (SpellPatches.Where(batch => details.Number <= batch.LastNumber).Cast<(int, decimal Patch)?>().FirstOrDefault() is { } known)
+            if (ManualData.SpellPatches.Where(batch => details.Number <= batch.LastNumber).Cast<(int, decimal Patch)?>().FirstOrDefault() is { } known)
                 spell.Patch = known.Patch;
 
             // The spellbook names the duty or the zone of the monster to learn from, not the monster.
