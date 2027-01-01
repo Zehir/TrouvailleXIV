@@ -417,6 +417,13 @@ public sealed record MapSpot(uint TerritoryId, uint MapId, float X, float Y);
 /// <param name="ItemId">The currency as a row of the Item sheet, for the tooltip the game has of it. 0 when it is not an item.</param>
 public sealed record Price(string Amount, string Currency, uint IconId, string Text, uint ItemId = 0);
 
+/// <summary>
+/// A currency the Currency filter offers: its item, its name, its icon, the group it is listed
+/// under (currencies, allied societies, seasonal events, exchange items) and the sources of the
+/// entries paid in it.
+/// </summary>
+public sealed record CurrencyOption(uint ItemId, string Name, uint IconId, string Category, IReadOnlySet<SourceType> Sources);
+
 /// <summary>An item a source starts from: a treasure map.</summary>
 /// <param name="ItemId">The row of the Item sheet, for the tooltip the game has of it.</param>
 /// <param name="IconId">The icon of the item, 0 if there is none.</param>

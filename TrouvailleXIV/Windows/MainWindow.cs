@@ -130,6 +130,11 @@ public sealed class MainWindow : Window
     private Show show = Show.All;
     /// <summary>The sources kept. Empty: all of them.</summary>
     private readonly HashSet<SourceType> sources = [];
+    /// <summary>
+    /// The currencies kept, as the item of each (<see cref="Price.ItemId"/>). Empty: all of them.
+    /// Only the currencies of the sources kept can be in it: see <see cref="DrawCurrencyFilter"/>.
+    /// </summary>
+    private readonly HashSet<uint> currencies = [];
     private Trade trade = Trade.Any;
     /// <summary>The expansions kept, numbered as <see cref="Collectable.Expansion"/>. Empty: all of them.</summary>
     private readonly HashSet<int> expansions = [];
@@ -174,7 +179,7 @@ public sealed class MainWindow : Window
     private int ExcludeCount => (excludePremium ? 1 : 0) + (excludeTimeLimited ? 1 : 0) + (excludeUnknown ? 1 : 0);
 
     private bool HasActiveFilters
-        => search.Length > 0 || show != Show.All || sources.Count > 0 || expansions.Count > 0 || trade != Trade.Any || cardType != null || cardStars != 0 || ExcludeCount > 0;
+        => search.Length > 0 || show != Show.All || sources.Count > 0 || currencies.Count > 0 || expansions.Count > 0 || trade != Trade.Any || cardType != null || cardStars != 0 || ExcludeCount > 0;
 
     public override void PreDraw() => themeScope = Theme.Push();
 
@@ -329,6 +334,8 @@ public sealed class MainWindow : Window
             return false;
         if (sources.Count > 0 && !sources.Contains(c.SourceType))
             return false;
+        if (currencies.Count > 0 && (c.Price == null || !currencies.Contains(c.Price.ItemId)))
+            return false;
         if (expansions.Count > 0 && !expansions.Contains(c.Expansion))
             return false;
         if (trade != Trade.Any && (trade == Trade.Tradeable) != c.Tradeable)
@@ -439,6 +446,7 @@ public sealed class MainWindow : Window
         search = string.Empty;
         show = Show.All;
         sources.Clear();
+        currencies.Clear();
         expansions.Clear();
         trade = Trade.Any;
         cardType = null;
@@ -475,6 +483,8 @@ public sealed class MainWindow : Window
             DrawSourceOptions(catalog);
             ImGui.EndCombo();
         }
+
+        DrawCurrencyFilter(catalog);
 
         var expansionText = expansions.Count switch
         {
@@ -569,6 +579,95 @@ public sealed class MainWindow : Window
             ImGui.AlignTextToFramePadding();
             ImGui.TextColored(Theme.Warn, Loc.LogInHint);
         }
+    }
+
+    /// <summary>
+    /// The Currency filter, right after the Source filter: there only while the sources kept have
+    /// entries with a price, with the currencies of those sources alone. A currency the sources
+    /// kept no longer have is dropped from the choice. Its text is the currency kept, the category
+    /// when exactly its currencies are, or how many.
+    /// </summary>
+    private void DrawCurrencyFilter(CollectableCatalog catalog)
+    {
+        var options = sources.Count == 0 ? [] : catalog.CurrenciesPresent.Where(o => o.Sources.Overlaps(sources)).ToList();
+        if (currencies.RemoveWhere(id => options.All(o => o.ItemId != id)) > 0)
+            dirty = true;
+        if (options.Count == 0)
+            return;
+
+        var text = currencies.Count switch
+        {
+            0 => Loc.AllCurrencies,
+            1 => options.First(o => o.ItemId == currencies.First()).Name,
+            _ => options.GroupBy(o => o.Category).FirstOrDefault(c => c.Key.Length > 0 && c.Count() == currencies.Count && c.All(o => currencies.Contains(o.ItemId)))?.Key
+                ?? Loc.CurrencyCount(currencies.Count),
+        };
+        NextFilter(Theme.FilterComboWidth(text));
+        if (Theme.BeginFilterCombo("##currency", text, currencies.Count > 0))
+        {
+            DrawCurrencyOptions(options);
+            ImGui.EndCombo();
+        }
+    }
+
+    /// <summary>
+    /// The entries of the Currency filter, as those of the Source filter: the groups of the
+    /// currencies, each an entry that picks all its currencies at once, listed under it. A group
+    /// of one currency is that currency alone.
+    /// </summary>
+    private void DrawCurrencyOptions(List<CurrencyOption> options)
+    {
+        var adding = ImGui.GetIO().KeyCtrl;
+        var boxes = adding || currencies.Count > 1;
+        if (Theme.FilterOption(Loc.AllCurrencies, currencies.Count == 0, boxes, false, 0u) && currencies.Count > 0)
+        {
+            currencies.Clear();
+            dirty = true;
+        }
+
+        var id = 0;
+        foreach (var category in options.GroupBy(o => o.Category))
+        {
+            var children = category.ToList();
+            var grouped = children.Count > 1 && category.Key.Length > 0;
+            if (grouped)
+            {
+                var items = children.Select(o => o.ItemId).ToList();
+                var kept = items.Count(currencies.Contains);
+                var all = kept == items.Count;
+                ImGui.PushID(id++);
+                var clicked = Theme.FilterOption(category.Key, all, boxes, adding, partial: kept > 0);
+                ImGui.PopID();
+                if (clicked)
+                {
+                    // Alone, the category replaces the choice. With Ctrl it is added, or removed once whole.
+                    if (!adding)
+                        currencies.Clear();
+                    if (adding && all)
+                        currencies.ExceptWith(items);
+                    else
+                        currencies.UnionWith(items);
+                    dirty = true;
+                }
+
+                ImGui.Indent(Theme.FilterOptionIndent);
+            }
+
+            foreach (var option in children)
+            {
+                ImGui.PushID(id++);
+                var clicked = Theme.FilterOption(option.Name, currencies.Contains(option.ItemId), boxes, adding, option.IconId);
+                ImGui.PopID();
+                if (clicked)
+                    PickOption(currencies, option.ItemId, adding);
+            }
+
+            if (grouped)
+                ImGui.Unindent(Theme.FilterOptionIndent);
+        }
+
+        ImGui.Separator();
+        ImGui.TextColored(Theme.TextFaint, Loc.MultiSelectHint);
     }
 
     /// <summary>

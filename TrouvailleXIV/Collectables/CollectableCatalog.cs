@@ -94,7 +94,17 @@ public sealed partial class CollectableCatalog
 
     public IReadOnlyList<string> CardTypesPresent { get; private set; } = [];
 
+    // The ItemUICategory rows of the currencies proper: "Currency" (the gemstones, the scrips of
+    // the Firmament...) and "Other" (the gil, MGP, the seals, the tomestones...), and the one of
+    // what a seasonal event trades, "Seasonal Miscellany".
+    private const uint CurrencyCategory = 100;
+    private const uint OtherCategory = 63;
+    private const uint SeasonalCategory = 85;
+
     public IReadOnlyList<int> ExpansionsPresent { get; private set; } = [];
+
+    /// <summary>The currencies the shops take, by group then by name, each with the sources of the entries paid in it.</summary>
+    public IReadOnlyList<CurrencyOption> CurrenciesPresent { get; private set; } = [];
 
     /// <summary>The kinds with at least one tradeable entry: the others have no use for a Tradeable column.</summary>
     public IReadOnlySet<CollectionKind> KindsWithTradeable { get; private set; } = new HashSet<CollectionKind>();
@@ -169,6 +179,26 @@ public sealed partial class CollectableCatalog
         catalog.CardTypesPresent = catalog.Of(CollectionKind.TripleTriadCards).Select(c => c.CardType).Distinct()
             .OrderBy(s => s, Loc.Comparer).ToList();
         catalog.ExpansionsPresent = catalog.All.Select(c => c.Expansion).Where(e => e != 0).Distinct().OrderBy(e => e).ToList();
+        // The currencies are filed under four groups, in this order: the currencies proper, by the
+        // category the game gives their item, those of the allied societies, which the game files
+        // with the first, what a seasonal event trades, and every other item a shop takes.
+        var currencyItems = catalog.data.GetExcelSheet<Item>();
+        var societyCurrencies = catalog.data.GetExcelSheet<BeastTribe>().Select(t => t.CurrencyItem.RowId).Where(id => id != 0).ToHashSet();
+        var currencyGroups = new[] { Loc.CurrencyGroupCurrencies, Loc.Collection(CollectionKind.AlliedSocieties), Loc.CurrencyGroupSeasonal, Loc.CurrencyGroupItems };
+        int CurrencyGroup(uint itemId)
+            => societyCurrencies.Contains(itemId) ? 1 : currencyItems.GetRowOrDefault(itemId)?.ItemUICategory.RowId switch
+            {
+                CurrencyCategory or OtherCategory => 0,
+                SeasonalCategory => 2,
+                _ => 3,
+            };
+
+        catalog.CurrenciesPresent = catalog.All.Where(c => c.Price is { ItemId: not 0 })
+            .GroupBy(c => c.Price!.ItemId)
+            .Select(g => (Group: CurrencyGroup(g.Key), Price: g.First().Price!, Sources: g.Select(c => c.SourceType).ToHashSet()))
+            .OrderBy(o => o.Group).ThenBy(o => o.Price.Currency, Loc.Comparer)
+            .Select(o => new CurrencyOption(o.Price.ItemId, Loc.Capitalized(o.Price.Currency), o.Price.IconId, currencyGroups[o.Group], o.Sources))
+            .ToList();
         catalog.KindsWithTradeable = Kinds.Where(k => catalog.byKind[k].Any(c => c.Tradeable)).ToHashSet();
         catalog.KindsWithPlaces = Kinds.Where(k => catalog.byKind[k].Any(c => c.Places.Count > 0)).ToHashSet();
         catalog.KindsWithProgress = Kinds.Where(k => catalog.byKind[k].Any(c => c.Progress != null)).ToHashSet();

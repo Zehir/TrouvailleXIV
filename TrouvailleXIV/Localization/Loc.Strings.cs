@@ -116,6 +116,20 @@ public static partial class Loc
     /// <summary>The expansion filter when it keeps several of them.</summary>
     public static string ExpansionCount(int count) => T($"Expansions ({count})", $"Extensions ({count})", $"Erweiterungen ({count})", $"拡張パッケージ ({count})");
 
+    public static string AllCurrencies => T("All Currencies", "Toutes les monnaies", "Alle Währungen", "すべての通貨");
+
+    /// <summary>The group of the currency filter for the currencies proper: gil, MGP, seals, tomestones...</summary>
+    public static string CurrencyGroupCurrencies => T("Currencies", "Devises", "Währungen", "通貨");
+
+    /// <summary>The group of the currency filter for what a seasonal event trades.</summary>
+    public static string CurrencyGroupSeasonal => T("Seasonal Events", "Événements saisonniers", "Saisonale Ereignisse", "シーズナルイベント");
+
+    /// <summary>The group of the currency filter for every other item a shop takes: totems, materials...</summary>
+    public static string CurrencyGroupItems => T("Exchange Items", "Objets d'échange", "Tauschgegenstände", "交換用アイテム");
+
+    /// <summary>The currency filter when it keeps several of them.</summary>
+    public static string CurrencyCount(int count) => T($"Currencies ({count})", $"Monnaies ({count})", $"Währungen ({count})", $"通貨 ({count})");
+
     /// <summary>Under the entries of a filter that takes several of them.</summary>
     public static string MultiSelectHint => T("Ctrl + click: select several", "Ctrl + clic : en choisir plusieurs", "Strg + Klick: mehrere auswählen", "Ctrl+クリック：複数選択");
 
