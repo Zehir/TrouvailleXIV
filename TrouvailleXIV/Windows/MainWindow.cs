@@ -1085,8 +1085,13 @@ public sealed class MainWindow : Window
         // column after it trade its width with its neighbour instead.
         ImGui.TableSetupColumn($"{Loc.ColumnName}###name", ImGuiTableColumnFlags.WidthFixed, Theme.Px(240), (uint)SortKey.Name);
 
+        // How far the entry is comes right before whether it is done.
+        if (hasProgress)
+            ImGui.TableSetupColumn($"{Loc.Progress}###progress", ImGuiTableColumnFlags.WidthFixed, 0f, (uint)SortKey.Progress);
+
         // Whether the entry is owned: a check, or for a duty its state, which also tells unlocked from locked.
-        ImGui.TableSetupColumn($"{(duties ? Loc.ColumnDutyState : Loc.Owned)}###owned", ImGuiTableColumnFlags.WidthFixed, 0f, (uint)SortKey.Owned);
+        // What is earned little by little is completed rather than owned.
+        ImGui.TableSetupColumn($"{(duties ? Loc.ColumnDutyState : hasProgress ? Loc.Completed : Loc.Owned)}###owned", ImGuiTableColumnFlags.WidthFixed, 0f, (uint)SortKey.Owned);
         if (duties)
         {
             ImGui.TableSetupColumn($"{Loc.ColumnDutyLoot}###dutyLoot", ImGuiTableColumnFlags.WidthFixed, 0f, (uint)SortKey.DutyLoot);
@@ -1107,9 +1112,6 @@ public sealed class MainWindow : Window
         ImGui.TableSetupColumn($"{Loc.ColumnSource}###source", ImGuiTableColumnFlags.WidthFixed, 0f, (uint)SortKey.Source);
         if (hasTradeable)
             ImGui.TableSetupColumn($"{Loc.ColumnTradeable}###tradeable", ImGuiTableColumnFlags.WidthFixed, 0f, (uint)SortKey.Tradeable);
-
-        if (hasProgress)
-            ImGui.TableSetupColumn($"{Loc.Progress}###progress", ImGuiTableColumnFlags.WidthFixed, 0f, (uint)SortKey.Progress);
 
         if (hasCurrency)
             ImGui.TableSetupColumn($"{Loc.ColumnCurrency}###currency", ImGuiTableColumnFlags.WidthFixed, 0f, (uint)SortKey.Currency);
@@ -1191,6 +1193,16 @@ public sealed class MainWindow : Window
                         ImGui.SetTooltip(Loc.TimeLimited);
                 }
 
+                if (hasProgress)
+                {
+                    ImGui.TableNextColumn();
+                    if (item.Progress != null)
+                    {
+                        CentredOnIcon(textOffset);
+                        DrawProgress(item);
+                    }
+                }
+
                 ImGui.TableNextColumn();
                 if (duties)
                 {
@@ -1245,16 +1257,6 @@ public sealed class MainWindow : Window
                     CentredOnIcon(textOffset);
                     if (item.Tradeable)
                         Theme.Icon(FontAwesomeIcon.Check, Theme.TextMuted);
-                }
-
-                if (hasProgress)
-                {
-                    ImGui.TableNextColumn();
-                    if (item.Progress != null)
-                    {
-                        CentredOnIcon(textOffset);
-                        DrawProgress(item);
-                    }
                 }
 
                 if (hasCurrency)
