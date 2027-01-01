@@ -68,6 +68,7 @@ public sealed partial class CollectableCatalog
             if (entry == null)
                 continue;
 
+            Describe(entry, () => result.Description);
             var craft = recipe.CraftType.RowId;
             if (!classes.TryGetValue(craft, out var className))
             {

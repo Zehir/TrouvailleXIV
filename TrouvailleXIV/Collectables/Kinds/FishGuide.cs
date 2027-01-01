@@ -1,7 +1,9 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using FFXIVClientStructs.FFXIV.Client.Game.UI;
 using Lumina.Excel.Sheets;
+using Lumina.Text.ReadOnly;
 using LuminaSupplemental.Excel.Model;
 using LuminaSupplemental.Excel.Services;
 using TrouvailleXIV.Localization;
@@ -23,7 +25,7 @@ public sealed partial class CollectableCatalog
 
         // The id is the row of the fish in its sheet. Spearfishing rows start at 20000, far above the
         // last fishing row, so the two sheets never give the same id.
-        void AddFish(uint id, uint itemId, bool spearfishing, int level, string place, string zone)
+        void AddFish(uint id, uint itemId, bool spearfishing, int level, string place, string zone, Func<ReadOnlySeString?> guideText)
         {
             if (items.GetRowOrDefault(itemId) is not { } item)
                 return;
@@ -34,6 +36,8 @@ public sealed partial class CollectableCatalog
             if (fish == null)
                 return;
 
+            // What the guide says of the fish, or failing that what the item says.
+            Describe(fish, guideText, () => item.Description);
             fish.SourceType = SourceType.Other;
             fish.SourceDetail = Loc.FishCaught(spearfishing, level, place, zone);
             fish.Patch = patches.FirstOrDefault(range => itemId >= range.StartItemId && itemId <= range.EndItemId)?.PatchNo;
@@ -48,7 +52,8 @@ public sealed partial class CollectableCatalog
             AddFish(
                 row.RowId, row.Item.RowId, false, row.GatheringItemLevel.ValueNullable?.GatheringItemLevel ?? 0,
                 hole?.PlaceName.ValueNullable?.Name.ExtractText() ?? string.Empty,
-                hole?.TerritoryType.ValueNullable?.PlaceName.ValueNullable?.Name.ExtractText() ?? string.Empty);
+                hole?.TerritoryType.ValueNullable?.PlaceName.ValueNullable?.Name.ExtractText() ?? string.Empty,
+                () => row.Text);
         }
 
         // The column Lumina calls TerritoryType holds in fact a row of SpearfishingNotebook: the
@@ -60,7 +65,8 @@ public sealed partial class CollectableCatalog
             AddFish(
                 row.RowId, row.Item.RowId, true, row.GatheringItemLevel.ValueNullable?.GatheringItemLevel ?? 0,
                 point?.PlaceName.ValueNullable?.Name.ExtractText() ?? string.Empty,
-                point?.TerritoryType.ValueNullable?.PlaceName.ValueNullable?.Name.ExtractText() ?? string.Empty);
+                point?.TerritoryType.ValueNullable?.PlaceName.ValueNullable?.Name.ExtractText() ?? string.Empty,
+                () => row.Description);
         }
     }
 }
