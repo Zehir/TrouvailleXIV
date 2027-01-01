@@ -32,6 +32,12 @@ public sealed partial class CollectableCatalog
 
     private const uint OrchestrionRollIcon = 25945;
     private const uint CardIconOffset = 87000;
+
+    /// <summary>From the icon of a mount or a minion to the large picture its guide shows of it.</summary>
+    private const uint GuideImageOffset = 64000;
+
+    /// <summary>From the icon of a fashion accessory to the large picture its guide shows of it.</summary>
+    private const uint AccessoryImageOffset = 59000;
     private const uint RetiredIcon = 786;
 
     // The one hairstyle no item unlocks: it comes with the Ceremony of Eternal Bonding.
@@ -197,6 +203,8 @@ public sealed partial class CollectableCatalog
             {
                 var mount = Add(CollectionKind.Mounts, row.RowId, Title(row.Singular.ExtractText(), row.Pronoun), row.Icon, u => u.IsMountUnlocked(row), ItemFor(MountAction, row.RowId));
                 Describe(mount, () => transients.GetRowOrDefault(row.RowId)?.DescriptionEnhanced, () => transients.GetRowOrDefault(row.RowId)?.Description);
+                if (mount != null)
+                    mount.ImageId = row.Icon + GuideImageOffset;
             }
         });
 
@@ -207,6 +215,8 @@ public sealed partial class CollectableCatalog
             {
                 var minion = Add(CollectionKind.Minions, row.RowId, Title(row.Singular.ExtractText(), row.Pronoun), row.Icon, u => u.IsCompanionUnlocked(row), ItemFor(MinionAction, row.RowId));
                 Describe(minion, () => transients.GetRowOrDefault(row.RowId)?.DescriptionEnhanced, () => transients.GetRowOrDefault(row.RowId)?.Description);
+                if (minion != null)
+                    minion.ImageId = row.Icon + GuideImageOffset;
             }
         });
 
@@ -226,6 +236,10 @@ public sealed partial class CollectableCatalog
                     string.IsNullOrEmpty(cardType) ? Loc.CardTypeNormal : cardType,
                     resident?.TripleTriadCardRarity.ValueNullable?.Stars ?? 0);
                 Describe(card, () => row.Description);
+
+                // The icon of a card is already its full picture, only drawn small.
+                if (card != null)
+                    card.ImageId = card.IconId;
             }
         });
 
@@ -279,6 +293,8 @@ public sealed partial class CollectableCatalog
             {
                 var accessory = Add(CollectionKind.FashionAccessories, row.RowId, Title(row.Singular.ExtractText(), row.Pronoun), row.Icon, u => u.IsOrnamentUnlocked(row), ItemFor(FashionAccessoryAction, row.RowId));
                 Describe(accessory, () => transients.GetRowOrDefault(row.RowId)?.Text);
+                if (accessory != null)
+                    accessory.ImageId = row.Icon + AccessoryImageOffset;
             }
         });
 
@@ -307,8 +323,21 @@ public sealed partial class CollectableCatalog
 
         Section(log, "framer's kits", () =>
         {
+            // The picture of a kit is the portrait background it unlocks, for the kits that have one.
+            // The condition of the background names the kit by the additional data of its item.
+            var backgrounds = new Dictionary<uint, uint>();
+            foreach (var background in data.GetExcelSheet<BannerBg>())
+            {
+                if (background.UnlockCondition.ValueNullable is { UnlockType1: FramerKitCondition } condition)
+                    backgrounds.TryAdd(condition.UnlockCriteria1[0].RowId, (uint)Math.Max(0, background.Image));
+            }
+
             foreach (var item in framerKitItems)
-                Add(CollectionKind.FramerKits, item.RowId, item.Name.ExtractText(), item.Icon, u => u.IsItemUnlocked(item), item);
+            {
+                var kit = Add(CollectionKind.FramerKits, item.RowId, item.Name.ExtractText(), item.Icon, u => u.IsItemUnlocked(item), item);
+                if (kit != null && backgrounds.TryGetValue(item.AdditionalData.RowId, out var image))
+                    kit.ImageId = image;
+            }
         });
 
         Section(log, "portrait designs without a kit", () =>
@@ -331,6 +360,8 @@ public sealed partial class CollectableCatalog
                     u => u.IsBannerBgUnlocked(background), null);
                 if (design == null)
                     continue;
+
+                design.ImageId = (uint)Math.Max(0, background.Image);
 
                 var criterion = condition.UnlockCriteria1[0].RowId;
                 var (type, detail) = condition.UnlockType1 switch

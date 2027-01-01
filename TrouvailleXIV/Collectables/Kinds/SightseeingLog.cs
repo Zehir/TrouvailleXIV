@@ -25,6 +25,7 @@ public sealed partial class CollectableCatalog
                 continue;
 
             number++;
+            vista.ImageId = (uint)System.Math.Max(0, row.IconDiscovered);
 
             // The description is what the log says once the vista is found, the impression the clue it gives before.
             Describe(vista, () => row.Description, () => row.Impression);

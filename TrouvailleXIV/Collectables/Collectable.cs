@@ -68,6 +68,9 @@ public sealed class Collectable
     public required string Name { get; init; }
     public required uint IconId { get; init; }
 
+    /// <summary>The large picture the game has of this, shown in the tooltip, 0 if there is none.</summary>
+    public uint ImageId { get; set; }
+
     /// <summary>Asks the game client whether the current character has this.</summary>
     public required Func<IUnlockState, bool> IsUnlocked { get; init; }
 
