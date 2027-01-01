@@ -231,7 +231,7 @@ public sealed partial class CollectableCatalog
                 var resident = residents.GetRowOrDefault(row.RowId);
                 var cardType = resident?.TripleTriadCardType.ValueNullable?.Name.ExtractText() ?? string.Empty;
                 var card = Add(
-                    CollectionKind.TripleTriadCards, row.RowId, row.Name.ExtractText(), CardIconOffset + row.RowId,
+                    CollectionKind.TripleTriadCards, row.RowId, Loc.Capitalized(row.Name.ExtractText()), CardIconOffset + row.RowId,
                     u => u.IsTripleTriadCardUnlocked(row), ItemFor(CardAction, row.RowId),
                     string.IsNullOrEmpty(cardType) ? Loc.CardTypeNormal : cardType,
                     resident?.TripleTriadCardRarity.ValueNullable?.Stars ?? 0);
