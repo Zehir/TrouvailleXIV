@@ -1060,6 +1060,9 @@ public sealed class MainWindow : Window
         // have no Source column: Where holds their quests in place of the text of the source.
         var alliedSocieties = kind == CollectionKind.AlliedSocieties;
 
+        // The source of an allied society and of a client of the custom deliveries is always a quest: not worth a column.
+        var hasSource = !alliedSocieties && kind != CollectionKind.CustomDeliveries;
+
         // A column that would be empty on every row of the collection is left out. The hunting log
         // knows its patches, but they are only the two of A Realm Reborn: not worth a column.
         var hasPatch = !huntingLog && kindsWithPatch.Contains(kind);
@@ -1072,7 +1075,7 @@ public sealed class MainWindow : Window
 
         // The hunting log always has its Location column, as its last one. The others have it before Where.
         var hasLocation = !huntingLog && kindsWithPlaces.Contains(kind);
-        var columns = 5 + (cards ? 2 : 0) + (duties ? 1 : 0) + (huntingLog ? 1 : 0) + (hasPatch ? 1 : 0) + (hasTradeable ? 1 : 0) + (hasProgress ? 1 : 0) + (hasCurrency ? 1 : 0) + (hasLocation ? 1 : 0) + (hasVendors ? 1 : 0);
+        var columns = 4 + (alliedSocieties ? 1 : 0) + (hasSource ? 1 : 0) + (cards ? 2 : 0) + (duties ? 1 : 0) + (huntingLog ? 1 : 0) + (hasPatch ? 1 : 0) + (hasTradeable ? 1 : 0) + (hasProgress ? 1 : 0) + (hasCurrency ? 1 : 0) + (hasLocation ? 1 : 0) + (hasVendors ? 1 : 0);
 
         // One table per collection: they do not have the same columns.
         if (!ImGui.BeginTable($"##items{kind}", columns, flags))
@@ -1113,8 +1116,7 @@ public sealed class MainWindow : Window
         if (hasPatch)
             ImGui.TableSetupColumn($"{Loc.ColumnPatch}###patch", ImGuiTableColumnFlags.WidthFixed, 0f, (uint)SortKey.Patch);
 
-        // Every allied society has the same source, a quest: not worth a column.
-        if (!alliedSocieties)
+        if (hasSource)
             ImGui.TableSetupColumn($"{Loc.ColumnSource}###source", ImGuiTableColumnFlags.WidthFixed, 0f, (uint)SortKey.Source);
         if (hasTradeable)
             ImGui.TableSetupColumn($"{Loc.ColumnTradeable}###tradeable", ImGuiTableColumnFlags.WidthFixed, 0f, (uint)SortKey.Tradeable);
@@ -1264,7 +1266,7 @@ public sealed class MainWindow : Window
                     ImGui.TextUnformatted(PatchCell(item));
                 }
 
-                if (!alliedSocieties)
+                if (hasSource)
                 {
                     ImGui.TableNextColumn();
                     CentredOnIcon(iconOffset);

@@ -184,7 +184,8 @@ public sealed class Collectable
 
     /// <summary>
     /// The quests to complete on the way to the highest rank, rank by rank, for what is earned
-    /// rank by rank with quests in between (an allied society). Empty when there is none.
+    /// rank by rank with quests in between (an allied society, a client of the custom deliveries).
+    /// Empty when there is none.
     /// </summary>
     public IReadOnlyList<QuestStep> QuestSteps { get; set; } = [];
 

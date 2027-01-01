@@ -5,6 +5,8 @@ using System.Linq;
 using FFXIVClientStructs.FFXIV.Client.Game;
 using FFXIVClientStructs.FFXIV.Client.Game.UI;
 using Lumina.Excel.Sheets;
+using LuminaSupplemental.Excel.Model;
+using LuminaSupplemental.Excel.Services;
 using TrouvailleXIV.Localization;
 
 namespace TrouvailleXIV.Collectables;
@@ -15,6 +17,16 @@ public sealed partial class CollectableCatalog
     // Trusted, and the quests they share then take them rank by rank to the last one, Allied.
     private const byte TrustedRank = 4;
 
+    // The sheets do not date the societies. The patch of the currency of a society stands for it,
+    // but for the societies the data set dates wrong (BeastTribe row, then the patch): the
+    // currencies older than 4.1 only became items then.
+    private static readonly Dictionary<uint, decimal> SocietyPatches = new()
+    {
+        [1] = 2.1m, [2] = 2.1m, [3] = 2.2m, [4] = 2.2m, [5] = 2.35m,
+        [6] = 3.1m, [7] = 3.2m, [8] = 3.3m, [9] = 4.1m,
+        [15] = 6.15m, [16] = 6.25m,
+    };
+
     /// <summary>
     /// The allied societies, one entry each. The progress is the rank reached out of the highest
     /// the society has, and Rank names that rank.
@@ -24,6 +36,7 @@ public sealed partial class CollectableCatalog
         var ranks = data.GetExcelSheet<BeastReputationRank>();
         var lastRank = (int)ranks.Max(r => r.RowId);
         var aetherytes = new AetheryteFinder(data);
+        var patches = CsvLoader.LoadResource<ItemPatch>(CsvLoader.ItemPatchResourceName, true, out _, out _, data.GameData, data.GameData.Options.DefaultExcelLanguage);
 
         // The shops that take each currency: the vendor of a society is the one paid in its own.
         var shopsByCurrency = new Dictionary<uint, List<uint>>();
@@ -150,6 +163,7 @@ public sealed partial class CollectableCatalog
 
             // ExVersion starts at 0 for A Realm Reborn (2.x).
             society.ExpansionWithoutPatch = (int)row.Expansion.RowId + 2;
+            society.Patch = SocietyPatches.TryGetValue(id, out var known) ? known : ItemPatch(patches, row.CurrencyItem.RowId);
             if (row.Level.RowId != 0 && row.Level.ValueNullable is { } level && NpcPlace(level, aetherytes) is { } place)
                 society.Places = [place];
 
