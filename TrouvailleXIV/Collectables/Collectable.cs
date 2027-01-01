@@ -239,7 +239,7 @@ public sealed class Collectable
 /// <param name="AetheryteName">The name of that aetheryte.</param>
 public sealed record Place(string Name, string Detail, uint AetheryteId, string AetheryteName)
 {
-    /// <summary>Where the NPC of the place stands on the map, null when the place is not an NPC.</summary>
+    /// <summary>Where the NPC or the aether current of the place stands on the map, null when the place is neither.</summary>
     public MapSpot? Spot { get; init; }
 }
 
