@@ -8,7 +8,7 @@ Collections are named by their `CollectionKind`. Headers are the `Loc.Column*` s
 
 | # | Header | `Loc` string | Shown for | Cell | Sort (`SortKey`) | Width |
 |---|---|---|---|---|---|---|
-| 1 | # | — | all | Icon, dimmed when not owned. Hovering it opens the tooltip. | `Id` (the internal number of the entry; for `BlueMagic`, the number of the spell in the spellbook), the default sort | fixed (icon size), not resizable |
+| 1 | # | — | all | Icon, dimmed when not owned. Hovering it opens the tooltip. | `Id` (the internal number of the entry; for `BlueMagic`, the number of the spell in the spellbook; for `Quests`, the rank of the quest in the journal), the default sort | fixed (icon size), not resizable |
 | 2 | Name | `ColumnName` | all | `Name`, then an hourglass when `TimeLimited` ("time limited" in its tooltip) | `Name` | fixed, 240 px |
 | 3 | Owned, State for `Duties` | `Owned`, `ColumnDutyState` for `Duties` | all | A check when `Owned`. For `Duties`, a badge: completed, unlocked or locked | `Owned` (owned first, then for duties unlocked before locked) | fixed, auto |
 | 4 | Collectables | `ColumnDutyLoot` | **only** `Duties` | "owned / total" of `DutyLoot`, empty when the duty holds none | `DutyLoot` (the total) | fixed, auto |
@@ -19,7 +19,7 @@ Collections are named by their `CollectionKind`. Headers are the `Loc.Column*` s
 | 9 | Source | `ColumnSource` | all | The game icon of the `SourceType` alone (`Theme.SourceIcon`), as big as the icon of the entry. Its name is in its tooltip | `Source` (the name of the source) | fixed, auto |
 | 10 | Tradeable | `ColumnTradeable` | collections with a tradeable entry (see below) | A check when `Tradeable` | `Tradeable` | fixed, auto |
 | 11 | Progress | `Progress` | collections with an entry earned little by little (see below) | How far the character is, out of `ProgressGoal`: a small bar, then "2/3". Kills for `HuntingLog`, ranks for `AlliedSocieties` and `CustomDeliveries` | `Progress` (the share done) | fixed, auto |
-| 12 | Location | `ColumnLocation` | collections with an entry that has places (see below) | Every place of `Places`, side by side: teleport button (the aetheryte symbol, when the place has an aetheryte), then the zone with, on a second line, the place in the zone (`HuntingLog`), the NPC and its coordinates (shops, the quest giver of an allied society, the client of custom deliveries) or the coordinates of the current (`AetherCurrents`); the zone alone for `BlueMagic` and `Aetherytes` | `Location` (first place: zone, then second line) | stretch for `HuntingLog`, fixed, auto for the others |
+| 12 | Location | `ColumnLocation` | collections with an entry that has places (see below) | Every place of `Places`, side by side: teleport button (the aetheryte symbol, when the place has an aetheryte), then the zone with, on a second line, the place in the zone (`HuntingLog`), the NPC and its coordinates (shops, the quest giver of an allied society, the client of custom deliveries, the NPC that gives a quest) or the coordinates of the current (`AetherCurrents`); the zone alone for `BlueMagic` and `Aetherytes` | `Location` (first place: zone, then second line) | stretch for `HuntingLog`, fixed, auto for the others |
 | 13 | Where | `ColumnWhere` | all **except** `HuntingLog`, whose place is its last column | When the entry has a duty the Duty Finder lists (`FinderDuty`: see below), a button that opens the Duty Finder on it. Then `SourceDetail`, then the `Price` when the source is a shop (see below). Never the places: they are in Location | `Where` (`SourceText`: the detail and the price as text) | stretch |
 
 Only the last column stretches, Location for `HuntingLog` and Where for the others: see the comment in `DrawTable` before moving it.
@@ -32,10 +32,10 @@ With the current data, that leaves out:
 
 | Column | Not shown for | Why |
 |---|---|---|
-| Patch | `FishingLog`, `TripleTriadNpcs`, `Duties`, `BeastmasterBestiary`, `VariantDungeonRecords`, `AetherCurrents`, `IslandSanctuary`, `Aetherytes`, `AlliedSocieties`, `CustomDeliveries` | Nothing sets `Patch`. At best they know their expansion (`ExpansionWithoutPatch`). |
+| Patch | `FishingLog`, `TripleTriadNpcs`, `Duties`, `BeastmasterBestiary`, `VariantDungeonRecords`, `AetherCurrents`, `IslandSanctuary`, `Aetherytes`, `AlliedSocieties`, `CustomDeliveries`, `Quests` | Nothing sets `Patch`. At best they know their expansion (`ExpansionWithoutPatch`). |
 | Patch | `HuntingLog` | The one hard-coded exception: it sets `Patch`, but only to 2.0 or 2.4, not worth a column. |
 | Location | `TripleTriadNpcs`, `SightseeingLog`, `CraftingLog`, `GatheringLog`, `FishingLog`, `FishGuide`, `BeastmasterBestiary`, `Duties`, `VariantDungeonRecords`, `IslandSanctuary` | Nothing sets `Places`: no entry has an unlocking item a shop could sell, and their own place, when they have one, is text in Where. |
-| Tradeable | `CraftingLog`, `GatheringLog`, `FishingLog`, `FishGuide`, `SightseeingLog`, `TripleTriadNpcs`, `Duties`, `HuntingLog`, `BeastmasterBestiary`, `BlueMagic`, `VariantDungeonRecords`, `AetherCurrents`, `IslandSanctuary`, `Aetherytes`, `AlliedSocieties`, `CustomDeliveries` | No unlocking item (`ItemId` is 0), so `Tradeable` stays false. |
+| Tradeable | `CraftingLog`, `GatheringLog`, `FishingLog`, `FishGuide`, `SightseeingLog`, `TripleTriadNpcs`, `Duties`, `HuntingLog`, `BeastmasterBestiary`, `BlueMagic`, `VariantDungeonRecords`, `AetherCurrents`, `IslandSanctuary`, `Aetherytes`, `AlliedSocieties`, `CustomDeliveries`, `Quests` | No unlocking item (`ItemId` is 0), so `Tradeable` stays false. |
 | Tradeable | `MasterRecipeBooks`, `FolkloreBooks` | Every book is an item that cannot be traded. |
 | Progress | all **except** `HuntingLog`, `AlliedSocieties`, `CustomDeliveries` | Nothing sets `Progress`: their entries are simply owned or not. |
 
@@ -60,7 +60,7 @@ Source is shown everywhere and Where everywhere but for `HuntingLog`, with a con
 | `BeastmasterBestiary` | Unknown | Nothing |
 | `BlueMagic` | Dungeon, trial or raid for a spell learned in a duty, Monsters for one learned in a zone, Other for the others | The duty, with its Duty Finder button. Nothing for a spell learned in a zone: the zone is in Location, with the aetheryte to reach it. Else what the spellbook says: "Learned via Whalaqee Totem", "Learned First" |
 | `AetherCurrents` | Quest for the currents a quest gives, Other for those of the field | The name of the quest; "In the field" for the others. The place is in Location: see below |
-| `Quests` | Not implemented yet | Not implemented yet |
+| `Quests` | Always Quest. The quests of a seasonal event are `TimeLimited` | Where the journal files the quest, then who can take it: the category, the genre unless the category already names it, the class unless every job can take it or the genre already names it, and the level. "Amalj'aa Quests - Daily Quests - Lv. 41". The NPC that gives it is in Location: see below |
 | `MasterRecipeBooks` | Varies per item: the source of the item that is the book, a shop for every book so far | Detail of the source, found by `SourceFinder`: the shop, then the price. The class the book is for, with Other as source, when the item has no source |
 | `FolkloreBooks` | Varies per item: the source of the item that is the tome, a shop for every tome so far | Detail of the source, found by `SourceFinder`: the shop, then the price. The class the tome is for, with Other as source, when the item has no source |
 | `Aetherytes` | Always Other | The sort, in the game's own words: "Aetheryte" or "Aethernet Shard" |
@@ -87,6 +87,10 @@ When the source is a shop, `Places` holds where the NPCs that keep it stand, fou
 ## Places of an aether current
 
 Every entry of `AetherCurrents` has one place in `Places`. For a current of the field: its zone, then its map coordinates, which the `Level` sheet gives for the event object of the current. For a current a quest gives: the zone the quest starts in, which is not always the zone of the current, then the NPC that gives the quest and its coordinates. Both come with the closest aetheryte for the teleport button and can be shown on the map. A current or a quest the sheets do not place has the zone of the current alone.
+
+## Places of a quest
+
+`Places` holds where the NPC that gives the quest stands (the `IssuerLocation` of the `Quest` sheet), as for a shop: the zone, then the NPC and its map coordinates, with the closest aetheryte for the teleport button. The quests a character can only complete one of (one per starting class or city, per grand company, per choice) are a single entry, with the NPC of each, up to three. It is empty for the few quests whose NPC is not on a map.
 
 ## Place of an aetheryte
 
