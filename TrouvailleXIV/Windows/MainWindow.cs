@@ -89,6 +89,9 @@ public sealed class MainWindow : Window
 
     // The kinds whose entries have places: their table has a Location column, and their rows are two lines high.
     private IReadOnlySet<CollectionKind> kindsWithPlaces = new HashSet<CollectionKind>();
+
+    // The kinds with entries earned little by little: their table has a Progress column.
+    private IReadOnlySet<CollectionKind> kindsWithProgress = new HashSet<CollectionKind>();
     private IReadOnlyList<CollectionKind> kinds = [];
     private IDisposable? themeScope;
     private DateTime nextOwnedRefresh = DateTime.MinValue;
@@ -333,6 +336,7 @@ public sealed class MainWindow : Window
         kindsWithPatch = catalog.KindsWithPatch;
         kindsWithTradeable = catalog.KindsWithTradeable;
         kindsWithPlaces = catalog.KindsWithPlaces;
+        kindsWithProgress = catalog.KindsWithProgress;
         foreach (var kind in kinds)
         {
             var scope = catalog.Of(kind).Where(InScope).ToList();
@@ -1050,10 +1054,11 @@ public sealed class MainWindow : Window
         // knows its patches, but they are only the two of A Realm Reborn: not worth a column.
         var hasPatch = !huntingLog && kindsWithPatch.Contains(kind);
         var hasTradeable = kindsWithTradeable.Contains(kind);
+        var hasProgress = kindsWithProgress.Contains(kind);
 
         // The hunting log always has its Location column, as its last one. The others have it before Where.
         var hasLocation = !huntingLog && kindsWithPlaces.Contains(kind);
-        var columns = 5 + (cards ? 2 : 0) + (duties ? 1 : 0) + (huntingLog ? 2 : 0) + (hasPatch ? 1 : 0) + (hasTradeable ? 1 : 0) + (hasLocation ? 1 : 0);
+        var columns = 5 + (cards ? 2 : 0) + (duties ? 1 : 0) + (huntingLog ? 1 : 0) + (hasPatch ? 1 : 0) + (hasTradeable ? 1 : 0) + (hasProgress ? 1 : 0) + (hasLocation ? 1 : 0);
 
         // One table per collection: they do not have the same columns.
         if (!ImGui.BeginTable($"##items{kind}", columns, flags))
@@ -1091,11 +1096,13 @@ public sealed class MainWindow : Window
         if (hasTradeable)
             ImGui.TableSetupColumn($"{Loc.ColumnTradeable}###tradeable", ImGuiTableColumnFlags.WidthFixed, 0f, (uint)SortKey.Tradeable);
 
+        if (hasProgress)
+            ImGui.TableSetupColumn($"{Loc.Progress}###progress", ImGuiTableColumnFlags.WidthFixed, 0f, (uint)SortKey.Progress);
+
         // The hunting log has its progress and its places in columns of their own, which leaves
         // nothing for Where: the places are its last column, the one that stretches.
         if (huntingLog)
         {
-            ImGui.TableSetupColumn($"{Loc.Progress}###progress", ImGuiTableColumnFlags.WidthFixed, 0f, (uint)SortKey.Progress);
             ImGui.TableSetupColumn($"{Loc.ColumnLocation}###location", ImGuiTableColumnFlags.WidthStretch, 3f, (uint)SortKey.Location);
         }
         else
@@ -1220,7 +1227,7 @@ public sealed class MainWindow : Window
                         Theme.Icon(FontAwesomeIcon.Check, Theme.TextMuted);
                 }
 
-                if (huntingLog)
+                if (hasProgress)
                 {
                     ImGui.TableNextColumn();
                     if (item.Progress != null)
@@ -1228,7 +1235,10 @@ public sealed class MainWindow : Window
                         CentredOnIcon(textOffset);
                         DrawProgress(item);
                     }
+                }
 
+                if (huntingLog)
+                {
                     ImGui.TableNextColumn();
                     if (item.Places.Count > 0)
                     {
