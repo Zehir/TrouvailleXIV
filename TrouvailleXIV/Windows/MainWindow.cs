@@ -28,7 +28,7 @@ public sealed class MainWindow : Window
 
     private enum Trade { Any, Tradeable, Untradeable }
 
-    private enum SortKey { Name, Owned, CardType, CardStars, LogEntry, Patch, Source, Tradeable, Where, DutyLoot, Location, Progress, Currency, Vendor, Quests, Rank, Id }
+    private enum SortKey { Name, Owned, CardType, CardStars, LogEntry, Patch, Source, Tradeable, Where, DutyLoot, Location, Progress, Currency, Vendor, Rank, Id }
 
     /// <summary>What the lists show for one collection, under the current search and filters.</summary>
     private sealed class Slice
@@ -96,7 +96,6 @@ public sealed class MainWindow : Window
     // The kinds whose entries earn a currency of their own, and those with vendors: a column each.
     private IReadOnlySet<CollectionKind> kindsWithCurrency = new HashSet<CollectionKind>();
     private IReadOnlySet<CollectionKind> kindsWithVendors = new HashSet<CollectionKind>();
-    private IReadOnlySet<CollectionKind> kindsWithQuestSteps = new HashSet<CollectionKind>();
     private IReadOnlyList<CollectionKind> kinds = [];
     private IDisposable? themeScope;
     private DateTime nextOwnedRefresh = DateTime.MinValue;
@@ -344,7 +343,6 @@ public sealed class MainWindow : Window
         kindsWithProgress = catalog.KindsWithProgress;
         kindsWithCurrency = catalog.KindsWithCurrency;
         kindsWithVendors = catalog.KindsWithVendors;
-        kindsWithQuestSteps = catalog.KindsWithQuestSteps;
         foreach (var kind in kinds)
         {
             var scope = catalog.Of(kind).Where(InScope).ToList();
@@ -376,13 +374,13 @@ public sealed class MainWindow : Window
             SortKey.Patch => (a, b) => (a.Patch ?? a.ExpansionWithoutPatch).CompareTo(b.Patch ?? b.ExpansionWithoutPatch),
             SortKey.Source => (a, b) => Loc.Comparer.Compare(Loc.Source(a.SourceType), Loc.Source(b.SourceType)),
             SortKey.Tradeable => (a, b) => b.Tradeable.CompareTo(a.Tradeable),
-            SortKey.Where => (a, b) => Loc.Comparer.Compare(a.SourceText, b.SourceText),
+            // The quests of an allied society stand in Where for its text: the fewer left, the sooner.
+            SortKey.Where => (a, b) => QuestsLeft(a) != QuestsLeft(b) ? QuestsLeft(a).CompareTo(QuestsLeft(b)) : Loc.Comparer.Compare(a.SourceText, b.SourceText),
             SortKey.DutyLoot => (a, b) => a.DutyLoot.Count.CompareTo(b.DutyLoot.Count),
             SortKey.Location => (a, b) => Loc.Comparer.Compare(PlaceSortText(a.Places), PlaceSortText(b.Places)),
             SortKey.Progress => (a, b) => ProgressFraction(a).CompareTo(ProgressFraction(b)),
             SortKey.Currency => (a, b) => a.CurrencyHeld.CompareTo(b.CurrencyHeld),
             SortKey.Vendor => (a, b) => Loc.Comparer.Compare(PlaceSortText(a.Vendors), PlaceSortText(b.Vendors)),
-            SortKey.Quests => (a, b) => QuestsLeft(a).CompareTo(QuestsLeft(b)),
             SortKey.Rank => (a, b) => ProgressOf(a).Done.CompareTo(ProgressOf(b).Done),
             _ => (a, b) => Loc.Comparer.Compare(a.Name, b.Name),
         };
@@ -1059,8 +1057,7 @@ public sealed class MainWindow : Window
         var huntingLog = kind == CollectionKind.HuntingLog;
 
         // The allied societies name their rank in a column of its own, right after the name, and
-        // have their quests in another: nothing is left for Where, which they trade for Rank.
-        // Their quests are their last column, the one that stretches.
+        // have no Source column: Where holds their quests in place of the text of the source.
         var alliedSocieties = kind == CollectionKind.AlliedSocieties;
 
         // A column that would be empty on every row of the collection is left out. The hunting log
@@ -1072,11 +1069,10 @@ public sealed class MainWindow : Window
 
         // The vendors go before Where, which the hunting log does not have.
         var hasVendors = !huntingLog && kindsWithVendors.Contains(kind);
-        var hasQuestSteps = !huntingLog && kindsWithQuestSteps.Contains(kind);
 
         // The hunting log always has its Location column, as its last one. The others have it before Where.
         var hasLocation = !huntingLog && kindsWithPlaces.Contains(kind);
-        var columns = 5 + (cards ? 2 : 0) + (duties ? 1 : 0) + (huntingLog ? 1 : 0) + (hasPatch ? 1 : 0) + (hasTradeable ? 1 : 0) + (hasProgress ? 1 : 0) + (hasCurrency ? 1 : 0) + (hasLocation ? 1 : 0) + (hasVendors ? 1 : 0) + (hasQuestSteps ? 1 : 0) + (alliedSocieties && !hasQuestSteps ? 1 : 0) - (alliedSocieties ? 1 : 0);
+        var columns = 5 + (cards ? 2 : 0) + (duties ? 1 : 0) + (huntingLog ? 1 : 0) + (hasPatch ? 1 : 0) + (hasTradeable ? 1 : 0) + (hasProgress ? 1 : 0) + (hasCurrency ? 1 : 0) + (hasLocation ? 1 : 0) + (hasVendors ? 1 : 0);
 
         // One table per collection: they do not have the same columns.
         if (!ImGui.BeginTable($"##items{kind}", columns, flags))
@@ -1137,13 +1133,9 @@ public sealed class MainWindow : Window
                 ImGui.TableSetupColumn($"{Loc.ColumnCurrency}###currency", ImGuiTableColumnFlags.WidthFixed, 0f, (uint)SortKey.Currency);
             if (hasVendors)
                 ImGui.TableSetupColumn($"{Loc.ColumnVendor}###vendor", ImGuiTableColumnFlags.WidthFixed, 0f, (uint)SortKey.Vendor);
-            if (hasQuestSteps)
-                ImGui.TableSetupColumn($"{Loc.ColumnQuests}###quests", alliedSocieties ? ImGuiTableColumnFlags.WidthStretch : ImGuiTableColumnFlags.WidthFixed, alliedSocieties ? 3f : 0f, (uint)SortKey.Quests);
 
-            // The allied societies trade Where for Rank: the count of columns is the same. Without
-            // their quests, Where stays, as the column that stretches.
-            if (!alliedSocieties || !hasQuestSteps)
-                ImGui.TableSetupColumn($"{Loc.ColumnWhere}###where", ImGuiTableColumnFlags.WidthStretch, 3f, (uint)SortKey.Where);
+            // The allied societies trade Source for Rank: the count of columns is the same.
+            ImGui.TableSetupColumn($"{Loc.ColumnWhere}###where", ImGuiTableColumnFlags.WidthStretch, 3f, (uint)SortKey.Where);
         }
 
         ImGui.TableHeadersRow();
@@ -1173,8 +1165,6 @@ public sealed class MainWindow : Window
         // The header stays in place over the rows that scroll under it: the mouse is on it, not on them.
         if (mouseY < ImGui.GetWindowPos().Y + ImGui.GetTextLineHeight() + (cellPadding * 2))
             mouseY = float.MinValue;
-
-        var questStepsWidth = hasQuestSteps ? QuestStepsWidth(items) : 0f;
 
         // Only the rows on screen are drawn. The clipper measures the first row and takes the others to be as tall.
         var clipper = ImGui.ImGuiListClipper();
@@ -1331,22 +1321,17 @@ public sealed class MainWindow : Window
                     }
                 }
 
-                if (hasQuestSteps)
+                ImGui.TableNextColumn();
+                if (item.QuestSteps.Count > 0)
                 {
-                    ImGui.TableNextColumn();
-                    if (item.QuestSteps.Count > 0)
-                    {
-                        // In the column that stretches, the box takes the whole width, no more: its scroll
-                        // bar follows the edge, and the names too long for it are cut.
-                        DrawQuestSteps(item, alliedSocieties ? Math.Max(1f, ImGui.GetContentRegionAvail().X) : questStepsWidth, content);
-                    }
+                    // The quests to complete rank by rank stand for the text of the source. The box
+                    // takes the whole width of the column, no more: its scroll bar follows the edge,
+                    // and the names too long for it are cut.
+                    DrawQuestSteps(item, Math.Max(1f, ImGui.GetContentRegionAvail().X), content);
+                    continue;
                 }
 
-                if (alliedSocieties && hasQuestSteps)
-                    continue;
-
                 // The places have their own column: only the text of the source is left here.
-                ImGui.TableNextColumn();
                 CentredOnIcon(textOffset);
                 DrawSourceText(item, interactive: true);
             }
@@ -1536,33 +1521,13 @@ public sealed class MainWindow : Window
         => item.QuestSteps.Count == 0 ? 0f : item.QuestSteps.Max(step => ImGui.CalcTextSize(step.Rank.ToString()).X);
 
     /// <summary>
-    /// The width of the boxes of quests of a table: that of the widest line of any of its rows,
-    /// then the scroll bar. Every box is as wide as the others, so their scroll bars line up on
-    /// the right of the column.
-    /// </summary>
-    private static float QuestStepsWidth(IReadOnlyList<Collectable> items)
-    {
-        var widest = 0f;
-        foreach (var item in items)
-        {
-            if (item.QuestSteps.Count == 0)
-                continue;
-
-            var nameWidth = item.QuestSteps.Max(step => step.Quests.Max(quest => ImGui.CalcTextSize(quest.Name).X));
-            widest = Math.Max(widest, QuestRankWidth(item) + DetailGap + CurrencyIconSize + DetailGap + nameWidth);
-        }
-
-        return widest + DetailGap + ImGui.GetStyle().ScrollbarSize;
-    }
-
-    /// <summary>
     /// The quests to complete on the way to the highest rank, one per line, in a box as tall as
     /// the row that scrolls on its own: the number of the rank a quest leads to, its icon (the
     /// game's marker of a completed quest once completed), then its name, drawn as any quest name
     /// is. The box opens on the first quest left to do. Hovering a number names its rank;
     /// hovering a quest opens its tooltip.
     /// </summary>
-    /// <param name="width">The width of the box, the same for every row: see <see cref="QuestStepsWidth"/>.</param>
+    /// <param name="width">The width of the box: that of the column, so the scroll bars line up on its right.</param>
     private static void DrawQuestSteps(Collectable item, float width, float height)
     {
         var line = ImGui.GetTextLineHeight();
