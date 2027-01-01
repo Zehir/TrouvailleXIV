@@ -4,6 +4,7 @@ using Dalamud.IoC;
 using Dalamud.Plugin;
 using Dalamud.Plugin.Services;
 using TrouvailleXIV.Localization;
+using TrouvailleXIV.UI;
 using TrouvailleXIV.Windows;
 
 namespace TrouvailleXIV;
@@ -34,7 +35,9 @@ public sealed class Plugin : IDalamudPlugin
 
         Configuration = PluginInterface.GetPluginConfig() as Configuration ?? new Configuration();
 
-        mainWindow = new MainWindow();
+        Theme.Initialize(PluginInterface.UiBuilder);
+
+        mainWindow = new MainWindow(this);
         configWindow = new ConfigWindow(this);
         windowSystem.AddWindow(mainWindow);
         windowSystem.AddWindow(configWindow);
@@ -57,6 +60,7 @@ public sealed class Plugin : IDalamudPlugin
 
         CommandManager.RemoveHandler(CommandName);
         windowSystem.RemoveAllWindows();
+        Theme.Dispose();
     }
 
     public void ToggleMainUi() => mainWindow.Toggle();

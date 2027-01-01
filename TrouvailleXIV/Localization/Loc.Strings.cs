@@ -120,13 +120,30 @@ public static partial class Loc
         $"{items} Objekte entsprechen der Suche und den Filtern. Der Fortschritt bezieht sich nur auf diese.",
         $"検索とフィルターに一致するのは{items}件です。進行度はその範囲だけで計算されます。");
 
+    // The cards at the top of the overview: a caption, a figure, a line of detail.
+
+    public static string Progress => T("Progress", "Progression", "Fortschritt", "進行度");
+
+    /// <summary>Under the number of missing items: "of 1950".</summary>
+    public static string OutOf(int total) => T($"of {total}", $"sur {total}", $"von {total}", $"全{total}件");
+
+    /// <summary>Caption of the number of collections with nothing left to find.</summary>
+    public static string CompleteCollections => T("Complete", "Complètes", "Vollständig", "コンプリート");
+
+    public static string CollectionsWord => T("collections", "collections", "Sammlungen", "コレクション");
+
+    /// <summary>On the tile of a collection with nothing left to find.</summary>
+    public static string Complete => T("Complete", "Complète", "Vollständig", "コンプリート");
+
     // ------------------------------------------------------------ one collection
 
-    public static string ShownAndCollected(int shown, int owned, int total) => T(
-        $"{shown} shown - {owned}/{total} collected",
-        $"{shown} affichés - {owned}/{total} obtenus",
-        $"{shown} angezeigt - {owned}/{total} gesammelt",
-        $"{shown}件表示 - {owned}/{total} 修得済み");
+    public static string CollectedCount(int owned, int total) => T(
+        $"{owned}/{total} collected",
+        $"{owned}/{total} obtenus",
+        $"{owned}/{total} gesammelt",
+        $"{owned}/{total} 修得済み");
+
+    public static string CountShown(int count) => T($"{count} shown", $"{count} affichés", $"{count} angezeigt", $"{count}件表示");
 
     public static string ViewIcons => T("Icons", "Icônes", "Icons", "アイコン");
 
@@ -157,16 +174,6 @@ public static partial class Loc
     public static string ColumnTradeable => T("Tradeable", "Échangeable", "Handelbar", "取引可");
 
     public static string ColumnWhere => T("Where", "Obtention", "Bezugsquelle", "入手先");
-
-    public static string Yes => T("Yes", "Oui", "Ja", "○");
-
-    public static string SourceLimited(string source) => T($"{source} (limited)", $"{source} (limité)", $"{source} (begrenzt)", $"{source}（期間限定）");
-
-    public static string SourceGroup(string source, int owned, int total) => T(
-        $"{source} - {owned}/{total} collected",
-        $"{source} - {owned}/{total} obtenus",
-        $"{source} - {owned}/{total} gesammelt",
-        $"{source} - {owned}/{total} 修得済み");
 
     // Tooltip.
 

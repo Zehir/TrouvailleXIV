@@ -1,0 +1,446 @@
+using System;
+using System.Numerics;
+using Dalamud.Bindings.ImGui;
+using Dalamud.Interface;
+using Dalamud.Interface.ManagedFontAtlas;
+using Dalamud.Interface.Utility;
+using TrouvailleXIV.Collectables;
+
+namespace TrouvailleXIV.UI;
+
+/// <summary>
+/// The look of the plugin: a dark teal background, an apricot accent, rounded frames, and the few widgets the
+/// windows are built from. Push it around a window (PreDraw / PostDraw) so its frame and title bar get it too.
+/// </summary>
+public static class Theme
+{
+    // ---------------------------------------------------------------- palette
+
+    public static readonly Vector4 Background = Hex(0x10171B);
+    public static readonly Vector4 Surface = Hex(0x1C282E);
+    public static readonly Vector4 Accent = Hex(0xF2A65A);
+    public static readonly Vector4 Secondary = Hex(0x5FC2CF);
+    public static readonly Vector4 Text = Hex(0xE6EDEE);
+    public static readonly Vector4 Good = Hex(0x6FCF8E);
+    public static readonly Vector4 Warn = Hex(0xE9C46A);
+    public static readonly Vector4 Bad = Hex(0xE07A7A);
+
+    // Shades derived from the colors above.
+    public static readonly Vector4 Panel = Mix(Background, Surface, 0.45f);
+    public static readonly Vector4 SurfaceHover = Lighten(Surface, 0.07f);
+    public static readonly Vector4 SurfaceActive = Lighten(Surface, 0.13f);
+    public static readonly Vector4 Track = Lighten(Surface, 0.05f);
+    public static readonly Vector4 Line = Lighten(Surface, 0.10f);
+    public static readonly Vector4 LineSoft = Lighten(Surface, 0.04f);
+    public static readonly Vector4 AccentBright = Lighten(Accent, 0.35f);
+    public static readonly Vector4 TextMuted = Mix(Text, Surface, 0.38f);
+    public static readonly Vector4 TextFaint = Mix(Text, Surface, 0.60f);
+
+    /// <summary>Colors of the source badges: a source always gets the same one.</summary>
+    private static readonly Vector4[] SourceHues =
+    [
+        Hex(0x5FC2CF), Hex(0xF2A65A), Hex(0xB39DDB), Hex(0x6FCF8E), Hex(0xE9C46A),
+        Hex(0xE58FB1), Hex(0x7FA8E8), Hex(0xC9B08A), Hex(0x8FD3B6), Hex(0xE0907A),
+    ];
+
+    private const float Radius = 6f;
+    private const float BigFontScale = 1.45f;
+
+    private static readonly Vector4 Clear = new(0, 0, 0, 0);
+
+    private static IUiBuilder? uiBuilder;
+    private static IFontHandle? bigFont;
+
+    // ---------------------------------------------------------------- setup
+
+    /// <summary>Builds the font of the titles and big figures. Call once when the plugin loads.</summary>
+    public static void Initialize(IUiBuilder ui)
+    {
+        uiBuilder = ui;
+        CreateBigFont();
+        ui.DefaultFontChanged += RebuildBigFont;
+    }
+
+    public static void Dispose()
+    {
+        if (uiBuilder != null)
+            uiBuilder.DefaultFontChanged -= RebuildBigFont;
+        bigFont?.Dispose();
+        bigFont = null;
+        uiBuilder = null;
+    }
+
+    private static void RebuildBigFont()
+    {
+        bigFont?.Dispose();
+        CreateBigFont();
+    }
+
+    private static void CreateBigFont()
+    {
+        if (uiBuilder is not { } ui)
+            return;
+
+        // Built at its own size: the default font drawn bigger would be blurred.
+        bigFont = ui.FontAtlas.NewDelegateFontHandle(e => e.OnPreBuild(tk => tk.AddDalamudDefaultFont(ui.FontDefaultSizePx * BigFontScale)));
+    }
+
+    /// <summary>Pushes the font of the titles and big figures, or nothing (null) while it is not built yet.</summary>
+    public static IDisposable? PushBigFont() => bigFont is { Available: true } ? bigFont.Push() : null;
+
+    // ---------------------------------------------------------------- helpers
+
+    public static float Px(float value) => value * ImGuiHelpers.GlobalScale;
+
+    public static Vector2 Px(float x, float y) => new Vector2(x, y) * ImGuiHelpers.GlobalScale;
+
+    public static Vector4 Mix(Vector4 a, Vector4 b, float t) => a + ((b - a) * t);
+
+    public static Vector4 Lighten(Vector4 c, float t) => new(c.X + ((1 - c.X) * t), c.Y + ((1 - c.Y) * t), c.Z + ((1 - c.Z) * t), c.W);
+
+    /// <summary>A color for the draw list. The alpha of the current style applies, so dimmed parts stay dimmed.</summary>
+    public static uint U32(Vector4 c, float alpha = 1f) => ImGui.GetColorU32(c with { W = c.W * alpha });
+
+    public static Vector4 SourceColor(SourceType source)
+        => source == SourceType.Unknown ? TextMuted : SourceHues[(int)source % SourceHues.Length];
+
+    private static Vector4 Hex(uint rgb) => new(((rgb >> 16) & 0xFF) / 255f, ((rgb >> 8) & 0xFF) / 255f, (rgb & 0xFF) / 255f, 1f);
+
+    private static Vector2 Snap(Vector2 v) => new(MathF.Round(v.X), MathF.Round(v.Y));
+
+    // ---------------------------------------------------------------- style
+
+    /// <summary>Pushes the colors and metrics of the theme. Dispose to restore the style of Dalamud.</summary>
+    public static IDisposable Push()
+    {
+        var colors = 0;
+        var vars = 0;
+
+        void Color(ImGuiCol target, Vector4 value)
+        {
+            ImGui.PushStyleColor(target, value);
+            colors++;
+        }
+
+        void Var(ImGuiStyleVar target, float value)
+        {
+            ImGui.PushStyleVar(target, Px(value));
+            vars++;
+        }
+
+        void Var2(ImGuiStyleVar target, float x, float y)
+        {
+            ImGui.PushStyleVar(target, Px(x, y));
+            vars++;
+        }
+
+        Color(ImGuiCol.WindowBg, Background with { W = 0.97f });
+        Color(ImGuiCol.ChildBg, Clear);
+        Color(ImGuiCol.PopupBg, Panel with { W = 0.98f });
+        Color(ImGuiCol.Border, Line);
+        Color(ImGuiCol.BorderShadow, Clear);
+        Color(ImGuiCol.Text, Text);
+        Color(ImGuiCol.TextDisabled, TextFaint);
+        Color(ImGuiCol.TitleBg, Background);
+        Color(ImGuiCol.TitleBgActive, Panel);
+        Color(ImGuiCol.TitleBgCollapsed, Background with { W = 0.8f });
+        Color(ImGuiCol.FrameBg, Surface);
+        Color(ImGuiCol.FrameBgHovered, SurfaceHover);
+        Color(ImGuiCol.FrameBgActive, SurfaceActive);
+        Color(ImGuiCol.Button, Surface);
+        Color(ImGuiCol.ButtonHovered, SurfaceHover);
+        Color(ImGuiCol.ButtonActive, SurfaceActive);
+        Color(ImGuiCol.Header, Secondary with { W = 0.16f });
+        Color(ImGuiCol.HeaderHovered, Secondary with { W = 0.26f });
+        Color(ImGuiCol.HeaderActive, Secondary with { W = 0.34f });
+        Color(ImGuiCol.Separator, Line);
+        Color(ImGuiCol.SeparatorHovered, Accent with { W = 0.6f });
+        Color(ImGuiCol.SeparatorActive, Accent);
+        Color(ImGuiCol.CheckMark, Accent);
+        Color(ImGuiCol.SliderGrab, Accent);
+        Color(ImGuiCol.SliderGrabActive, AccentBright);
+        Color(ImGuiCol.ResizeGrip, Accent with { W = 0.25f });
+        Color(ImGuiCol.ResizeGripHovered, Accent with { W = 0.55f });
+        Color(ImGuiCol.ResizeGripActive, Accent with { W = 0.85f });
+        Color(ImGuiCol.ScrollbarBg, Clear);
+        Color(ImGuiCol.ScrollbarGrab, Line);
+        Color(ImGuiCol.ScrollbarGrabHovered, Lighten(Line, 0.12f));
+        Color(ImGuiCol.ScrollbarGrabActive, Lighten(Line, 0.22f));
+        Color(ImGuiCol.TableHeaderBg, Panel);
+        Color(ImGuiCol.TableBorderStrong, Line);
+        Color(ImGuiCol.TableBorderLight, LineSoft);
+        Color(ImGuiCol.TableRowBg, Clear);
+        Color(ImGuiCol.TableRowBgAlt, new Vector4(1, 1, 1, 0.025f));
+        Color(ImGuiCol.TextSelectedBg, Accent with { W = 0.30f });
+        Color(ImGuiCol.NavHighlight, Accent);
+
+        Var(ImGuiStyleVar.WindowRounding, 9);
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowBorderSize, 1f);
+        ImGui.PushStyleVar(ImGuiStyleVar.FrameBorderSize, 0f);
+        vars += 2;
+        Var2(ImGuiStyleVar.WindowPadding, 14, 12);
+        Var(ImGuiStyleVar.ChildRounding, Radius);
+        Var(ImGuiStyleVar.FrameRounding, Radius);
+        Var2(ImGuiStyleVar.FramePadding, 9, 5);
+        Var(ImGuiStyleVar.PopupRounding, Radius);
+        Var2(ImGuiStyleVar.ItemSpacing, 8, 6);
+        Var(ImGuiStyleVar.ScrollbarSize, 11);
+        Var(ImGuiStyleVar.ScrollbarRounding, 6);
+        Var(ImGuiStyleVar.GrabRounding, 5);
+        Var2(ImGuiStyleVar.CellPadding, 8, 5);
+
+        return new Scope(colors, vars);
+    }
+
+    private sealed class Scope(int colors, int vars) : IDisposable
+    {
+        private bool disposed;
+
+        public void Dispose()
+        {
+            if (disposed)
+                return;
+
+            disposed = true;
+            ImGui.PopStyleVar(vars);
+            ImGui.PopStyleColor(colors);
+        }
+    }
+
+    // ---------------------------------------------------------------- widgets
+
+    /// <summary>A FontAwesome glyph inline.</summary>
+    public static void Icon(FontAwesomeIcon icon, Vector4 color)
+    {
+        ImGui.PushFont(UiBuilder.IconFont);
+        ImGui.TextColored(color, icon.ToIconString());
+        ImGui.PopFont();
+    }
+
+    /// <summary>A FontAwesome glyph on a draw list.</summary>
+    public static void DrawIcon(ImDrawListPtr draw, Vector2 pos, FontAwesomeIcon icon, Vector4 color)
+    {
+        ImGui.PushFont(UiBuilder.IconFont);
+        draw.AddText(pos, U32(color), icon.ToIconString());
+        ImGui.PopFont();
+    }
+
+    /// <summary>A square button showing only a glyph, with a tooltip. Lit in the accent color when active.</summary>
+    public static bool IconButton(string id, FontAwesomeIcon icon, string tooltip, bool active = false)
+    {
+        var size = new Vector2(ImGui.GetFrameHeight());
+        var pos = ImGui.GetCursorScreenPos();
+        var clicked = ImGui.InvisibleButton(id, size);
+        var hovered = ImGui.IsItemHovered();
+        var draw = ImGui.GetWindowDrawList();
+
+        if (active)
+        {
+            draw.AddRectFilled(pos, pos + size, U32(Accent, hovered ? 0.24f : 0.16f), Px(Radius));
+            draw.AddRect(pos, pos + size, U32(Accent, 0.7f), Px(Radius));
+        }
+        else if (hovered)
+        {
+            draw.AddRectFilled(pos, pos + size, U32(SurfaceHover), Px(Radius));
+        }
+
+        ImGui.PushFont(UiBuilder.IconFont);
+        var glyph = icon.ToIconString();
+        var glyphSize = ImGui.CalcTextSize(glyph);
+        draw.AddText(Snap(pos + ((size - glyphSize) / 2)), U32(active ? AccentBright : hovered ? Text : TextMuted), glyph);
+        ImGui.PopFont();
+
+        if (hovered)
+            ImGui.SetTooltip(tooltip);
+        return clicked;
+    }
+
+    public static float SegmentedWidth(string[] labels)
+    {
+        var width = 0f;
+        foreach (var label in labels)
+            width += ImGui.CalcTextSize(label).X + Px(24);
+        return width;
+    }
+
+    /// <summary>A pill split into choices, the selected one lit in the accent color. True when the choice changed.</summary>
+    public static bool Segmented(string id, ref int selected, string[] labels)
+    {
+        var height = ImGui.GetFrameHeight();
+        var rounding = height / 2;
+        var origin = ImGui.GetCursorScreenPos();
+        var draw = ImGui.GetWindowDrawList();
+        draw.AddRectFilled(origin, origin + new Vector2(SegmentedWidth(labels), height), U32(Surface), rounding);
+
+        var changed = false;
+        for (var i = 0; i < labels.Length; i++)
+        {
+            var textSize = ImGui.CalcTextSize(labels[i]);
+            var size = new Vector2(textSize.X + Px(24), height);
+            var pos = ImGui.GetCursorScreenPos();
+            if (ImGui.InvisibleButton($"{id}{i}", size) && selected != i)
+            {
+                selected = i;
+                changed = true;
+            }
+
+            var hovered = ImGui.IsItemHovered();
+            var on = selected == i;
+            if (on)
+            {
+                draw.AddRectFilled(pos, pos + size, U32(Accent, hovered ? 0.26f : 0.18f), rounding);
+                draw.AddRect(pos, pos + size, U32(Accent, 0.7f), rounding);
+            }
+
+            draw.AddText(Snap(pos + ((size - textSize) / 2)), U32(on ? AccentBright : hovered ? Text : TextMuted), labels[i]);
+            if (i < labels.Length - 1)
+                ImGui.SameLine(0, 0);
+        }
+
+        return changed;
+    }
+
+    /// <summary>The width of a filter pill showing this text.</summary>
+    public static float FilterComboWidth(string preview)
+        => ImGui.CalcTextSize(preview).X + (ImGui.GetStyle().FramePadding.X * 2) + ImGui.GetFrameHeight();
+
+    /// <summary>
+    /// A filter as a pill: quiet while it filters nothing, lit in the accent color once it does. Fitted to its text.
+    /// Returns true when its list is open: fill it, then call ImGui.EndCombo().
+    /// </summary>
+    public static bool BeginFilterCombo(string id, string preview, bool active)
+    {
+        var height = ImGui.GetFrameHeight();
+        ImGui.SetNextItemWidth(FilterComboWidth(preview));
+
+        // Popped before the list is filled: its entries keep the colors of the theme.
+        ImGui.PushStyleVar(ImGuiStyleVar.FrameRounding, height / 2);
+        ImGui.PushStyleVar(ImGuiStyleVar.FrameBorderSize, active ? 1f : 0f);
+        ImGui.PushStyleColor(ImGuiCol.Button, Clear);
+        ImGui.PushStyleColor(ImGuiCol.ButtonHovered, Clear);
+        ImGui.PushStyleColor(ImGuiCol.Border, active ? Accent with { W = 0.7f } : Line);
+        ImGui.PushStyleColor(ImGuiCol.FrameBg, active ? Accent with { W = 0.16f } : Surface);
+        ImGui.PushStyleColor(ImGuiCol.FrameBgHovered, active ? Accent with { W = 0.24f } : SurfaceHover);
+        ImGui.PushStyleColor(ImGuiCol.Text, active ? AccentBright : TextMuted);
+        var open = ImGui.BeginCombo(id, preview);
+        ImGui.PopStyleColor(6);
+        ImGui.PopStyleVar(2);
+        return open;
+    }
+
+    /// <summary>An outlined button, for the actions that should not stand out.</summary>
+    public static bool GhostButton(string label)
+    {
+        ImGui.PushStyleVar(ImGuiStyleVar.FrameBorderSize, 1f);
+        ImGui.PushStyleColor(ImGuiCol.Button, Clear);
+        ImGui.PushStyleColor(ImGuiCol.ButtonHovered, Accent with { W = 0.14f });
+        ImGui.PushStyleColor(ImGuiCol.ButtonActive, Accent with { W = 0.26f });
+        ImGui.PushStyleColor(ImGuiCol.Border, Accent with { W = 0.55f });
+        var clicked = ImGui.Button(label);
+        ImGui.PopStyleColor(4);
+        ImGui.PopStyleVar();
+        return clicked;
+    }
+
+    public static Vector2 BadgeSize(string label) => ImGui.CalcTextSize(label) + (Px(8, 1) * 2);
+
+    /// <summary>A rounded pill for counts, states and attributes.</summary>
+    public static void Badge(string label, Vector4 color)
+    {
+        var size = BadgeSize(label);
+        if (ImGui.IsRectVisible(size))
+        {
+            var pos = ImGui.GetCursorScreenPos();
+            var draw = ImGui.GetWindowDrawList();
+            draw.AddRectFilled(pos, pos + size, U32(color, 0.16f), size.Y / 2);
+            draw.AddRect(pos, pos + size, U32(color, 0.55f), size.Y / 2);
+            draw.AddText(Snap(pos + Px(8, 1)), U32(Lighten(color, 0.15f)), label);
+        }
+
+        ImGui.Dummy(size);
+    }
+
+    /// <summary>A figure on a card: small caption, big value, a line of detail. The accent colors its top edge.</summary>
+    public static void StatCard(string caption, string value, string detail, Vector4 accent, float width)
+    {
+        var draw = ImGui.GetWindowDrawList();
+        var pos = ImGui.GetCursorScreenPos();
+        var pad = Px(11, 8);
+        var line = ImGui.GetTextLineHeight();
+
+        float valueHeight;
+        using (PushBigFont())
+            valueHeight = ImGui.GetTextLineHeight();
+
+        var size = new Vector2(width, (pad.Y * 2) + line + valueHeight + line + Px(4));
+        var radius = Px(Radius);
+        draw.AddRectFilled(pos, pos + size, U32(Surface, 0.8f), radius);
+        draw.AddRect(pos, pos + size, U32(Line, 0.8f), radius);
+        draw.AddRectFilled(new Vector2(pos.X + radius, pos.Y), new Vector2(pos.X + size.X - radius, pos.Y + Px(2)), U32(accent, 0.9f));
+
+        // A narrow window leaves the cards less room than their texts need: cut them at the card.
+        draw.PushClipRect(pos, pos + size, true);
+        var at = Snap(pos + pad);
+        draw.AddText(at, U32(TextMuted), caption.ToUpperInvariant());
+        at.Y += MathF.Round(line + Px(2));
+        using (PushBigFont())
+            draw.AddText(at, U32(Text), value);
+        at.Y += MathF.Round(valueHeight + Px(2));
+        draw.AddText(at, U32(TextFaint), detail);
+        draw.PopClipRect();
+
+        ImGui.Dummy(size);
+    }
+
+    /// <summary>A progress bar drawn between two corners.</summary>
+    public static void DrawBar(ImDrawListPtr draw, Vector2 min, Vector2 max, float fraction, Vector4 color)
+    {
+        var rounding = (max.Y - min.Y) / 2;
+        draw.AddRectFilled(min, max, U32(Track), rounding);
+        if (fraction > 0)
+            draw.AddRectFilled(min, new Vector2(min.X + ((max.X - min.X) * Math.Clamp(fraction, 0f, 1f)), max.Y), U32(color), rounding);
+    }
+
+    /// <summary>A progress bar as an item of the layout.</summary>
+    public static void ProgressBar(float fraction, float width, float height, Vector4 color)
+    {
+        var pos = ImGui.GetCursorScreenPos();
+        DrawBar(ImGui.GetWindowDrawList(), pos, pos + new Vector2(width, height), fraction, color);
+        ImGui.Dummy(new Vector2(width, height));
+    }
+
+    /// <summary>The color of a progress bar: the accent once the collection is complete.</summary>
+    public static Vector4 ProgressColor(float fraction) => fraction >= 1f ? Accent : Good;
+
+    /// <summary>A thin line across the available width, with a little room around it.</summary>
+    public static void Rule()
+    {
+        var pos = ImGui.GetCursorScreenPos();
+        var width = ImGui.GetContentRegionAvail().X;
+        var y = MathF.Round(pos.Y + Px(2));
+        ImGui.GetWindowDrawList().AddLine(new Vector2(pos.X, y), new Vector2(pos.X + width, y), U32(Line));
+        ImGui.Dummy(new Vector2(width, Px(5)));
+    }
+
+    /// <summary>A muted message in the middle of the room left: loading, nothing to show.</summary>
+    public static void CenteredHint(string text, FontAwesomeIcon? icon = null)
+    {
+        var available = ImGui.GetContentRegionAvail();
+        var origin = ImGui.GetCursorPos();
+        var textSize = ImGui.CalcTextSize(text);
+        var y = origin.Y + Math.Max(0, (available.Y - (textSize.Y * 3)) / 2);
+
+        if (icon is { } glyph)
+        {
+            ImGui.PushFont(UiBuilder.IconFont);
+            var glyphSize = ImGui.CalcTextSize(glyph.ToIconString());
+            ImGui.PopFont();
+            ImGui.SetCursorPos(new Vector2(origin.X + Math.Max(0, (available.X - glyphSize.X) / 2), y));
+            Icon(glyph, TextFaint);
+            y = ImGui.GetCursorPosY();
+        }
+
+        ImGui.SetCursorPos(new Vector2(origin.X + Math.Max(0, (available.X - textSize.X) / 2), y));
+        ImGui.TextColored(TextMuted, text);
+    }
+}
