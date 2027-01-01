@@ -1,0 +1,55 @@
+# Table columns
+
+The columns of the table view of a collection, drawn by `DrawTable` in `TrouvailleXIV/Windows/MainWindow.cs`. There is one table per collection: a column is either shown for every collection, or listed here with the collections that have it or lack it.
+
+Collections are named by their `CollectionKind`. Headers are the `Loc.Column*` strings, given here in English.
+
+## Columns, in display order
+
+| # | Header | `Loc` string | Shown for | Cell | Sort (`SortKey`) | Width |
+|---|---|---|---|---|---|---|
+| 1 | *(none)* | — | all | Icon, dimmed when not owned. Hovering it opens the tooltip. | `Owned` | fixed (icon size), not resizable |
+| 2 | Name | `ColumnName` | all | `Name` | `Name`, the default sort | fixed, 240 px |
+| 3 | State | `ColumnDutyState` | **only** `Duties` | Badge: completed, unlocked or locked | `Owned` | fixed, auto |
+| 4 | Collectables | `ColumnDutyLoot` | **only** `Duties` | "owned / total" of `DutyLoot`, empty when the duty holds none | `DutyLoot` (the total) | fixed, auto |
+| 5 | Type | `ColumnCardType` | **only** `TripleTriadCards` | `CardType` | `CardType` | fixed, auto |
+| 6 | Rarity | `ColumnRarity` | **only** `TripleTriadCards` | `CardStars` | `CardStars` | fixed, auto |
+| 7 | Entry | `ColumnLogEntry` | **only** `HuntingLog` | `LogEntry`: "Gladiator 01" | `LogEntry` (by id) | fixed, auto |
+| 8 | Patch | `ColumnPatch` | all **except** `HuntingLog`, `BeastmasterBestiary` | `Patch` as "6.4", empty when unknown | `Patch` | fixed, auto |
+| 9 | Source | `ColumnSource` | all | Badge of the `SourceType`, then a "time limited" badge when `TimeLimited` | `Source` (the badge's text) | fixed, auto |
+| 10 | Tradeable | `ColumnTradeable` | all **except** `HuntingLog`, `BeastmasterBestiary` | A check when `Tradeable` | `Tradeable` | fixed, auto |
+| 11 | Where | `ColumnWhere` | all | Progress, teleport button, then `SourceDetail` and `SourceSubDetail` | `Where` (`SourceDetail` as text) | stretch, the only one |
+
+Only the last column stretches: see the comment in `DrawTable` before moving it.
+
+## Columns shown but always empty
+
+These collections show the column and never fill it. They are the first candidates when standardising.
+
+| Column | Always empty for | Why |
+|---|---|---|
+| Patch | `FishingLog`, `TripleTriadNpcs`, `Duties` | Nothing sets `Patch`. `Duties` only knows its expansion (`ExpansionWithoutPatch`). |
+| Tradeable | `CraftingLog`, `GatheringLog`, `FishingLog`, `FishGuide`, `SightseeingLog`, `TripleTriadNpcs`, `Duties` | No unlocking item (`ItemId` is 0), so `Tradeable` stays false. |
+
+The reverse also exists: `HuntingLog` sets `Patch` (2.0 or 2.4) and does not show the column.
+
+## What the shared columns hold per collection
+
+Source and Where are shown everywhere, with a content that depends on the collection.
+
+| Collection | Source | Where |
+|---|---|---|
+| `Mounts`, `Minions`, `TripleTriadCards`, `Emotes`, `Hairstyles`, `OrchestrionRolls`, `FashionAccessories`, `Glasses`, `Bardings`, `FramerKits` | Varies per item | Detail of the source, found by `SourceFinder` and `SupplementalSources` |
+| `Duties` | Dungeon, trial, raid... from the content type | Content type and required level |
+| `TripleTriadNpcs` | Always Gold Saucer | Where the opponent stands |
+| `CraftingLog` | Always Crafting | Class and recipe level: "Carpenter - Lv.  50" |
+| `GatheringLog` | Always Other | Gathering details joined by " - " |
+| `FishingLog` | Always Other | Zone and gathering level |
+| `FishGuide` | Always Other | How and where the fish is caught |
+| `SightseeingLog` | Always Other | Zone and emote |
+| `HuntingLog` | Always Monsters | Kill progress, teleport button, zone, then the place in the zone on a second line |
+| `BeastmasterBestiary` | Unknown | Nothing |
+
+## Other views
+
+The "By source" view (`DrawBySource`) has no columns: icon, name, `LogEntry` in a faint colour when there is one, and the Where detail on the right. The grid view shows icons only.
