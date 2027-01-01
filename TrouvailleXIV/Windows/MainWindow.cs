@@ -129,6 +129,8 @@ public sealed class MainWindow : Window
 
     public override void Draw()
     {
+        using var content = Theme.PushContent();
+
         if (!loading.IsCompleted)
         {
             Theme.CenteredHint(Loc.Loading, FontAwesomeIcon.Hourglass);
