@@ -274,7 +274,6 @@ public static partial class Loc
         CollectionKind.VariantDungeonRecords => T("Variant Dungeon Records", "Journaux d'exploration", "Erkundungsberichte", "探索記"),
         CollectionKind.AlliedSocieties => T("Allied Societies", "Peuples alliés", "Freundesvölker", "友好部族"),
         CollectionKind.CustomDeliveries => T("Custom Deliveries", "Commandes spéciales", "Wunschlieferungen", "お得意様取引"),
-        CollectionKind.IslandSanctuary => T("Island Sanctuary", "Félicité insulaire", "Inselparadies", "無人島開拓"),
         _ => kind.ToString(),
     };
 
