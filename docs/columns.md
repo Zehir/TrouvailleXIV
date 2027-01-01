@@ -35,10 +35,10 @@ With the current data, that leaves out:
 
 | Column | Not shown for | Why |
 |---|---|---|
-| Patch | `FishingLog`, `TripleTriadNpcs`, `Duties`, `BeastmasterBestiary`, `VariantDungeonRecords`, `AetherCurrents`, `IslandSanctuary`, `Aetherytes`, `Quests` | Nothing sets `Patch`. At best they know their expansion (`ExpansionWithoutPatch`). |
+| Patch | `FishingLog`, `TripleTriadNpcs`, `Duties`, `BeastmasterBestiary`, `VariantDungeonRecords`, `AetherCurrents`, `Aetherytes`, `Quests` | Nothing sets `Patch`. At best they know their expansion (`ExpansionWithoutPatch`). |
 | Patch | `HuntingLog` | The one hard-coded exception: it sets `Patch`, but only to 2.0 or 2.4, not worth a column. |
-| Location | `TripleTriadNpcs`, `SightseeingLog`, `CraftingLog`, `GatheringLog`, `FishingLog`, `FishGuide`, `BeastmasterBestiary`, `Duties`, `VariantDungeonRecords`, `IslandSanctuary` | Nothing sets `Places`: no entry has an unlocking item a shop could sell, and their own place, when they have one, is text in Where. |
-| Tradeable | `CraftingLog`, `GatheringLog`, `FishingLog`, `FishGuide`, `SightseeingLog`, `TripleTriadNpcs`, `Duties`, `HuntingLog`, `BeastmasterBestiary`, `BlueMagic`, `VariantDungeonRecords`, `AetherCurrents`, `IslandSanctuary`, `Aetherytes`, `AlliedSocieties`, `CustomDeliveries`, `Quests` | No unlocking item (`ItemId` is 0), so `Tradeable` stays false. |
+| Location | `TripleTriadNpcs`, `SightseeingLog`, `CraftingLog`, `GatheringLog`, `FishingLog`, `FishGuide`, `BeastmasterBestiary`, `Duties`, `VariantDungeonRecords` | Nothing sets `Places`: no entry has an unlocking item a shop could sell, and their own place, when they have one, is text in Where. |
+| Tradeable | `CraftingLog`, `GatheringLog`, `FishingLog`, `FishGuide`, `SightseeingLog`, `TripleTriadNpcs`, `Duties`, `HuntingLog`, `BeastmasterBestiary`, `BlueMagic`, `VariantDungeonRecords`, `AetherCurrents`, `Aetherytes`, `AlliedSocieties`, `CustomDeliveries`, `Quests` | No unlocking item (`ItemId` is 0), so `Tradeable` stays false. |
 | Tradeable | `MasterRecipeBooks`, `FolkloreBooks` | Every book is an item that cannot be traded. |
 | Progress | all **except** `HuntingLog`, `AlliedSocieties`, `CustomDeliveries` | Nothing sets `Progress`: their entries are simply owned or not. |
 | Currency, Vendor | all **except** `AlliedSocieties` | Nothing sets `Currency` or `Vendors`: only an allied society has a currency of its own, and a vendor that takes it. |
@@ -74,7 +74,6 @@ Source is shown everywhere but for `AlliedSocieties` and `CustomDeliveries`, and
 | `VariantDungeonRecords` | Always Dungeon | The variant dungeon and the number of the record in its survey record: "The Sil'dihn Subterrane - No. 03". No Duty Finder button: the Duty Finder does not list the variant dungeons |
 | `AlliedSocieties` | No Source column: always Quest, which the tooltip still shows | Every quest on the way to the highest rank (`QuestSteps`), in place of the text of the source. The name of the rank reached is in Rank, the rank out of the highest in Progress, the quest giver in Location, the currency held in Currency and the vendor that takes it in Vendor. `SourceDetail` still holds the name of the rank and, at the highest rank of reputation when a quest still makes the society an ally, the quest to do next ("Bloodsworn - Quest: Hero's Day Off"): the tooltip shows it |
 | `CustomDeliveries` | No Source column: always Quest, which the tooltip still shows | Every quest of the client (`QuestSteps`), in place of the text of the source: the one that opens the deliveries, then the ones a rank opens. The satisfaction rank out of the highest is in Progress, the client in Location. `SourceDetail` still holds the quest that opens the deliveries: the tooltip shows it |
-| `IslandSanctuary` | Always Other | Kind of thing, then the permit that unlocks it: "Landmark - Water Otter Fountain Permit". Only the landmarks a permit unlocks are loaded |
 
 The collections marked "Not implemented yet" have a kind and an empty loader only: with no entry, they are not shown anywhere, and the lists of the section above do not name them.
 

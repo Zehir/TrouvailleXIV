@@ -37,7 +37,6 @@ public enum CollectionKind
     VariantDungeonRecords,
     AlliedSocieties,
     CustomDeliveries,
-    IslandSanctuary,
 }
 
 /// <summary>
