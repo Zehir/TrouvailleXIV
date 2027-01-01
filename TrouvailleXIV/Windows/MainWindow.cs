@@ -96,7 +96,6 @@ public sealed class MainWindow : Window
     private readonly List<SourceGroup> sourceGroups = [];
     private IReadOnlyList<CollectionKind> kinds = [];
     private readonly HashSet<SourceType> collapsedSources = [];
-    private string[]? showLabels;
     private IDisposable? themeScope;
     private DateTime nextOwnedRefresh = DateTime.MinValue;
     private bool dirty = true;
@@ -114,9 +113,11 @@ public sealed class MainWindow : Window
     // Search and filters. They apply to every list in the window.
     private string search = string.Empty;
     private Show show = Show.All;
-    private SourceType? source;
+    /// <summary>The sources kept. Empty: all of them.</summary>
+    private readonly HashSet<SourceType> sources = [];
     private Trade trade = Trade.Any;
-    private int expansion;
+    /// <summary>The expansions kept, numbered as <see cref="Collectable.Expansion"/>. Empty: all of them.</summary>
+    private readonly HashSet<int> expansions = [];
     private string? cardType;
     private int cardStars;
     private bool excludePremium;
@@ -153,10 +154,12 @@ public sealed class MainWindow : Window
     /// <summary>Scale of the icons: they follow the UI resolution of the game when it is larger than Dalamud's.</summary>
     private float IconScale => Math.Max(Scale, gameUiScale);
 
+    private string[]? showLabels;
+
     private int ExcludeCount => (excludePremium ? 1 : 0) + (excludeTimeLimited ? 1 : 0) + (excludeUnknown ? 1 : 0);
 
     private bool HasActiveFilters
-        => search.Length > 0 || show != Show.All || source != null || expansion != 0 || trade != Trade.Any || cardType != null || cardStars != 0 || ExcludeCount > 0;
+        => search.Length > 0 || show != Show.All || sources.Count > 0 || expansions.Count > 0 || trade != Trade.Any || cardType != null || cardStars != 0 || ExcludeCount > 0;
 
     public override void PreDraw() => themeScope = Theme.Push();
 
@@ -309,9 +312,9 @@ public sealed class MainWindow : Window
             return false;
         if (search.Length > 0 && !c.Name.Contains(search, StringComparison.OrdinalIgnoreCase))
             return false;
-        if (source != null && c.SourceType != source)
+        if (sources.Count > 0 && !sources.Contains(c.SourceType))
             return false;
-        if (expansion != 0 && c.Expansion != expansion)
+        if (expansions.Count > 0 && !expansions.Contains(c.Expansion))
             return false;
         if (trade != Trade.Any && (trade == Trade.Tradeable) != c.Tradeable)
             return false;
@@ -413,8 +416,8 @@ public sealed class MainWindow : Window
     {
         search = string.Empty;
         show = Show.All;
-        source = null;
-        expansion = 0;
+        sources.Clear();
+        expansions.Clear();
         trade = Trade.Any;
         cardType = null;
         cardStars = 0;
@@ -429,22 +432,12 @@ public sealed class MainWindow : Window
     private void DrawTopBar(CollectableCatalog catalog)
     {
         var spacing = ImGui.GetStyle().ItemSpacing.X;
-        showLabels ??= Enum.GetValues<Show>().Select(ShowLabel).ToArray();
 
-        // Widths follow the texts: translated labels are often longer than the English ones.
+        // The room of the reset button is kept free, so the search box does not move when it shows up.
         var resetWidth = ImGui.CalcTextSize(Loc.Reset).X + (ImGui.GetStyle().FramePadding.X * 2);
-        var right = Theme.SegmentedWidth(showLabels) + resetWidth + (spacing * 2);
-        ImGui.SetNextItemWidth(Math.Max(120 * Scale, ImGui.GetContentRegionAvail().X - right));
+        ImGui.SetNextItemWidth(Math.Max(120 * Scale, ImGui.GetContentRegionAvail().X - resetWidth - spacing));
         if (ImGui.InputTextWithHint("##search", Loc.SearchHint, ref search, 100))
             dirty = true;
-
-        ImGui.SameLine();
-        var showIndex = (int)show;
-        if (Theme.Segmented("##show", ref showIndex, showLabels))
-        {
-            show = (Show)showIndex;
-            dirty = true;
-        }
 
         if (HasActiveFilters)
         {
@@ -454,47 +447,39 @@ public sealed class MainWindow : Window
         }
 
         // Second line: the filters, as pills lit once they filter something. Each one is as wide
-        // as its text, and goes to the next line when the window is too narrow for it.
-        var sourceText = source is { } current ? Loc.Source(current) : Loc.AllSources;
-        if (Theme.BeginFilterCombo("##source", sourceText, source != null))
+        // as its text, and goes to the next line when the window is too narrow for it. Their entries
+        // carry a mark: round where one is picked, square where several are.
+        showLabels ??= Enum.GetValues<Show>().Select(ShowLabel).ToArray();
+        var showIndex = (int)show;
+        if (Theme.Segmented("##show", ref showIndex, showLabels))
         {
-            if (ImGui.Selectable(Loc.AllSources, source == null))
-            {
-                source = null;
-                dirty = true;
-            }
+            show = (Show)showIndex;
+            dirty = true;
+        }
 
-            foreach (var type in catalog.SourceTypesPresent)
-            {
-                if (ImGui.Selectable($"{Loc.Source(type)}###{type}", source == type))
-                {
-                    source = type;
-                    dirty = true;
-                }
-            }
-
+        var sourceText = sources.Count switch
+        {
+            0 => Loc.AllSources,
+            1 => Loc.Source(sources.First()),
+            _ => Loc.SourceCount(sources.Count),
+        };
+        NextFilter(Theme.FilterComboWidth(sourceText));
+        if (Theme.BeginFilterCombo("##source", sourceText, sources.Count > 0))
+        {
+            DrawFilterOptions(sources, catalog.SourceTypesPresent, Loc.AllSources, Loc.Source);
             ImGui.EndCombo();
         }
 
-        var expansionText = expansion == 0 ? Loc.AllExpansions : Loc.Expansion(expansion);
-        NextFilter(Theme.FilterComboWidth(expansionText));
-        if (Theme.BeginFilterCombo("##expansion", expansionText, expansion != 0))
+        var expansionText = expansions.Count switch
         {
-            if (ImGui.Selectable(Loc.AllExpansions, expansion == 0))
-            {
-                expansion = 0;
-                dirty = true;
-            }
-
-            foreach (var option in catalog.ExpansionsPresent)
-            {
-                if (ImGui.Selectable(Loc.Expansion(option), expansion == option))
-                {
-                    expansion = option;
-                    dirty = true;
-                }
-            }
-
+            0 => Loc.AllExpansions,
+            1 => Loc.Expansion(expansions.First()),
+            _ => Loc.ExpansionCount(expansions.Count),
+        };
+        NextFilter(Theme.FilterComboWidth(expansionText));
+        if (Theme.BeginFilterCombo("##expansion", expansionText, expansions.Count > 0))
+        {
+            DrawFilterOptions(expansions, catalog.ExpansionsPresent, Loc.AllExpansions, Loc.Expansion);
             ImGui.EndCombo();
         }
 
@@ -504,7 +489,7 @@ public sealed class MainWindow : Window
         {
             foreach (var option in Enum.GetValues<Trade>())
             {
-                if (ImGui.Selectable(TradeLabel(option), trade == option))
+                if (Theme.FilterOption(TradeLabel(option), trade == option, false, false))
                 {
                     trade = option;
                     dirty = true;
@@ -520,11 +505,11 @@ public sealed class MainWindow : Window
             NextFilter(Theme.FilterComboWidth(typeText));
             if (Theme.BeginFilterCombo("##cardType", typeText, cardType != null))
             {
-                if (ImGui.Selectable(Loc.AllCardTypes, cardType == null))
+                if (Theme.FilterOption(Loc.AllCardTypes, cardType == null, false, false))
                     SetFilter(ref cardType, null);
                 foreach (var type in catalog.CardTypesPresent)
                 {
-                    if (ImGui.Selectable(type, cardType == type))
+                    if (Theme.FilterOption(type, cardType == type, false, false))
                         SetFilter(ref cardType, type);
                 }
 
@@ -535,7 +520,7 @@ public sealed class MainWindow : Window
             NextFilter(Theme.FilterComboWidth(starsText));
             if (Theme.BeginFilterCombo("##cardStars", starsText, cardStars != 0))
             {
-                if (ImGui.Selectable(Loc.AllRarities, cardStars == 0))
+                if (Theme.FilterOption(Loc.AllRarities, cardStars == 0, false, false))
                 {
                     cardStars = 0;
                     dirty = true;
@@ -543,7 +528,7 @@ public sealed class MainWindow : Window
 
                 for (var stars = 5; stars >= 1; stars--)
                 {
-                    if (ImGui.Selectable(Loc.Stars(stars), cardStars == stars))
+                    if (Theme.FilterOption(Loc.Stars(stars), cardStars == stars, false, false))
                     {
                         cardStars = stars;
                         dirty = true;
@@ -558,12 +543,9 @@ public sealed class MainWindow : Window
         NextFilter(Theme.FilterComboWidth(excludeText));
         if (Theme.BeginFilterCombo("##exclude", excludeText, ExcludeCount > 0))
         {
-            if (ImGui.Checkbox($"{Loc.ExcludePremium}###premium", ref excludePremium))
-                dirty = true;
-            if (ImGui.Checkbox($"{Loc.ExcludeTimeLimited}###timeLimited", ref excludeTimeLimited))
-                dirty = true;
-            if (ImGui.Checkbox($"{Loc.ExcludeUnknownSource}###unknown", ref excludeUnknown))
-                dirty = true;
+            ExcludeOption(Loc.ExcludePremium, ref excludePremium);
+            ExcludeOption(Loc.ExcludeTimeLimited, ref excludeTimeLimited);
+            ExcludeOption(Loc.ExcludeUnknownSource, ref excludeUnknown);
             ImGui.EndCombo();
         }
 
@@ -573,6 +555,56 @@ public sealed class MainWindow : Window
             ImGui.AlignTextToFramePadding();
             ImGui.TextColored(Theme.Warn, Loc.LogInHint);
         }
+    }
+
+    /// <summary>
+    /// The entries of a filter that takes several values. A click keeps one value, as a radio button. With
+    /// Ctrl held the entries turn into check boxes: a click adds or removes one, and the list stays open.
+    /// </summary>
+    private void DrawFilterOptions<T>(HashSet<T> kept, IReadOnlyList<T> options, string allLabel, Func<T, string> label)
+    {
+        var adding = ImGui.GetIO().KeyCtrl;
+        var boxes = adding || kept.Count > 1;
+        if (Theme.FilterOption(allLabel, kept.Count == 0, boxes, false) && kept.Count > 0)
+        {
+            kept.Clear();
+            dirty = true;
+        }
+
+        for (var i = 0; i < options.Count; i++)
+        {
+            var option = options[i];
+            ImGui.PushID(i);
+            var clicked = Theme.FilterOption(label(option), kept.Contains(option), boxes, adding);
+            ImGui.PopID();
+            if (!clicked)
+                continue;
+
+            if (!adding)
+            {
+                kept.Clear();
+                kept.Add(option);
+            }
+            else if (!kept.Remove(option))
+            {
+                kept.Add(option);
+            }
+
+            dirty = true;
+        }
+
+        ImGui.Separator();
+        ImGui.TextColored(Theme.TextFaint, Loc.MultiSelectHint);
+    }
+
+    /// <summary>An entry of the exclusions: a check box, and the list stays open to tick the others.</summary>
+    private void ExcludeOption(string label, ref bool excluded)
+    {
+        if (!Theme.FilterOption(label, excluded, true, true))
+            return;
+
+        excluded = !excluded;
+        dirty = true;
     }
 
     /// <summary>Places the next filter after the previous one, or on a new line when it does not fit.</summary>

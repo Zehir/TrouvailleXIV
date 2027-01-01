@@ -90,6 +90,15 @@ public static partial class Loc
 
     public static string AllExpansions => T("All Expansions", "Toutes les extensions", "Alle Erweiterungen", "すべての拡張パッケージ");
 
+    /// <summary>The source filter when it keeps several of them.</summary>
+    public static string SourceCount(int count) => T($"Sources ({count})", $"Sources ({count})", $"Quellen ({count})", $"入手方法 ({count})");
+
+    /// <summary>The expansion filter when it keeps several of them.</summary>
+    public static string ExpansionCount(int count) => T($"Expansions ({count})", $"Extensions ({count})", $"Erweiterungen ({count})", $"拡張パッケージ ({count})");
+
+    /// <summary>Under the entries of a filter that takes several of them.</summary>
+    public static string MultiSelectHint => T("Ctrl + click: select several", "Ctrl + clic : en choisir plusieurs", "Strg + Klick: mehrere auswählen", "Ctrl+クリック：複数選択");
+
     public static string AnyTradeability => T("Any Tradeability", "Échangeable ou non", "Handelbar oder nicht", "取引可否を問わない");
 
     public static string OnlyTradeable => T("Only Tradeable", "Échangeables seulement", "Nur handelbar", "取引可のみ");

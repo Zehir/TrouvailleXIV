@@ -347,10 +347,60 @@ public static class Theme
         ImGui.PushStyleColor(ImGuiCol.FrameBg, active ? Accent with { W = 0.16f } : Surface);
         ImGui.PushStyleColor(ImGuiCol.FrameBgHovered, active ? Accent with { W = 0.24f } : SurfaceHover);
         ImGui.PushStyleColor(ImGuiCol.Text, active ? AccentBright : TextMuted);
-        var open = ImGui.BeginCombo(id, preview);
+        // As tall as its entries, as far as the screen allows: no scrolling in a short list.
+        var open = ImGui.BeginCombo(id, preview, ImGuiComboFlags.HeightLargest);
         ImGui.PopStyleColor(6);
         ImGui.PopStyleVar(2);
         return open;
+    }
+
+    /// <summary>
+    /// An entry of a filter list, with a mark in front: round when picking it replaces the choice, square when
+    /// it is one of several (<paramref name="box"/>). True when clicked. The list stays open when
+    /// <paramref name="keepOpen"/> is set, to pick more.
+    /// </summary>
+    public static bool FilterOption(string label, bool selected, bool box, bool keepOpen)
+    {
+        var textSize = ImGui.CalcTextSize(label);
+        var mark = MathF.Round(ImGui.GetFontSize() * 0.8f);
+        var gap = ImGui.GetStyle().ItemInnerSpacing.X + Px(2);
+        var pos = ImGui.GetCursorScreenPos();
+
+        // The label is drawn here, after the mark: the entry is given its width so the list still fits it.
+        var width = Math.Max(mark + gap + textSize.X, ImGui.GetContentRegionAvail().X);
+        var flags = keepOpen ? ImGuiSelectableFlags.DontClosePopups : ImGuiSelectableFlags.None;
+        var clicked = ImGui.Selectable($"##{label}", selected, flags, new Vector2(width, textSize.Y));
+        var hovered = ImGui.IsItemHovered();
+
+        var draw = ImGui.GetWindowDrawList();
+        var min = Snap(pos + new Vector2(Px(2), (textSize.Y - mark) / 2));
+        var center = min + new Vector2(mark / 2);
+        var outline = U32(selected ? Accent : hovered ? Text : TextMuted);
+        if (box)
+        {
+            var rounding = Px(2);
+            if (selected)
+            {
+                draw.AddRectFilled(min, min + new Vector2(mark), U32(Accent), rounding);
+                var tick = U32(Background);
+                var knee = min + new Vector2(mark * 0.42f, mark * 0.72f);
+                draw.AddLine(min + new Vector2(mark * 0.2f, mark * 0.5f), knee, tick, Px(1.5f));
+                draw.AddLine(knee, min + new Vector2(mark * 0.8f, mark * 0.26f), tick, Px(1.5f));
+            }
+            else
+            {
+                draw.AddRect(min, min + new Vector2(mark), outline, rounding);
+            }
+        }
+        else
+        {
+            draw.AddCircle(center, mark / 2, outline);
+            if (selected)
+                draw.AddCircleFilled(center, mark * 0.26f, U32(Accent));
+        }
+
+        draw.AddText(pos + new Vector2(Px(2) + mark + gap, 0), U32(selected ? AccentBright : Text), label);
+        return clicked;
     }
 
     /// <summary>An outlined button, for the actions that should not stand out.</summary>
