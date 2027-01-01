@@ -84,6 +84,8 @@ The collections marked "Not implemented yet" have a kind and an empty loader onl
 
 When the entry is a duty (`Duties`), or when its source is a duty (`SourceDuties`, the first one, which is the one Where names), Where starts with the game icon of its `SourceType` (dungeon, trial, raid...) and the `SourceDetail` after it form one button: a click on either opens the Duty Finder of the game on that duty. `FinderDuty` holds the duty, and is 0, with no button, when the Duty Finder does not list it (neither `IsInDutyFinder` nor `HighEndDuty`). The context menu of the entry has the same action, which the grid view relies on. The tooltip, which cannot be clicked, does not show the button.
 
+The variant dungeons are entered from a window of their own, the V&C Dungeon Finder. An entry whose source is one (`VariantDungeon`: `VariantDungeonRecords`) has the same button, and the same action in its context menu, but a click opens that window (`DutyFinder.OpenVariant`, the "V&C Dungeon Finder" command of the main menu), on the dungeon it showed last: nothing known selects a dungeon in it. The game refuses on its own while the character has not unlocked the window.
+
 ## Places of a shop
 
 When the source is a shop, `Places` holds where the NPCs that keep it stand, found by `ShopLocator`: up to three, each the zone, then the NPC and its map coordinates, with the closest aetheryte for the teleport button, or the one the zone is reached from when its map has none (Tuliyollal for the Occult Crescent). It is empty when no NPC of the shop has a known position (most seasonal vendors, a few NPCs the data does not place). An item sold in several shops shows the first one whose place is known.

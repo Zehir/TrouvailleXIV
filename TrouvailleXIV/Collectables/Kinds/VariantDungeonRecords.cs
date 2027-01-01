@@ -57,8 +57,9 @@ public sealed partial class CollectableCatalog
                     continue;
 
                 // The variant dungeons are entered from their own window (V&C Dungeon Finder), not from the
-                // Duty Finder: the catalog keeps no FinderDuty for them, so Where has no button.
+                // Duty Finder: the catalog keeps no FinderDuty for them, and the button of Where opens that window.
                 record.SourceDuties = [duty.RowId];
+                record.VariantDungeon = true;
 
                 // The sheets give the expansion of a duty, not its patch. ExVersion starts at 0 for A Realm Reborn (2.x).
                 if (duty.TerritoryType.ValueNullable is { } territory)

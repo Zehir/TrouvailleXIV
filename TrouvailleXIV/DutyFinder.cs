@@ -1,3 +1,4 @@
+using FFXIVClientStructs.FFXIV.Client.UI;
 using FFXIVClientStructs.FFXIV.Client.UI.Agent;
 
 namespace TrouvailleXIV;
@@ -16,5 +17,22 @@ internal static unsafe class DutyFinder
             return;
 
         agent->OpenRegularDuty(duty);
+    }
+
+    /// <summary>The row of the MainCommand sheet that is "V&amp;C Dungeon Finder" in the main menu.</summary>
+    private const uint VariantFinderCommand = 94;
+
+    /// <summary>
+    /// Opens the V&amp;C Dungeon Finder, where the variant dungeons are entered from, as its entry of
+    /// the main menu does: the game refuses on its own while the character has not unlocked it.
+    /// The window opens on the dungeon it showed last: nothing known selects one.
+    /// </summary>
+    public static void OpenVariant()
+    {
+        var ui = UIModule.Instance();
+        if (ui == null)
+            return;
+
+        ui->ExecuteMainCommand(VariantFinderCommand);
     }
 }

@@ -281,6 +281,12 @@ public sealed class Collectable
     /// </summary>
     public uint FinderDuty { get; set; }
 
+    /// <summary>
+    /// The source is a variant dungeon: the Duty Finder does not list it, it is entered from the
+    /// V&amp;C Dungeon Finder, which the source opens in place of the Duty Finder.
+    /// </summary>
+    public bool VariantDungeon { get; set; }
+
     // Duties only. A duty is owned once completed; before that it is locked or unlocked.
 
     /// <summary>Asks the game client whether the current character can enter the duty.</summary>

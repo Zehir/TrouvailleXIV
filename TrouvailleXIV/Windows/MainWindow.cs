@@ -1447,7 +1447,8 @@ public sealed class MainWindow : Window
             + (item.Price != null ? PricedDetailWidth(item, interactive)
                 : item.SourceDetail.Length > 0 ? ImGui.CalcTextSize(item.SourceDetail).X + QuestIconWidth(item) : 0f);
 
-    private static bool HasDutyFinder(Collectable item, bool interactive) => interactive && item.FinderDuty != 0;
+    private static bool HasDutyFinder(Collectable item, bool interactive)
+        => interactive && (item.FinderDuty != 0 || item.VariantDungeon);
 
     /// <summary>
     /// The text of a source, on one line: its detail, and its price when it has one. Where it can
@@ -1776,10 +1777,19 @@ public sealed class MainWindow : Window
         if (hovered)
         {
             ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
-            ImGui.SetTooltip(Loc.OpenInDutyFinder);
+            ImGui.SetTooltip(item.VariantDungeon ? Loc.OpenVariantFinder : Loc.OpenInDutyFinder);
         }
 
         if (clicked)
+            OpenDutyFinder(item);
+    }
+
+    /// <summary>Opens the window the duty of the item is entered from: the V&amp;C Dungeon Finder for a variant dungeon, else the Duty Finder.</summary>
+    private static void OpenDutyFinder(Collectable item)
+    {
+        if (item.VariantDungeon)
+            DutyFinder.OpenVariant();
+        else
             DutyFinder.Open(item.FinderDuty);
     }
 
@@ -1843,8 +1853,8 @@ public sealed class MainWindow : Window
         if (Summoner.CanSummon(item) && ImGui.MenuItem(Loc.Summon))
             Summoner.Summon(item);
 
-        if (item.FinderDuty != 0 && ImGui.MenuItem(Loc.OpenInDutyFinder))
-            DutyFinder.Open(item.FinderDuty);
+        if (HasDutyFinder(item, true) && ImGui.MenuItem(item.VariantDungeon ? Loc.OpenVariantFinder : Loc.OpenInDutyFinder))
+            OpenDutyFinder(item);
 
         // Only what an item unlocks can be linked: the game links items, not mounts or emotes.
         if (item.ItemId != 0 && ImGui.MenuItem(Loc.LinkInChat))
