@@ -47,6 +47,7 @@ public sealed partial class CollectableCatalog
             if (row.QuestRequired.RowId != 0 && row.QuestRequired.ValueNullable is { } quest)
             {
                 client.SourceDetail = SourceFinder.Clean(quest.Name.ExtractText());
+                client.SourceQuestId = quest.RowId;
 
                 // ExVersion starts at 0 for A Realm Reborn (2.x).
                 client.ExpansionWithoutPatch = (int)quest.Expansion.RowId + 2;

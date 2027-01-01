@@ -82,6 +82,7 @@ public sealed partial class CollectableCatalog
                 var quest = row.Quest.ValueNullable;
                 current.SourceType = SourceType.Quest;
                 current.SourceDetail = SourceFinder.Clean(quest?.Name.ExtractText() ?? string.Empty);
+                current.SourceQuestId = row.Quest.RowId;
                 current.ExpansionWithoutPatch = expansion;
 
                 // The place is where the quest starts, which is not always the zone of the current.

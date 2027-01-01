@@ -1429,9 +1429,18 @@ public sealed class MainWindow : Window
         }
 
         if (item.Price != null)
+        {
             DrawPricedDetail(item, interactive);
+        }
         else if (item.SourceDetail.Length > 0)
+        {
             ImGui.TextColored(Theme.TextMuted, item.SourceDetail);
+
+            // The quest the source names: its entry of the quests collection, with its kind, what
+            // the journal says of it and where its NPC stands. A tooltip cannot open another.
+            if (interactive && item.SourceQuest != null && ImGui.IsItemHovered())
+                Tooltip(item.SourceQuest);
+        }
     }
 
     /// <summary>

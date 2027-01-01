@@ -83,6 +83,9 @@ public sealed partial class CollectableCatalog
                 continue;
 
             rank++;
+            foreach (var member in group ?? [row])
+                questEntries[member.RowId] = quest;
+
             Describe(quest, () => QuestSummary(row));
             quest.ImageId = row.Icon;
             quest.SourceType = SourceType.Quest;

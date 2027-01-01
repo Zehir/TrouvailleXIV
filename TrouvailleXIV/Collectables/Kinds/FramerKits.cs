@@ -96,9 +96,10 @@ public sealed partial class CollectableCatalog
             entry.ImageId = (uint)Math.Max(0, image);
 
             // Where says what the element is, then where it comes from when the game tells.
-            var (type, detail, duty) = BannerSource(condition, quests, instances);
+            var (type, detail, duty, quest) = BannerSource(condition, quests, instances);
             entry.SourceType = type;
             entry.SourceDetail = detail.Length > 0 ? $"{element} - {detail}" : element;
+            entry.SourceQuestId = quest;
             if (duty != 0)
                 entry.SourceDuties = [duty];
         }
@@ -196,7 +197,7 @@ public sealed partial class CollectableCatalog
     /// ContentFinderCondition row. For anything else, the hint the game gives, when it has one:
     /// without it the source is unknown and the detail empty.
     /// </summary>
-    private static (SourceType Type, string Detail, uint Duty) BannerSource(BannerCondition condition, ExcelSheet<Quest> quests, ExcelSheet<InstanceContent> instances)
+    private static (SourceType Type, string Detail, uint Duty, uint Quest) BannerSource(BannerCondition condition, ExcelSheet<Quest> quests, ExcelSheet<InstanceContent> instances)
     {
         var criterion = condition.UnlockCriteria1[0].RowId;
         switch (condition.UnlockType1)
@@ -204,7 +205,7 @@ public sealed partial class CollectableCatalog
             case QuestCondition:
                 var quest = SourceFinder.Clean(quests.GetRowOrDefault(criterion)?.Name.ExtractText() ?? string.Empty);
                 if (quest.Length > 0)
-                    return (SourceType.Quest, quest, 0);
+                    return (SourceType.Quest, quest, 0, criterion);
                 break;
 
             case DutyCondition:
@@ -217,13 +218,13 @@ public sealed partial class CollectableCatalog
                         RaidContent or ChaoticRaidContent or UltimateRaidContent => SourceType.Raid,
                         _ => SourceType.Duty,
                     };
-                    return (type, dutyName, duty.RowId);
+                    return (type, dutyName, duty.RowId, 0);
                 }
 
                 break;
         }
 
         var hint = SourceFinder.Clean(condition.UnlockHint.ValueNullable?.Text.ExtractText() ?? string.Empty);
-        return hint.Length > 0 ? (SourceType.Other, hint, 0u) : (SourceType.Unknown, string.Empty, 0u);
+        return hint.Length > 0 ? (SourceType.Other, hint, 0u, 0u) : (SourceType.Unknown, string.Empty, 0u, 0u);
     }
 }
