@@ -32,6 +32,10 @@ public sealed partial class CollectableCatalog
     /// The id of an entry is its rank in that order, then the quest: the table sorts by id, and
     /// the sheet is not in the order of the journal. See <see cref="QuestEntryId"/>.
     ///
+    /// The collection is cut as the journal is, in its sections ("Main Scenario (ARR/Heavensward)",
+    /// "Class &amp; Job Quests", "Sidequests"...), named as the game names them. The quests the
+    /// journal does not file are a section of their own, the last.
+    ///
     /// Left out: the quests nobody gives any more (their issuer has no place: the ones a patch
     /// replaced or removed). The quests a character can only complete one of are a single entry,
     /// owned when any of them is completed: see <see cref="QuestVariants"/>.
@@ -65,6 +69,7 @@ public sealed partial class CollectableCatalog
         var details = new QuestDetails(this);
         var places = new QuestPlaces(this);
         var added = new HashSet<uint>();
+        var journalSections = new Dictionary<uint, CollectionSection>();
         var rank = 0u;
         foreach (var row in kept)
         {
@@ -83,6 +88,7 @@ public sealed partial class CollectableCatalog
                 continue;
 
             rank++;
+            quest.Section = QuestSection(genre, journalSections);
             foreach (var member in group ?? [row])
                 questEntries[member.RowId] = quest;
 
@@ -100,6 +106,28 @@ public sealed partial class CollectableCatalog
             // The sheet gives the expansion of a quest, not its patch. ExVersion starts at 0 for A Realm Reborn (2.x).
             quest.ExpansionWithoutPatch = (int)row.Expansion.RowId + 2;
         }
+    }
+
+    /// <summary>What stands for the section of the quests the journal does not file.</summary>
+    private const uint UnfiledQuestSection = uint.MaxValue;
+
+    /// <summary>
+    /// The section of the journal a genre is filed under, made the first time a quest needs it:
+    /// the sections come in the order of the quests, which is the one of the journal.
+    /// </summary>
+    private CollectionSection QuestSection(JournalGenre? genre, Dictionary<uint, CollectionSection> known)
+    {
+        var row = genre?.JournalCategory.ValueNullable?.JournalSection.ValueNullable;
+        var name = row == null ? string.Empty : SourceFinder.Clean(row.Value.Name.ExtractText());
+        var id = name.Length == 0 ? UnfiledQuestSection : row!.Value.RowId;
+        if (known.TryGetValue(id, out var section))
+            return section;
+
+        known[id] = section = new CollectionSection(CollectionKind.Quests, id, name.Length == 0 ? Loc.QuestsUnfiled : name);
+        if (!sections.TryGetValue(CollectionKind.Quests, out var list))
+            sections[CollectionKind.Quests] = list = [];
+        list.Add(section);
+        return section;
     }
 
     /// <summary>

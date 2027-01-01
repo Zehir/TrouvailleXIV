@@ -71,6 +71,20 @@ public static class CollectionGroups
 }
 
 /// <summary>
+/// A part of a collection the game itself sets apart, under a name of its own: a section of the
+/// journal for the quests. The sidebar lists the sections of a collection under it.
+/// </summary>
+/// <param name="id">What tells the sections of a collection apart: for the quests, the JournalSection row.</param>
+public sealed class CollectionSection(CollectionKind kind, uint id, string name)
+{
+    public CollectionKind Kind { get; } = kind;
+
+    public uint Id { get; } = id;
+
+    public string Name { get; } = name;
+}
+
+/// <summary>
 /// The kinds of source, as used by the Source filter and the Source badges.
 /// These are keys: the text shown for each one is in Loc.Source.
 /// </summary>
@@ -251,6 +265,9 @@ public sealed class Collectable
     /// one of. The entry is in progress when the character has accepted any of them.
     /// </summary>
     public IReadOnlyList<uint> QuestIds { get; set; } = [];
+
+    /// <summary>The section of its collection the entry is filed under, null in a collection without sections.</summary>
+    public CollectionSection? Section { get; set; }
 
     /// <summary>The quest <see cref="SourceDetail"/> names (Quest row), 0 when it names none.</summary>
     public uint SourceQuestId { get; set; }

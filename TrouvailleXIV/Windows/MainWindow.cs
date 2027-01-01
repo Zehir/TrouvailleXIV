@@ -84,6 +84,10 @@ public sealed class MainWindow : Window
     private float gameUiScale = 1f;
     private readonly Dictionary<CollectionKind, Slice> slices = [];
 
+    /// <summary>The sections of the kinds the game cuts in several, and what the lists show for each.</summary>
+    private readonly Dictionary<CollectionKind, IReadOnlyList<CollectionSection>> sectionsByKind = [];
+    private readonly Dictionary<CollectionSection, Slice> sectionSlices = [];
+
     // The kinds whose table has a Patch or a Tradeable column: those where it would not be empty on every row.
     private IReadOnlySet<CollectionKind> kindsWithTradeable = new HashSet<CollectionKind>();
 
@@ -111,6 +115,12 @@ public sealed class MainWindow : Window
 
     // Navigation.
     private CollectionKind? selected;
+
+    /// <summary>The section of the selected collection the lists are narrowed to, null for the whole collection.</summary>
+    private CollectionSection? selectedSection;
+
+    /// <summary>Whether the sections of the selected collection are folded away in the sidebar.</summary>
+    private bool sectionsFolded;
     private CollectionView view;
     private SortKey sortKey = SortKey.Id;
     private bool sortAscending = true;
@@ -359,10 +369,31 @@ public sealed class MainWindow : Window
                 Visible = show == Show.All ? scope : scope.Where(c => c.Owned == (show == Show.Owned)).ToList(),
             };
             slices[kind] = slice;
+
+            // A single section says no more than the collection does.
+            var sections = catalog.SectionsOf(kind);
+            if (sections.Count < 2)
+                continue;
+
+            sectionsByKind[kind] = sections;
+            foreach (var section in sections)
+            {
+                var part = scope.Where(c => c.Section == section).ToList();
+                sectionSlices[section] = new Slice
+                {
+                    Total = part.Count,
+                    Owned = part.Count(c => c.Owned),
+                    Visible = slice.Visible.Where(c => c.Section == section).ToList(),
+                };
+            }
         }
 
         SortSelected();
     }
+
+    /// <summary>What the lists show of a collection: the section selected in it, else the whole of it.</summary>
+    private Slice Shown(CollectionKind kind)
+        => selectedSection is { } section && section.Kind == kind && sectionSlices.TryGetValue(section, out var slice) ? slice : slices[kind];
 
     private void SortSelected()
     {
@@ -391,9 +422,10 @@ public sealed class MainWindow : Window
             _ => (a, b) => Loc.Comparer.Compare(a.Name, b.Name),
         };
 
-        var list = slices[kind].Visible;
+        var shown = Shown(kind);
+        var list = shown.Visible;
         var sorted = sortAscending ? list.OrderBy(c => c, Comparer<Collectable>.Create(compare)) : list.OrderByDescending(c => c, Comparer<Collectable>.Create(compare));
-        slices[kind].Visible = sorted.ToList();
+        shown.Visible = sorted.ToList();
     }
 
     /// <summary>How many times the entry can still be done before the next reset, -1 when nothing limits it or it is not open yet.</summary>
@@ -717,8 +749,11 @@ public sealed class MainWindow : Window
 
     private static float SidebarGroupHeight => ImGui.GetTextLineHeight() + (SidebarPad * 2);
 
-    /// <summary>A line of the sidebar: the overview (no group, no kind), a group (no kind) or a collection of a group.</summary>
-    private readonly record struct SidebarLine(CollectionGroup? Group, CollectionKind? Kind, string Label, string Count, float Fraction, bool Dimmed);
+    /// <summary>
+    /// A line of the sidebar: the overview (no group, no kind), a group (no kind), a collection of
+    /// a group, or a section of a collection.
+    /// </summary>
+    private readonly record struct SidebarLine(CollectionGroup? Group, CollectionKind? Kind, string Label, string Count, float Fraction, bool Dimmed, CollectionSection? Section = null);
 
     private string SidebarCount(int owned, int total, int visible) => show switch
     {
@@ -728,8 +763,9 @@ public sealed class MainWindow : Window
     };
 
     /// <summary>
-    /// The sidebar's lines: the overview, then each group followed by its collections. The
-    /// collections of a folded group are there too: the sidebar is as wide folded as unfolded.
+    /// The sidebar's lines: the overview, then each group followed by its collections, each
+    /// followed by its sections. The collections of a folded group and the sections of a
+    /// collection that is not selected are there too: the sidebar is as wide whatever it shows.
     /// </summary>
     private List<SidebarLine> SidebarEntries()
     {
@@ -748,6 +784,12 @@ public sealed class MainWindow : Window
             {
                 var slice = slices[kind];
                 entries.Add(new(group, kind, Loc.Collection(kind), SidebarCount(slice.Owned, slice.Total, slice.Visible.Count), Fraction(slice.Owned, slice.Total), slice.Visible.Count == 0));
+
+                foreach (var section in sectionsByKind.GetValueOrDefault(kind) ?? [])
+                {
+                    var part = sectionSlices[section];
+                    entries.Add(new(group, kind, section.Name, SidebarCount(part.Owned, part.Total, part.Visible.Count), Fraction(part.Owned, part.Total), part.Visible.Count == 0, section));
+                }
             }
         }
 
@@ -797,18 +839,54 @@ public sealed class MainWindow : Window
             if (collapsed)
                 continue;
 
+            // The sections of a collection show under it once it is selected, without an icon:
+            // their names line up with the name of the collection.
+            if (entry.Section is { } section)
+            {
+                if (selected != kind || sectionsFolded)
+                    continue;
+
+                ImGui.Indent(SidebarIndent);
+                if (SidebarEntry(0, entry.Label, entry.Count, $"{kind}.{section.Id}", entry.Fraction, selectedSection == section, entry.Dimmed))
+                    Select(kind, section);
+                ImGui.Unindent(SidebarIndent);
+                continue;
+            }
+
+            // A collection with sections has a chevron in the margin its indent leaves: it opens
+            // when selected, and a click on it once it is the one on screen folds it again.
+            var hasSections = sectionsByKind.ContainsKey(kind);
+            var whole = selected == kind && selectedSection == null;
+            if (hasSections)
+            {
+                var chevron = selected == kind && !sectionsFolded ? FontAwesomeIcon.ChevronDown : FontAwesomeIcon.ChevronRight;
+                var margin = ImGui.GetCursorScreenPos();
+                var at = new Vector2(
+                    MathF.Round(margin.X + ((SidebarIndent - Theme.IconWidth(chevron)) / 2)),
+                    MathF.Round(margin.Y + ((SidebarLineHeight - ImGui.GetTextLineHeight()) / 2)));
+                Theme.DrawIcon(ImGui.GetWindowDrawList(), at, chevron, Theme.TextFaint);
+            }
+
             ImGui.Indent(SidebarIndent);
-            if (SidebarEntry(KindIcon(kind), entry.Label, entry.Count, kind.ToString(), entry.Fraction, selected == kind, entry.Dimmed))
-                Select(kind);
+            if (SidebarEntry(KindIcon(kind), entry.Label, entry.Count, kind.ToString(), entry.Fraction, whole, entry.Dimmed))
+            {
+                if (hasSections && whole)
+                    sectionsFolded = !sectionsFolded;
+                else
+                    Select(kind);
+            }
+
             ImGui.Unindent(SidebarIndent);
         }
 
         ImGui.PopStyleVar();
     }
 
-    private void Select(CollectionKind? kind)
+    private void Select(CollectionKind? kind, CollectionSection? section = null)
     {
         selected = kind;
+        selectedSection = section;
+        sectionsFolded = false;
         dirty = true;
 
         // A collection opened from the overview shows in the sidebar too.
@@ -1020,7 +1098,8 @@ public sealed class MainWindow : Window
 
     private void DrawCollection(CollectionKind kind)
     {
-        var slice = slices[kind];
+        var slice = Shown(kind);
+        var section = selectedSection is { } narrowed && narrowed.Kind == kind ? narrowed : null;
         var shown = slice.Visible.Count;
         var fraction = Fraction(slice.Owned, slice.Total);
         var style = ImGui.GetStyle();
@@ -1041,7 +1120,7 @@ public sealed class MainWindow : Window
         ImGui.SameLine();
         Place(titleHeight);
         using (Theme.PushBigFont())
-            ImGui.TextUnformatted(Loc.Collection(kind));
+            ImGui.TextUnformatted(section == null ? Loc.Collection(kind) : $"{Loc.Collection(kind)} - {section.Name}");
 
         var collected = Loc.CollectedCount(slice.Owned, slice.Total);
         var badgeHeight = Theme.BadgeSize(collected).Y;

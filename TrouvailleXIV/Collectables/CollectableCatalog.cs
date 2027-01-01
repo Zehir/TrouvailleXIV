@@ -69,6 +69,12 @@ public sealed partial class CollectableCatalog
     /// <summary>The entry of the quests collection for a quest, null when it holds none. Only known once the quests are loaded.</summary>
     public Collectable? QuestEntry(uint quest) => questEntries.GetValueOrDefault(quest);
 
+    private readonly Dictionary<CollectionKind, List<CollectionSection>> sections = [];
+
+    /// <summary>The sections of a collection, in display order: empty for a collection the game does not cut.</summary>
+    public IReadOnlyList<CollectionSection> SectionsOf(CollectionKind kind)
+        => sections.TryGetValue(kind, out var list) ? list : [];
+
     public IEnumerable<Collectable> All => Kinds.SelectMany(k => byKind[k]);
 
     /// <summary>The kinds with at least one entry: the others are not shown anywhere.</summary>
