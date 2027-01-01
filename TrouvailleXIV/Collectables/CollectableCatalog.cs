@@ -117,6 +117,9 @@ public sealed partial class CollectableCatalog
     /// <summary>What is left to do once every kind is loaded: what needs the entries of another kind, whatever the order they load in.</summary>
     private readonly List<System.Action> afterKinds = [];
 
+    // How many entrances Location names for an entry found in several duties: what a cell holds.
+    private const int MaxDutyPlaces = 3;
+
     public static CollectableCatalog Load(IDataManager data, IPluginLog log)
     {
         var catalog = new CollectableCatalog(data, log);
@@ -139,6 +142,20 @@ public sealed partial class CollectableCatalog
             var duty = c.Kind == CollectionKind.Duties ? c.Id : c.SourceDuties.Count > 0 ? c.SourceDuties[0] : 0;
             if (duty != 0 && finderDuties.GetRowOrDefault(duty) is { } row && (row.IsInDutyFinder || row.HighEndDuty))
                 c.FinderDuty = duty;
+        }
+
+        // Where the duty of each entry is entered from, when the entry has no place of its own: the
+        // duty itself, or the duties it drops in, the ones that share an entrance counted once.
+        var entrances = catalog.LocateDuties();
+        foreach (var c in catalog.All)
+        {
+            if (c.Places.Count > 0 || (c.Kind != CollectionKind.Duties && c.SourceDuties.Count == 0))
+                continue;
+
+            var places = (c.Kind == CollectionKind.Duties ? [c.Id] : c.SourceDuties)
+                .Select(entrances.Place).OfType<Place>().Distinct().Take(MaxDutyPlaces).ToList();
+            if (places.Count > 0)
+                c.Places = places;
         }
 
         catalog.KindsPresent = Kinds.Where(k => catalog.byKind[k].Count > 0).ToList();

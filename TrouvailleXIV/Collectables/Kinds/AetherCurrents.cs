@@ -118,12 +118,18 @@ public sealed partial class CollectableCatalog
     /// <param name="worldX">The X axis of the world.</param>
     /// <param name="worldZ">The Z axis of the world, which is the vertical axis of a map.</param>
     private static Place PlaceAt(TerritoryType territory, Map map, float worldX, float worldZ, string name, AetheryteFinder aetherytes)
+        => PlaceOnMap(territory, map, MapCoordinate(worldX, map.OffsetX, map.SizeFactor), MapCoordinate(worldZ, map.OffsetY, map.SizeFactor), name, aetherytes);
+
+    /// <summary>
+    /// The place of a point of a map, given as the coordinates the map shows: its zone, those
+    /// coordinates after the name of what stands there, if any, and the closest aetheryte.
+    /// </summary>
+    private static Place PlaceOnMap(TerritoryType territory, Map map, double x, double y, string name, AetheryteFinder aetherytes)
     {
         var zone = territory.PlaceName.ValueNullable?.Name.ExtractText() ?? string.Empty;
         if (zone.Length == 0)
             zone = map.PlaceName.ValueNullable?.Name.ExtractText() ?? string.Empty;
 
-        var (x, y) = (MapCoordinate(worldX, map.OffsetX, map.SizeFactor), MapCoordinate(worldZ, map.OffsetY, map.SizeFactor));
         var coordinates = string.Create(CultureInfo.InvariantCulture, $"({x:0.0}, {y:0.0})");
         var detail = name.Length == 0 ? coordinates : $"{name} {coordinates}";
         if (zone.Length == 0)

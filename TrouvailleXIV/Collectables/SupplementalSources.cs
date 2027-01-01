@@ -171,10 +171,19 @@ internal static class SupplementalSources
                     ItemSupplementSource.Auxesia => AuxesiaZone,
                     _ => 0,
                 });
+                // A deep dungeon is entered through an NPC: that is its place, and the detail still names it.
+                var entrance = row.ItemSupplementSource switch
+                {
+                    ItemSupplementSource.PalaceOfTheDead => catalog.LocateDuties().DeepDungeon(PalaceOfTheDead),
+                    ItemSupplementSource.HeavenOnHigh => catalog.LocateDuties().DeepDungeon(HeavenOnHigh),
+                    ItemSupplementSource.EurekaOrthos => catalog.LocateDuties().DeepDungeon(EurekaOrthos),
+                    ItemSupplementSource.PilgrimsTraverse => catalog.LocateDuties().DeepDungeon(PilgrimsTraverse),
+                    _ => null,
+                };
                 if (zone != null && from.Length > 0)
                     setItem(row.ItemId, 55, type, Loc.Capitalized(from), places: [zone]);
                 else
-                    setItem(row.ItemId, 55, type, from.Length > 0 ? $"{how}: {from}" : how);
+                    setItem(row.ItemId, 55, type, from.Length > 0 ? $"{how}: {from}" : how, places: entrance != null ? [entrance] : null);
             }
         });
 
@@ -342,6 +351,12 @@ internal static class SupplementalSources
     private const uint NorthHornZone = 1346;
     private const uint OizysZone = 1310;
     private const uint AuxesiaZone = 1319;
+
+    // The deep dungeons (DeepDungeon rows) the data set names as a kind of source.
+    private const uint PalaceOfTheDead = 1;
+    private const uint HeavenOnHigh = 2;
+    private const uint EurekaOrthos = 3;
+    private const uint PilgrimsTraverse = 4;
 
     // The data set files the lockboxes of Zadnor under Bozja: this item tells them apart.
     private const uint ZadnorLockbox = 33797; // Zadnor Lockbox
