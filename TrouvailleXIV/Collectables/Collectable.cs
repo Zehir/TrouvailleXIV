@@ -28,7 +28,7 @@ public enum CollectionKind
 }
 
 /// <summary>
-/// The kinds of source, as used by the Source filter and the "By source" view.
+/// The kinds of source, as used by the Source filter and the Source badges.
 /// These are keys: the text shown for each one is in Loc.Source.
 /// </summary>
 public enum SourceType

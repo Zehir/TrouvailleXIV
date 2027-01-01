@@ -4,7 +4,7 @@ using Dalamud.Configuration;
 namespace TrouvailleXIV;
 
 /// <summary>How the main window lays out the items of a collection.</summary>
-public enum CollectionView { Icons, Table, BySource }
+public enum CollectionView { Icons, Table }
 
 /// <summary>How a currency is shown in a price: its icon, its name, or the icon then the name.</summary>
 public enum CurrencyDisplay { Icon, Name, Both }
