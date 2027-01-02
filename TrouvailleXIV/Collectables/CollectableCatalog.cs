@@ -30,6 +30,7 @@ public sealed partial class CollectableCatalog
     private const uint GlassesAction = 37312;
     private const char UnreleasedMarker = '●';
     private const uint FramerKitAction = 29459;
+    private const uint CreatureAction = 50454;
 
     private const uint OrchestrionRollIcon = 25945;
     private const uint CardIconOffset = 87000;
@@ -132,6 +133,19 @@ public sealed partial class CollectableCatalog
 
     /// <summary>What is left to do once every kind is loaded: what needs the entries of another kind, whatever the order they load in.</summary>
     private readonly List<System.Action> afterKinds = [];
+
+    /// <summary>
+    /// A source the loader of a kind found itself for an entry. <see cref="SourceFinder"/> counts
+    /// it with the ones it finds for the item of the entry: the entry has a row for each. Two of
+    /// them are two sources whenever they read differently, two monsters of one duty included.
+    /// </summary>
+    /// <param name="Priority">Where it stands among the sources of the entry: the lowest is the one of the entry itself.</param>
+    /// <param name="Duty">The duty of a source that is one (ContentFinderCondition row), else 0.</param>
+    /// <param name="Place">Where it is, null when nothing places it: a duty gets its entrance later.</param>
+    internal sealed record LoaderSource(Collectable Entry, int Priority, SourceType Type, string Detail, uint Duty = 0, Place? Place = null);
+
+    /// <summary>The sources the loaders found themselves, in the order they were found.</summary>
+    internal List<LoaderSource> LoaderSources { get; } = [];
 
     // How many entrances Location names for an entry found in several duties: what a cell holds.
     private const int MaxDutyPlaces = 3;
@@ -291,7 +305,7 @@ public sealed partial class CollectableCatalog
             var type = action.Action.RowId;
             switch (type)
             {
-                case MountAction or MinionAction or EmoteOrHairstyleAction or CardAction or BardingAction or FashionAccessoryAction:
+                case MountAction or MinionAction or EmoteOrHairstyleAction or CardAction or BardingAction or FashionAccessoryAction or CreatureAction:
                     unlockItems.TryAdd((type, action.Data[0]), item);
                     break;
                 case OrchestrionAction or GlassesAction:

@@ -82,14 +82,16 @@ internal static class SourceFinder
         var items = data.GetExcelSheet<Item>();
 
         // The duty is the ContentFinderCondition row of a source that is a duty, 0 for any other source.
-        void Set(Collectable c, int priority, SourceType type, string detail, bool timeLimited = false, uint duty = 0, Price? price = null, IReadOnlyList<Place>? places = null, uint quest = 0, uint recipe = 0, uint recipeJob = 0, SourceLines? lines = null, IReadOnlyList<SourceItem>? from = null)
+        // The key is given for a source that is its own whatever the others of its type are.
+        void Set(Collectable c, int priority, SourceType type, string detail, bool timeLimited = false, uint duty = 0, Price? price = null, IReadOnlyList<Place>? places = null, uint quest = 0, uint recipe = 0, uint recipeJob = 0, SourceLines? lines = null, IReadOnlyList<SourceItem>? from = null, string? own = null)
         {
             if (!found.TryGetValue(c, out var sources))
                 found[c] = sources = [];
 
             // Two sources of one type are the same one when both are a duty, a recipe or a shop that
             // takes the same currency, and otherwise when they read the same.
-            var key = duty != 0 ? "duty"
+            var key = own != null ? own
+                : duty != 0 ? "duty"
                 : recipe != 0 ? "recipe"
                 : priority == ShopPriority ? $"shop{price?.ItemId ?? 0}"
                 : $"{detail}\n{string.Join(',', (from ?? []).Select(map => map.ItemId))}";
@@ -151,6 +153,10 @@ internal static class SourceFinder
         // Where the NPCs of the shops stand. Not needed until a shop sells a collectable.
         CollectableCatalog.ShopLocator? shopLocator = null;
         IReadOnlyList<Place> ShopPlaces(uint shopId) => (shopLocator ??= catalog.LocateShops()).Places(shopId);
+
+        // What the loaders found themselves comes first: among equals, the first found is the one of the entry.
+        foreach (var source in catalog.LoaderSources)
+            Set(source.Entry, source.Priority, source.Type, source.Detail, duty: source.Duty, places: source.Place != null ? [source.Place] : null, own: $"{source.Detail}\n{source.Duty}");
 
         CollectableCatalog.Section(log, "achievement sources", () =>
         {

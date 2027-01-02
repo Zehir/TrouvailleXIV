@@ -21,6 +21,15 @@ public sealed partial class CollectableCatalog
 
     private static readonly uint[] DutyContentTypes = [DungeonContent, GuildhestContent, TrialContent, RaidContent, ChaoticRaidContent, UltimateRaidContent];
 
+    /// <summary>The source a duty is, by its content type (ContentType row).</summary>
+    private static SourceType DutySource(uint contentType) => contentType switch
+    {
+        DungeonContent => SourceType.Dungeon,
+        TrialContent => SourceType.Trial,
+        RaidContent or ChaoticRaidContent or UltimateRaidContent => SourceType.Raid,
+        _ => SourceType.Duty,
+    };
+
     /// <summary>
     /// The duties of the Duty Finder: dungeons, guildhests, trials and raids, with the high-end ones
     /// (savage of the current tier, unreal, chaotic, ultimate) the sheet lists apart from the others.
@@ -54,13 +63,7 @@ public sealed partial class CollectableCatalog
             Describe(duty, () => transients.GetRowOrDefault(row.RowId)?.Description);
             duty.ImageId = row.Image;
             duty.IsDutyUnlocked = u => u.IsInstanceContentUnlocked(instance);
-            duty.SourceType = contentType.RowId switch
-            {
-                DungeonContent => SourceType.Dungeon,
-                TrialContent => SourceType.Trial,
-                RaidContent or ChaoticRaidContent or UltimateRaidContent => SourceType.Raid,
-                _ => SourceType.Duty,
-            };
+            duty.SourceType = DutySource(contentType.RowId);
             duty.SourceDetail = Loc.DutyDetail(contentType.Name.ExtractText(), row.ClassJobLevelRequired);
 
             // The sheets give the expansion of a duty, not its patch. ExVersion starts at 0 for A Realm Reborn (2.x).

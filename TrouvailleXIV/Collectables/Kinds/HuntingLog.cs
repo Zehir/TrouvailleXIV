@@ -1,9 +1,12 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using Dalamud.Plugin.Services;
 using FFXIVClientStructs.FFXIV.Client.Game;
 using Lumina.Excel.Sheets;
+using LuminaSupplemental.Excel.Model;
+using LuminaSupplemental.Excel.Services;
 
 namespace TrouvailleXIV.Collectables;
 
@@ -23,11 +26,49 @@ public sealed partial class CollectableCatalog
     /// <summary>
     /// The monsters of the hunting log, class by class then the grand companies, in the order of
     /// its entries. One collectable per monster to slay: an entry asks for up to four of them.
+    ///
+    /// The log names a zone and a place in it for a monster, not where it stands. The data set of
+    /// the monster spawns gives that: of the spawns of the monster in the zone, the one closest to
+    /// the place the log names, by the marker the map has of that place.
     /// </summary>
     private void LoadHuntingLog()
     {
         var classes = data.GetExcelSheet<ClassJob>();
         var aetherytes = new AetheryteFinder(data);
+        var territories = data.GetExcelSheet<TerritoryType>();
+        var markers = data.GetSubrowExcelSheet<MapMarker>();
+        var spawns = CsvLoader.LoadResource<MobSpawnPosition>(CsvLoader.MobSpawnResourceName, true, out _, out _, data.GameData, data.GameData.Options.DefaultExcelLanguage)
+            .ToLookup(spawn => spawn.BNpcNameId);
+
+        // Where a monster stands in a zone (PlaceName row), near a place of it (PlaceName row, 0 for
+        // none): the spawn closest to the marker of that place, the first one without a marker.
+        // Null when the data set has no spawn of the monster in the zone.
+        (TerritoryType Territory, Map Map, float X, float Y)? Spawn(uint monster, uint zone, uint location)
+        {
+            (TerritoryType Territory, Map Map, float X, float Y)? best = null;
+            var shortest = double.MaxValue;
+            foreach (var spawn in spawns[monster])
+            {
+                if (territories.GetRowOrDefault(spawn.TerritoryTypeId) is not { } territory || territory.PlaceName.RowId != zone
+                    || territory.Map.ValueNullable is not { SizeFactor: not 0 } map)
+                    continue;
+
+                // A marker is placed in pixels of the map picture, 2048 wide whatever its scale.
+                var distance = 0.0;
+                if (location != 0 && markers.HasRow(map.MapMarkerRange)
+                    && markers.GetRow(map.MapMarkerRange).Where(m => m.PlaceNameSubtext.RowId == location).Cast<MapMarker?>().FirstOrDefault() is { } marker)
+                {
+                    var scale = map.SizeFactor / 100.0;
+                    distance = Math.Pow((41.0 / scale * (marker.X / 2048.0)) + 1.0 - spawn.Position.X, 2) + Math.Pow((41.0 / scale * (marker.Y / 2048.0)) + 1.0 - spawn.Position.Y, 2);
+                }
+
+                if (distance < shortest)
+                    (best, shortest) = ((territory, map, spawn.Position.X, spawn.Position.Y), distance);
+            }
+
+            return best;
+        }
+
         foreach (var row in data.GetExcelSheet<MonsterNote>())
         {
             var company = row.RowId >= HuntingLogCompanyFactor;
@@ -61,18 +102,34 @@ public sealed partial class CollectableCatalog
                 // them. The first ones are often empty, and the monsters that have no zone (those of
                 // a dungeon) only have the place.
                 var places = new List<Place>();
+                var named = new HashSet<(string Zone, string Location)>();
                 for (var p = 0; p < Math.Min(target.PlaceNameZone.Count, target.PlaceNameLocation.Count); p++)
                 {
                     var (zone, location) = (target.PlaceNameZone[p], target.PlaceNameLocation[p]);
                     var names = new[] { zone, location }
                         .Select(place => place.ValueNullable?.Name.ExtractText() ?? string.Empty)
                         .Where(name => name.Length > 0).Distinct().ToList();
-                    if (names.Count == 0 || places.Any(place => place.Name == names[0] && place.Detail == (names.ElementAtOrDefault(1) ?? string.Empty)))
+                    if (names.Count == 0 || !named.Add((names[0], names.ElementAtOrDefault(1) ?? string.Empty)))
                         continue;
+
+                    // The place in the zone, then where the monster stands there: "Bentbranch (23.4, 18.2)".
+                    var inZone = names.ElementAtOrDefault(1) ?? string.Empty;
+                    if (Spawn(monster.RowId, zone.RowId, location.RowId) is { } spawn)
+                    {
+                        var coordinates = string.Create(CultureInfo.InvariantCulture, $"({spawn.X:0.0}, {spawn.Y:0.0})");
+                        var near = aetherytes.Nearest(spawn.Territory, spawn.Map, spawn.X, spawn.Y);
+                        places.Add(new Place(
+                            names[0], inZone.Length == 0 ? coordinates : $"{inZone} {coordinates}",
+                            near?.RowId ?? 0, near?.PlaceName.ValueNullable?.Name.ExtractText() ?? string.Empty)
+                        {
+                            Spot = new MapSpot(spawn.Territory.RowId, spawn.Map.RowId, spawn.X, spawn.Y),
+                        });
+                        continue;
+                    }
 
                     var aetheryte = aetherytes.Nearest(zone.RowId, location.RowId);
                     places.Add(new Place(
-                        names[0], names.ElementAtOrDefault(1) ?? string.Empty,
+                        names[0], inZone,
                         aetheryte?.RowId ?? 0, aetheryte?.PlaceName.ValueNullable?.Name.ExtractText() ?? string.Empty));
                 }
 

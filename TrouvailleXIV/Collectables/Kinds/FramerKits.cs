@@ -212,14 +212,7 @@ public sealed partial class CollectableCatalog
             case DutyCondition:
                 if (instances.GetRowOrDefault(criterion)?.ContentFinderCondition.ValueNullable is { } duty && Loc.Capitalized(duty.Name.ExtractText()) is { Length: > 0 } dutyName)
                 {
-                    var type = duty.ContentType.RowId switch
-                    {
-                        DungeonContent => SourceType.Dungeon,
-                        TrialContent => SourceType.Trial,
-                        RaidContent or ChaoticRaidContent or UltimateRaidContent => SourceType.Raid,
-                        _ => SourceType.Duty,
-                    };
-                    return (type, dutyName, duty.RowId, 0);
+                    return (DutySource(duty.ContentType.RowId), dutyName, duty.RowId, 0);
                 }
 
                 break;

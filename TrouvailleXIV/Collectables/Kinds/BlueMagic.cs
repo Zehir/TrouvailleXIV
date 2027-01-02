@@ -26,7 +26,7 @@ public sealed partial class CollectableCatalog
         var texts = data.GetExcelSheet<Addon>();
         var zones = data.GetExcelSheet<PlaceName>();
         var duties = data.GetExcelSheet<ContentFinderCondition>();
-        var aetherytes = new AetheryteFinder(data);
+        var learned = new MonsterSources(this, ManualData.SpellMonsters);
 
         var spells = data.GetExcelSheet<AozAction>()
             .Select(row => (Row: row, Details: transients.GetRowOrDefault(row.RowId)))
@@ -51,29 +51,16 @@ public sealed partial class CollectableCatalog
             if (ManualData.SpellPatches.Where(batch => details.Number <= batch.LastNumber).Cast<(int, decimal Patch)?>().FirstOrDefault() is { } known)
                 spell.Patch = known.Patch;
 
-            // The spellbook names the duty or the zone of the monster to learn from, not the monster.
+            // The spellbook names the duty or the zone of the monster to learn from, not the monster:
+            // the monsters are written by hand, each a source of the spell.
             switch (details.LocationKey)
             {
-                case SpellLearnedInDuty when duties.GetRowOrDefault(details.Location.RowId) is { } duty:
-                    spell.SourceType = duty.ContentType.RowId switch
-                    {
-                        DungeonContent => SourceType.Dungeon,
-                        TrialContent => SourceType.Trial,
-                        RaidContent or ChaoticRaidContent or UltimateRaidContent => SourceType.Raid,
-                        _ => SourceType.Duty,
-                    };
-                    spell.SourceDetail = Loc.Capitalized(duty.Name.ExtractText());
-                    spell.SourceDuties = [duty.RowId];
+                case SpellLearnedInDuty:
+                    learned.Add(spell, details.Number, null, duties.GetRowOrDefault(details.Location.RowId));
                     break;
 
-                case SpellLearnedInZone when zones.GetRowOrDefault(details.Location.RowId) is { } zone:
-                    spell.SourceType = SourceType.Monsters;
-                    if (zone.Name.ExtractText() is { Length: > 0 } zoneName)
-                    {
-                        var aetheryte = aetherytes.Nearest(zone.RowId, 0) ?? WayIntoZone(aetherytes, zone.RowId);
-                        spell.Places = [new Place(zoneName, string.Empty, aetheryte?.RowId ?? 0, aetheryte?.PlaceName.ValueNullable?.Name.ExtractText() ?? string.Empty)];
-                    }
-
+                case SpellLearnedInZone:
+                    learned.Add(spell, details.Number, zones.GetRowOrDefault(details.Location.RowId), null);
                     break;
 
                 case SpellLearnedWithTotem:
@@ -87,6 +74,19 @@ public sealed partial class CollectableCatalog
                     break;
             }
         }
+    }
+
+    /// <summary>
+    /// A zone as the place of an entry found anywhere in it, with the aetheryte to reach it: empty
+    /// for a zone without a name.
+    /// </summary>
+    private Place[] ZoneAsPlace(AetheryteFinder aetherytes, PlaceName zone)
+    {
+        if (zone.Name.ExtractText() is not { Length: > 0 } name)
+            return [];
+
+        var aetheryte = aetherytes.Nearest(zone.RowId, 0) ?? WayIntoZone(aetherytes, zone.RowId);
+        return [new Place(name, string.Empty, aetheryte?.RowId ?? 0, aetheryte?.PlaceName.ValueNullable?.Name.ExtractText() ?? string.Empty)];
     }
 
     /// <summary>
