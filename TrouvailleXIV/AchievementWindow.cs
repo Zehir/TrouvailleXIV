@@ -15,6 +15,12 @@ internal static unsafe class AchievementWindow
     /// <summary>Whether the game client holds the achievements the character has earned.</summary>
     public static bool Loaded => Plugin.UnlockState.IsAchievementListLoaded;
 
+    /// <summary>
+    /// Whether the game client holds what tells the titles obtained: the titles themselves, once
+    /// the list of the titles of the Character window has been opened, or the achievements earned.
+    /// </summary>
+    public static bool TitlesLoaded => Plugin.UnlockState.IsTitleListLoaded || Loaded;
+
     /// <summary>Opens the window as its entry of the main menu does.</summary>
     public static void Open()
     {

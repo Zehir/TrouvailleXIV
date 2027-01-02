@@ -1042,7 +1042,7 @@ public sealed class MainWindow : Window
             SortKey.Id => (a, b) => a.Kind != b.Kind ? kindRanks.GetValueOrDefault(a.Kind).CompareTo(kindRanks.GetValueOrDefault(b.Kind)) : a.Id.CompareTo(b.Id),
             SortKey.Owned => (a, b) => OwnedRank(b).CompareTo(OwnedRank(a)),
             // The types that are sections in the order of the sections, an entry of two after those
-            // of its first alone; the types that are a text, those of the cards and the categories of the achievements, by name.
+            // of its first alone; the types that are a text, those of the cards, the categories of the achievements and where a title is written, by name.
             SortKey.CardType => (a, b) => a.CardType.Length == 0 && b.CardType.Length == 0
                 ? ((a.Section?.Id ?? 0), a.OtherSections.Count).CompareTo(((b.Section?.Id ?? 0), b.OtherSections.Count))
                 : Loc.Comparer.Compare(a.CardType, b.CardType),
@@ -2189,13 +2189,15 @@ public sealed class MainWindow : Window
 
         // The game client holds the achievements earned only once its own window has been opened: until
         // then the count would be wrong, and a button that opens that window stands for it.
+        // The titles follow: without the list of the titles, a title is known by its achievement.
         var achievements = kind == CollectionKind.Achievements;
-        if (achievements && Plugin.ClientState.IsLoggedIn && !AchievementWindow.Loaded)
+        var titles = kind == CollectionKind.Titles;
+        if (Plugin.ClientState.IsLoggedIn && ((achievements && !AchievementWindow.Loaded) || (titles && !AchievementWindow.TitlesLoaded)))
         {
             if (Theme.BadgeButton("##openAchievements", Loc.AchievementsNotLoaded, Theme.Warn))
                 AchievementWindow.Open();
             if (ImGui.IsItemHovered())
-                ImGui.SetTooltip(Loc.AchievementsNotLoadedHint);
+                ImGui.SetTooltip(titles ? Loc.TitlesNotLoadedHint : Loc.AchievementsNotLoadedHint);
         }
         else
         {
@@ -2756,6 +2758,9 @@ public sealed class MainWindow : Window
 
         // The achievements have their points, what each gives, in the column the quests list their rewards in, and their category as their type.
         var achievements = kind == CollectionKind.Achievements;
+
+        // The titles have where each is written, before or after the name of the character, as their type.
+        var titles = kind == CollectionKind.Titles;
         // The sizing policy is named: the default one changes with ScrollX, which would reset the widths.
         var flags = ImGuiTableFlags.Sortable | ImGuiTableFlags.RowBg | ImGuiTableFlags.ScrollY | ImGuiTableFlags.BordersInnerH | ImGuiTableFlags.Resizable | ImGuiTableFlags.SizingFixedFit;
         var huntingLog = kind == CollectionKind.HuntingLog;
@@ -2793,7 +2798,7 @@ public sealed class MainWindow : Window
 
         // The quests have it before their three lists: where to go to take the quest comes first.
         var locationFirst = quests && hasLocation;
-        var columns = 5 + (alliedSocieties ? 1 : 0) + (hasAllowance ? 1 : 0) + (hasSource ? 1 : 0) + (cards ? 2 : 0) + (hasTypes ? 1 : 0) + (duties ? 2 : 0) + (coffers ? 2 : 0) + (quests ? 3 : 0) + (achievements ? 3 : 0) + (huntingLog ? 1 : 0) + (rolls ? 1 : 0) + (hasAvailability ? 1 : 0) + (hasTradeable ? 1 : 0) + (hasProgress ? 1 : 0) + (hasCurrency ? 1 : 0) + (hasLocation ? 1 : 0) + (hasVendors ? 1 : 0);
+        var columns = 5 + (alliedSocieties ? 1 : 0) + (hasAllowance ? 1 : 0) + (hasSource ? 1 : 0) + (cards ? 2 : 0) + (hasTypes ? 1 : 0) + (duties ? 2 : 0) + (coffers ? 2 : 0) + (quests ? 3 : 0) + (achievements ? 3 : 0) + (titles ? 1 : 0) + (huntingLog ? 1 : 0) + (rolls ? 1 : 0) + (hasAvailability ? 1 : 0) + (hasTradeable ? 1 : 0) + (hasProgress ? 1 : 0) + (hasCurrency ? 1 : 0) + (hasLocation ? 1 : 0) + (hasVendors ? 1 : 0);
 
         // One table per collection: they do not have the same columns.
         // When the window is too narrow for the columns, the table scrolls sideways rather than squeeze
@@ -2875,7 +2880,7 @@ public sealed class MainWindow : Window
         if (quests)
             Column($"{Loc.ColumnOpens}###opens", ImGuiTableColumnFlags.WidthFixed, Theme.Px(QuestLinksWidth), SortKey.Opens);
 
-        if (cards || hasTypes || achievements)
+        if (cards || hasTypes || achievements || titles)
             Column($"{Loc.ColumnCardType}###cardType", ImGuiTableColumnFlags.WidthFixed, 0f, SortKey.CardType);
         if (cards)
             Column($"{Loc.ColumnRarity}###rarity", ImGuiTableColumnFlags.WidthFixed, 0f, SortKey.CardStars);
@@ -3222,6 +3227,14 @@ public sealed class MainWindow : Window
                     ImGui.TextUnformatted(item.CardType);
                 }
 
+                if (titles)
+                {
+                    // Where the game writes the title: before or after the name of the character.
+                    ImGui.TableNextColumn();
+                    CentredOnIcon(textOffset);
+                    ImGui.TextUnformatted(item.CardType);
+                }
+
                 if (hasAllowance)
                 {
                     // Empty until the society is met, or the deliveries to the client are open.
@@ -3395,10 +3408,14 @@ public sealed class MainWindow : Window
                     continue;
                 }
 
-                if (item.Kind == CollectionKind.Achievements)
+                if (item.Kind is CollectionKind.Achievements or CollectionKind.Titles)
                 {
                     // What the achievement asks for is a sentence: it takes the lines the row has.
                     DrawWrappedDetail(item, Math.Max(1f, ImGui.GetContentRegionAvail().X), content);
+
+                    // The achievement of a title is an entry of its own: its tooltip says the rest of it.
+                    if (item.Entry.SourceAchievement is { } giver && ImGui.IsItemHovered())
+                        Tooltip(giver);
                     continue;
                 }
 
@@ -3618,6 +3635,7 @@ public sealed class MainWindow : Window
     private const int QuestLines = 3;
 
     // How many lines a row of the achievements shows at once: its title and its item, what it asks for on two lines.
+    // The rows of the titles are as high: the achievement and what it asks for.
     private const int AchievementLines = 2;
 
     // How many lines of each list of a quest its tooltip shows: the rest is counted.
@@ -4220,7 +4238,7 @@ public sealed class MainWindow : Window
     private float SourceDetailHeight(CollectionKind kind)
         => kind == CollectionKind.Coffers ? (ImGui.GetTextLineHeight() * ContentsLines) + (LineGap * (ContentsLines - 1))
             : kind == CollectionKind.Quests ? (ImGui.GetTextLineHeight() * QuestLines) + (LineGap * (QuestLines - 1))
-            : kind == CollectionKind.Achievements ? (ImGui.GetTextLineHeight() * AchievementLines) + (LineGap * (AchievementLines - 1))
+            : kind is CollectionKind.Achievements or CollectionKind.Titles ? (ImGui.GetTextLineHeight() * AchievementLines) + (LineGap * (AchievementLines - 1))
             : kind == CollectionKind.All || kindsWithPlaces.Contains(kind) ? (ImGui.GetTextLineHeight() * 2) + LineGap : ImGui.GetTextLineHeight();
 
     /// <summary>The icon of a currency: as high as the line of text it sits in.</summary>
@@ -4839,6 +4857,9 @@ public sealed class MainWindow : Window
             if (item.Points > 0)
                 Attribute(Loc.AchievementPoints(item.Points), Theme.TextMuted);
         }
+
+        if (item.Kind == CollectionKind.Titles)
+            Attribute(item.CardType, Theme.TextMuted);
         if (fullTooltip && TypedKinds.Contains(item.Kind))
         {
             foreach (var type in item.AllSections)

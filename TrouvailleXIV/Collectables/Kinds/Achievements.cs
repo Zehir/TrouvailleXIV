@@ -118,7 +118,7 @@ public sealed partial class CollectableCatalog
             {
                 var given = new List<CofferItem>();
                 if (row.Title.RowId != 0 && row.Title.ValueNullable is { } title && AchievementTitle(title) is { Length: > 0 } name)
-                    given.Add(new CofferItem(0, 0, Loc.AchievementTitle(name), 0, null));
+                    given.Add(new CofferItem(0, 0, Loc.AchievementTitle(name), 0, titleEntries.GetValueOrDefault(title.RowId)));
                 if (row.Item.RowId != 0 && items.GetRowOrDefault(row.Item.RowId) is { } item && item.Name.ExtractText() is { Length: > 0 } itemName)
                     given.Add(new CofferItem(item.RowId, item.Icon, Loc.Capitalized(itemName), 0, byItem[item.RowId].FirstOrDefault()));
 
