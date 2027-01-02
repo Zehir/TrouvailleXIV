@@ -30,7 +30,7 @@ public sealed class MainWindow : Window
 
     private enum Trade { Any, Tradeable, Untradeable }
 
-    private enum SortKey { Name, Owned, CardType, CardStars, LogEntry, Patch, Source, Tradeable, Where, DutyLoot, Location, Progress, Currency, Vendor, Rank, Allowance, Level, Id }
+    private enum SortKey { Name, Owned, CardType, CardStars, LogEntry, Patch, Source, Tradeable, Where, DutyLoot, Contents, Location, Progress, Currency, Vendor, Rank, Allowance, Level, Id }
 
     /// <summary>What the lists show for one collection, under the current search and filters.</summary>
     private sealed class Slice
@@ -564,6 +564,7 @@ public sealed class MainWindow : Window
             SortKey.Where => (a, b) => QuestsLeft(a) != QuestsLeft(b) ? QuestsLeft(a).CompareTo(QuestsLeft(b)) : Loc.Comparer.Compare(a.SourceText, b.SourceText),
             SortKey.Level => (a, b) => a.Level.CompareTo(b.Level),
             SortKey.DutyLoot => (a, b) => a.DutyLoot.Count.CompareTo(b.DutyLoot.Count),
+            SortKey.Contents => (a, b) => a.Contents.Count.CompareTo(b.Contents.Count),
             SortKey.Location => (a, b) => Loc.Comparer.Compare(PlaceSortText(a.Places), PlaceSortText(b.Places)),
             SortKey.Progress => (a, b) => ProgressFraction(a).CompareTo(ProgressFraction(b)),
             SortKey.Currency => (a, b) => a.CurrencyHeld.CompareTo(b.CurrencyHeld),
@@ -1661,6 +1662,9 @@ public sealed class MainWindow : Window
         var items = slice.Rows;
         var cards = kind == CollectionKind.TripleTriadCards;
         var duties = kind == CollectionKind.Duties;
+
+        // The coffers count the collectables they hold as the duties do, then list everything they hold.
+        var coffers = kind == CollectionKind.Coffers;
         // The sizing policy is named: the default one changes with ScrollX, which would reset the widths.
         var flags = ImGuiTableFlags.Sortable | ImGuiTableFlags.RowBg | ImGuiTableFlags.ScrollY | ImGuiTableFlags.BordersInnerH | ImGuiTableFlags.Resizable | ImGuiTableFlags.SizingFixedFit;
         var huntingLog = kind == CollectionKind.HuntingLog;
@@ -1687,7 +1691,7 @@ public sealed class MainWindow : Window
 
         // The hunting log always has its Location column, as its last one. The others have it before Where.
         var hasLocation = !huntingLog && kindsWithPlaces.Contains(kind);
-        var columns = 5 + (alliedSocieties ? 1 : 0) + (hasAllowance ? 1 : 0) + (hasSource ? 1 : 0) + (cards ? 2 : 0) + (duties ? 2 : 0) + (huntingLog ? 1 : 0) + (hasTradeable ? 1 : 0) + (hasProgress ? 1 : 0) + (hasCurrency ? 1 : 0) + (hasLocation ? 1 : 0) + (hasVendors ? 1 : 0);
+        var columns = 5 + (alliedSocieties ? 1 : 0) + (hasAllowance ? 1 : 0) + (hasSource ? 1 : 0) + (cards ? 2 : 0) + (duties ? 2 : 0) + (coffers ? 2 : 0) + (huntingLog ? 1 : 0) + (hasTradeable ? 1 : 0) + (hasProgress ? 1 : 0) + (hasCurrency ? 1 : 0) + (hasLocation ? 1 : 0) + (hasVendors ? 1 : 0);
 
         // One table per collection: they do not have the same columns.
         // When the window is too narrow for the columns, the table scrolls sideways rather than squeeze
@@ -1730,15 +1734,19 @@ public sealed class MainWindow : Window
         // Whether the entry is owned: a check, or for a duty its state, which also tells unlocked from locked.
         // What is earned little by little is completed rather than owned. A place of the fishing log
         // is not: the log records it at its first catch, whatever its progress says of its fish.
-        ImGui.TableSetupColumn($"{(duties ? Loc.ColumnDutyState : hasProgress && kind != CollectionKind.FishingLog ? Loc.Completed : Loc.Owned)}###owned", ImGuiTableColumnFlags.WidthFixed, 0f, (uint)SortKey.Owned);
+        // A coffer is not owned either: it is completed once all it holds for the collections is owned.
+        ImGui.TableSetupColumn($"{(duties ? Loc.ColumnDutyState : coffers || (hasProgress && kind != CollectionKind.FishingLog) ? Loc.Completed : Loc.Owned)}###owned", ImGuiTableColumnFlags.WidthFixed, 0f, (uint)SortKey.Owned);
         // What the entry still allows before the next reset, right after whether its ranks are done.
         if (hasAllowance)
             ImGui.TableSetupColumn($"{Loc.ColumnQuota}###allowance", ImGuiTableColumnFlags.WidthFixed, 0f, (uint)SortKey.Allowance);
 
-        if (duties)
+        if (duties || coffers)
         {
             ImGui.TableSetupColumn($"{Loc.ColumnDutyLoot}###dutyLoot", ImGuiTableColumnFlags.WidthFixed, 0f, (uint)SortKey.DutyLoot);
         }
+
+        if (coffers)
+            ImGui.TableSetupColumn($"{Loc.ColumnContents}###contents", ImGuiTableColumnFlags.WidthFixed, Theme.Px(ContentsWidth), (uint)SortKey.Contents);
 
         if (cards)
         {
@@ -1955,6 +1963,23 @@ public sealed class MainWindow : Window
                 {
                     CentredOnIcon(textOffset);
                     Theme.Icon(FontAwesomeIcon.Check, Theme.Good);
+                }
+
+                if (coffers)
+                {
+                    // How much of what the coffer holds for the collections is owned, as a bar, then all it holds.
+                    ImGui.TableNextColumn();
+                    if (item.DutyLoot.Count > 0)
+                    {
+                        CentredOnIcon(textOffset);
+                        DrawProgress(item.DutyLoot.Count(c => c.Owned), item.DutyLoot.Count, fill: true);
+                    }
+
+                    // The list is of the item, but it is not text a row could repeat fainter: it scrolls on its own.
+                    Fade(false);
+                    ImGui.TableNextColumn();
+                    DrawContentsBox(item, Math.Max(1f, ImGui.GetContentRegionAvail().X), content);
+                    Fade(repeated);
                 }
 
                 if (hasAllowance)
@@ -2246,6 +2271,77 @@ public sealed class MainWindow : Window
         ImGui.PopStyleVar();
     }
 
+    // The width the Contents column starts with, and how many of its lines a row of the coffers shows at once.
+    private const float ContentsWidth = 340;
+    private const int ContentsLines = 5;
+
+    /// <summary>
+    /// What a coffer holds, in a cell: one item per line, in a box as tall as the row and as wide
+    /// as the column, which scrolls on its own when the items are more than it shows. Fewer lines
+    /// than the row is tall are centred in it. A line is how often the coffer gives the item, its
+    /// icon, its name, then, for an item that unlocks an entry of a collection, whether that entry
+    /// is owned. Hovering the icon or the name opens the tooltip of the entry, or of the item when
+    /// it unlocks none; a right click opens the menu of the item, as on a currency.
+    /// </summary>
+    private static void DrawContentsBox(Collectable coffer, float width, float height)
+    {
+        // A little room between the lines: the icons, as tall as the text, would touch.
+        var gap = LineGap;
+        ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, new Vector2(ImGui.GetStyle().ItemSpacing.X, gap));
+        if (ImGui.BeginChild($"##contents{coffer.Kind}{coffer.Id}", new Vector2(width, height)))
+        {
+            var count = coffer.Contents.Count;
+            var spare = height - (count * ImGui.GetTextLineHeight()) - ((count - 1) * gap);
+            if (spare > 0)
+                ImGui.SetCursorPosY(MathF.Round(spare / 2));
+
+            // The odds are written in a column of their own, right-aligned, so the icons line up.
+            var oddsWidth = ImGui.CalcTextSize(Odds(99.99f)).X;
+            var markWidth = ImGui.GetTextLineHeight() + DetailGap;
+            foreach (var held in coffer.Contents)
+            {
+                var odds = Odds(held.Probability);
+                var left = ImGui.GetCursorPosX();
+                ImGui.SetCursorPosX(left + oddsWidth - ImGui.CalcTextSize(odds).X);
+                ImGui.TextColored(Theme.TextMuted, odds);
+                ImGui.SameLine(left + oddsWidth + (DetailGap * 2));
+
+                Icon(held.IconId, CurrencyIconSize, Vector4.One);
+                var hovered = ImGui.IsItemHovered();
+                ImGui.SameLine(0, DetailGap);
+
+                // A plain item is written fainter than one a collection has an entry for.
+                var room = ImGui.GetContentRegionAvail().X - (held.Entry != null ? markWidth : 0f);
+                ImGui.TextColored(held.Entry != null ? Theme.Text : Theme.TextMuted, Truncated(held.Name, room));
+                hovered |= ImGui.IsItemHovered();
+                if (held.Entry is { } entry)
+                {
+                    ImGui.SameLine(0, DetailGap);
+                    Theme.Icon(entry.Owned ? FontAwesomeIcon.Check : FontAwesomeIcon.Times, entry.Owned ? Theme.Good : Theme.Bad);
+                }
+
+                if (!hovered)
+                    continue;
+
+                if (held.Entry != null)
+                    Tooltip(held.Entry);
+                else if (!ItemTooltip(held.ItemId))
+                    ImGui.SetTooltip(held.Name);
+
+                // A right click opens the menu of the item in place of the one of the row, as on a currency.
+                if (ImGui.IsMouseReleased(ImGuiMouseButton.Right))
+                    currencyRightClicked = (held.Name, held.ItemId);
+            }
+        }
+
+        ImGui.EndChild();
+        ImGui.PopStyleVar();
+    }
+
+    /// <summary>How often a coffer gives an item: "12.5 %". Empty when it is not known.</summary>
+    private static string Odds(float probability)
+        => probability > 0 ? string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{probability:0.##} %") : string.Empty;
+
     /// <summary>
     /// The quests any one of which does (the quests that unlock a duty), in a cell: one per line, in a
     /// box as tall as the row and as wide as the column, which scrolls on its own when they are more
@@ -2302,8 +2398,8 @@ public sealed class MainWindow : Window
 
     /// <summary>
     /// The items a source starts from, the treasure maps, one per line: its icon then its name.
-    /// Where it can be hovered, either opens the tooltip of the item, and a name too long for the
-    /// room left is cut.
+    /// Where it can be hovered, either opens the tooltip of the item, a right click on either
+    /// opens its menu, and a name too long for the room left is cut.
     /// </summary>
     private static void DrawSourceItems(Collectable item, bool interactive)
     {
@@ -2319,8 +2415,14 @@ public sealed class MainWindow : Window
 
             ImGui.TextColored(Theme.TextMuted, interactive ? Truncated(from.Name, ImGui.GetContentRegionAvail().X) : from.Name);
             hovered |= ImGui.IsItemHovered();
-            if (interactive && hovered && !ItemTooltip(from.ItemId))
+            if (!interactive || !hovered)
+                continue;
+            if (!ItemTooltip(from.ItemId, from.Contents))
                 ImGui.SetTooltip(from.Name);
+
+            // A right click opens the menu of the item in place of the one of the row, as on a currency.
+            if (ImGui.IsMouseReleased(ImGuiMouseButton.Right))
+                currencyRightClicked = (from.Name, from.ItemId);
         }
     }
 
@@ -2582,7 +2684,8 @@ public sealed class MainWindow : Window
     /// follow each other have between them, one elsewhere.
     /// </summary>
     private float SourceDetailHeight(CollectionKind kind)
-        => kindsWithPlaces.Contains(kind) ? (ImGui.GetTextLineHeight() * 2) + LineGap : ImGui.GetTextLineHeight();
+        => kind == CollectionKind.Coffers ? (ImGui.GetTextLineHeight() * ContentsLines) + (LineGap * (ContentsLines - 1))
+            : kindsWithPlaces.Contains(kind) ? (ImGui.GetTextLineHeight() * 2) + LineGap : ImGui.GetTextLineHeight();
 
     /// <summary>The icon of a currency: as high as the line of text it sits in.</summary>
     private static float CurrencyIconSize => ImGui.GetTextLineHeight();
@@ -2658,14 +2761,16 @@ public sealed class MainWindow : Window
 
         // A right click opens the menu of the currency in place of the one of the row.
         if (ImGui.IsMouseReleased(ImGuiMouseButton.Right))
-            currencyRightClicked = currency;
+            currencyRightClicked = (currency.Currency, currency.ItemId);
     }
 
-    private static Price? currencyRightClicked;
-    private Price? contextCurrency;
+    // The currency, or the item a source starts from, a right click was on: its name and its Item row, 0 when it is not an item.
+    private static (string Name, uint ItemId)? currencyRightClicked;
+    private (string Name, uint ItemId)? contextCurrency;
 
     /// <summary>
-    /// The menu a right click on a currency opens: its name to copy and, when it is an item, a
+    /// The menu a right click on a currency, or on an item a source starts from (a treasure map,
+    /// a card pack), opens: its name to copy and, when it is an item, a
     /// link to it in the chat log, where only the player sees it. Drawn once, by the window, as
     /// the menu of an entry is.
     /// </summary>
@@ -2689,11 +2794,11 @@ public sealed class MainWindow : Window
             return;
         }
 
-        ImGui.TextColored(Theme.TextMuted, currency.Currency);
+        ImGui.TextColored(Theme.TextMuted, currency.Name);
         ImGui.Separator();
 
         if (ImGui.MenuItem(Loc.CopyName))
-            ImGui.SetClipboardText(currency.Currency);
+            ImGui.SetClipboardText(currency.Name);
 
         if (currency.ItemId != 0 && ImGui.MenuItem(Loc.LinkInChat))
             Plugin.ChatGui.Print(SeString.CreateItemLink(currency.ItemId, false));
@@ -2762,8 +2867,10 @@ public sealed class MainWindow : Window
     /// it, whether it is unique or untradable, and what a vendor gives for it. The words are the
     /// game's own (the Addon sheet). The game's own tooltip cannot be used: the game draws it
     /// under the windows of the plugins. False when the item is not in the sheet.
+    /// The contents are the entries found in the item, the cards of a card pack: listed last,
+    /// each with its icon and whether it is owned.
     /// </summary>
-    private static bool ItemTooltip(uint itemId)
+    private static bool ItemTooltip(uint itemId, IReadOnlyList<Collectable>? contents = null)
     {
         if (SummaryOf(itemId) is not { } summary)
             return false;
@@ -2806,6 +2913,8 @@ public sealed class MainWindow : Window
         }
 
         ImGui.PopTextWrapPos();
+        if (contents is { Count: > 0 })
+            DutyLootList(contents, withKind: false);
         ImGui.EndTooltip();
         return true;
     }
@@ -3265,8 +3374,11 @@ public sealed class MainWindow : Window
         ImGui.Image(wrap.Handle, new Vector2(MathF.Round(wrap.Width * fit), MathF.Round(wrap.Height * fit)));
     }
 
-    /// <summary>In the tooltip of a duty: the collectables it holds, each with its icon and whether it is owned.</summary>
-    private static void DutyLootList(IReadOnlyList<Collectable> loot)
+    /// <summary>
+    /// In the tooltip of a duty: the collectables it holds, each with its icon and whether it is owned,
+    /// then its collection. Also the cards of a card pack, in the tooltip of the pack, without their collection: all are cards.
+    /// </summary>
+    private static void DutyLootList(IReadOnlyList<Collectable> loot, bool withKind = true)
     {
         ImGui.Separator();
         ImGui.TextColored(Theme.TextMuted, Loc.DutyLoot(loot.Count(c => c.Owned), loot.Count));
@@ -3282,6 +3394,9 @@ public sealed class MainWindow : Window
             ImGui.SameLine();
             CentredOnIcon(textOffset);
             ImGui.TextColored(c.Owned ? Theme.Text : Theme.TextMuted, c.Name);
+            if (!withKind)
+                continue;
+
             ImGui.SameLine();
             CentredOnIcon(textOffset);
             ImGui.TextColored(Theme.TextFaint, Loc.Collection(c.Kind));

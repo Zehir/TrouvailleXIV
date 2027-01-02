@@ -309,6 +309,7 @@ public static partial class Loc
         CollectionKind.VariantDungeonRecords => T("Variant Dungeon Records", "Journaux d'exploration", "Erkundungsberichte", "探索記"),
         CollectionKind.AlliedSocieties => T("Allied Societies", "Peuples alliés", "Freundesvölker", "友好部族"),
         CollectionKind.CustomDeliveries => T("Custom Deliveries", "Commandes spéciales", "Wunschlieferungen", "お得意様取引"),
+        CollectionKind.Coffers => T("Coffers", "Boîtes surprise", "Truhen", "宝箱"),
         _ => kind.ToString(),
     };
 
@@ -376,6 +377,8 @@ public static partial class Loc
     // Source details: where exactly an item comes from.
 
     public static string Gil(string amount) => T($"{amount} gil", $"{amount} gils", $"{amount} Gil", $"{amount}ギル");
+
+    public static string TripleTriadDuel => T("Triple Triad match", "Duel de Triple Triade", "Triple Triad-Partie", "トリプルトライアド対戦");
 
     public static string OnlineStore => T("Online Store", "Boutique en ligne", "Online Store", "オンラインストア");
 

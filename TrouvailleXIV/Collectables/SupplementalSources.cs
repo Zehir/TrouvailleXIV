@@ -21,7 +21,8 @@ internal static class SupplementalSources
     /// of the entry, the others those of its alternates.
     /// The duty is the ContentFinderCondition row of a source that is a duty, 0 for any other source.
     /// The lines are where the item comes back from, for a source that is a voyage or a retainer venture.
-    /// The items the source starts from are the treasure maps, for a source that is a treasure hunt.
+    /// The items the source starts from are the treasure maps, for a source that is a treasure hunt,
+    /// and the card packs, for a Triple Triad card found in them.
     /// </summary>
     public delegate void SetItemSource(uint itemId, int priority, SourceType type, string detail, bool timeLimited = false, uint duty = 0, Price? price = null, IReadOnlyList<Place>? places = null, SourceLines? lines = null, IReadOnlyList<SourceItem>? from = null);
 
@@ -145,6 +146,19 @@ internal static class SupplementalSources
                     setItem(found.Key, 55, SourceType.TreasureHunt, string.Empty, from: maps);
             }
 
+            // A card is found in several card packs: they are gathered as well, and named as items, which says what they are.
+            // Each pack holds the entries of all its cards, for its tooltip: one list, shared by the sources that name the pack.
+            var cardPacks = supplements.Where(row => row.ItemSupplementSource == ItemSupplementSource.CardPacks).ToList();
+            var packs = cardPacks.ToLookup(row => row.SourceItemId, row => row.ItemId)
+                .Select(cards => Map(cards.Key) is { } pack ? pack with { Contents = cards.Distinct().SelectMany(card => byItem[card]).Distinct().ToList() } : null)
+                .OfType<SourceItem>().ToDictionary(pack => pack.ItemId);
+            foreach (var found in cardPacks.ToLookup(row => row.ItemId, row => row.SourceItemId))
+            {
+                var holding = found.Distinct().Where(packs.ContainsKey).Select(id => packs[id]).ToList();
+                if (holding.Count > 0)
+                    setItem(found.Key, 55, SourceType.Coffer, string.Empty, from: holding);
+            }
+
             // The data set lists some loot twice: as loot, and under what the item it comes from is found in
             // ("Pilgrim's Traverse"). The second says more, and is the one kept.
             var placed = supplements.Where(row => row.ItemSupplementSource != ItemSupplementSource.Loot)
@@ -152,7 +166,7 @@ internal static class SupplementalSources
 
             foreach (var row in supplements)
             {
-                if (treasureMaps.Contains(row.SourceItemId))
+                if (treasureMaps.Contains(row.SourceItemId) || row.ItemSupplementSource == ItemSupplementSource.CardPacks)
                     continue;
                 if (row.ItemSupplementSource == ItemSupplementSource.Loot && placed.Contains((row.ItemId, row.SourceItemId)))
                     continue;

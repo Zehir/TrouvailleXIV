@@ -333,6 +333,13 @@ internal static class SourceFinder
         // The supplemental sources name no quest.
         SupplementalSources.Fill(catalog, data, log, byItem, (itemId, priority, type, detail, timeLimited, duty, price, places, lines, from) => SetItem(itemId, priority, type, detail, timeLimited, duty, price, places, lines: lines, from: from));
 
+        CollectableCatalog.Section(log, "card duels", () =>
+        {
+            // A card is won from several opponents: they are one source, each of them a place of it.
+            foreach (var duels in catalog.CardDuels.ToLookup(duel => duel.ItemId, duel => duel.Place))
+                SetItem(duels.Key, 54, SourceType.GoldSaucer, Loc.TripleTriadDuel, places: duels.Distinct().ToList());
+        });
+
         CollectableCatalog.Section(log, "card acquisition hints", () =>
         {
             // Cards rarely come from a shop; the game still gives a short text on how each one is obtained.

@@ -472,6 +472,7 @@ public sealed partial class CollectableCatalog
         Section(log, "variant dungeon records", LoadVariantDungeonRecords);
         Section(log, "allied societies", LoadAlliedSocieties);
         Section(log, "custom deliveries", LoadCustomDeliveries);
+        Section(log, "coffers", LoadCoffers);
 
         unlockItems.Clear();
         unlockItems.TrimExcess();

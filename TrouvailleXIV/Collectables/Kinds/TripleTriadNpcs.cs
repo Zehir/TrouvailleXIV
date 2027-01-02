@@ -25,6 +25,12 @@ public sealed partial class CollectableCatalog
     private static readonly HashSet<string> EnglishSmallWords = new(StringComparer.Ordinal) { "a", "an", "and", "of", "the" };
 
     /// <summary>
+    /// The cards the Triple Triad opponents can give, each as the item that unlocks it, with where
+    /// its opponent stands: what <see cref="SourceFinder"/> makes the duels of a card of.
+    /// </summary>
+    internal List<(uint ItemId, Place Place)> CardDuels { get; } = [];
+
+    /// <summary>
     /// The Triple Triad opponents, in the order of the game's list. A row of the TripleTriad sheet is
     /// an event handler: the NPC is the one whose ENpcBase row carries that handler.
     ///
@@ -66,6 +72,7 @@ public sealed partial class CollectableCatalog
         }
 
         var residents = data.GetExcelSheet<ENpcResident>();
+        var aetherytes = new AetheryteFinder(data);
         var matches = data.GetExcelSheet<Lumina.Excel.Sheets.TripleTriad>();
         var patches = CsvLoader.LoadResource<ItemPatch>(CsvLoader.ItemPatchResourceName, true, out _, out _, data.GameData, data.GameData.Options.DefaultExcelLanguage);
         foreach (var id in listed)
@@ -96,6 +103,16 @@ public sealed partial class CollectableCatalog
 
             if (matches.GetRowOrDefault(id) is not { } match)
                 continue;
+
+            // Where the opponent stands is the place of the duel each of its cards is won in.
+            if (places.TryGetValue(npcId, out var stands) && NpcPlace(stands, aetherytes) is { } duel)
+            {
+                foreach (var card in match.ItemPossibleReward)
+                {
+                    if (card.RowId != 0)
+                        CardDuels.Add((card.RowId, duel));
+                }
+            }
 
             foreach (var quest in match.PreviousQuest)
             {

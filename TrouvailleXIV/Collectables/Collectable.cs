@@ -38,6 +38,7 @@ public enum CollectionKind
     VariantDungeonRecords,
     AlliedSocieties,
     CustomDeliveries,
+    Coffers,
 }
 
 /// <summary>
@@ -211,6 +212,7 @@ public sealed class Collectable
     /// <summary>
     /// The items the source starts from: the treasure maps that lead to the treasure the entry is
     /// found in, or to the treasure dungeon it is found in, which is in <see cref="Places"/>.
+    /// Or the Triple Triad card packs a card is found in.
     /// Drawn one per line, each as its icon then its name. Empty for any other source.
     /// </summary>
     public IReadOnlyList<SourceItem> SourceItems { get; set; } = [];
@@ -450,9 +452,23 @@ public sealed class Collectable
     /// <summary>Last known answer, refreshed by the window. A completed duty counts as unlocked.</summary>
     public bool DutyUnlocked { get; set; }
 
-    /// <summary>The collectables of the other kinds whose source is this duty.</summary>
+    /// <summary>
+    /// The collectables of the other kinds whose source is this duty. For a coffer, those it
+    /// holds: the entries of <see cref="Contents"/>, each once.
+    /// </summary>
     public IReadOnlyList<Collectable> DutyLoot { get; set; } = [];
+
+    /// <summary>Coffers only: every item the coffer gives one of when opened, the likeliest first. Empty for the others.</summary>
+    public IReadOnlyList<CofferItem> Contents { get; set; } = [];
 }
+
+/// <summary>An item a coffer holds, collectable or not.</summary>
+/// <param name="ItemId">The row of the Item sheet.</param>
+/// <param name="IconId">The icon of the item.</param>
+/// <param name="Name">The name of the item.</param>
+/// <param name="Probability">How often the coffer gives it, out of 100, as the data set counted it. 0 when it is not known.</param>
+/// <param name="Entry">The entry of a collection the item unlocks, null for a plain item.</param>
+public sealed record CofferItem(uint ItemId, uint IconId, string Name, float Probability, Collectable? Entry);
 
 /// <summary>
 /// A place something is found at, already in the interface language: the zone, then the place
@@ -491,11 +507,15 @@ public sealed record Price(string Amount, string Currency, uint IconId, string T
 /// </summary>
 public sealed record CurrencyOption(uint ItemId, string Name, uint IconId, string Category, IReadOnlySet<SourceType> Sources);
 
-/// <summary>An item a source starts from: a treasure map.</summary>
+/// <summary>An item a source starts from: a treasure map, a Triple Triad card pack.</summary>
 /// <param name="ItemId">The row of the Item sheet, for the tooltip the game has of it.</param>
 /// <param name="IconId">The icon of the item, 0 if there is none.</param>
 /// <param name="Name">The name of the item: "Timeworn Dragonskin Map".</param>
-public sealed record SourceItem(uint ItemId, uint IconId, string Name);
+public sealed record SourceItem(uint ItemId, uint IconId, string Name)
+{
+    /// <summary>The entries found in the item, the cards of a card pack, which its tooltip lists. Empty for a treasure map.</summary>
+    public IReadOnlyList<Collectable> Contents { get; init; } = [];
+}
 
 /// <summary>The quests to complete to reach a rank, as the entries the quests collection has of them.</summary>
 /// <param name="Rank">The rank the quests lead to, from 1.</param>

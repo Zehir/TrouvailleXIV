@@ -46,6 +46,9 @@ public static partial class Loc
 
     public static string ColumnDutyLoot => T("Collectables", "Butin de collection", "Sammelobjekte", "コレクション");
 
+    /// <summary>Header of the column that lists what a coffer holds.</summary>
+    public static string ColumnContents => T("Contents", "Contenu", "Inhalt", "内容");
+
     /// <summary>Heading of the tooltip's list of what a duty holds for the other collections.</summary>
     public static string DutyLoot(int owned, int total) => T(
         $"Collectables inside: {owned} / {total}",
