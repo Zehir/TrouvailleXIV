@@ -57,9 +57,18 @@ public class SavedFilters
     public bool ExcludeUnknown { get; set; }
 }
 
+/// <summary>The sort of a table: the column sorted on, by the name the window has of it, and the direction.</summary>
+[Serializable]
+public class SavedSort
+{
+    public string Key { get; set; } = string.Empty;
+
+    public bool Ascending { get; set; } = true;
+}
+
 /// <summary>
 /// A preset: what the window shows, kept under a name to be set again from the list of the top
-/// bar. The collection and the section selected, the search and the filters.
+/// bar. The collection and the section selected, the search, the filters and the sort of the table.
 /// </summary>
 [Serializable]
 public class Preset
@@ -75,6 +84,9 @@ public class Preset
     public string Search { get; set; } = string.Empty;
 
     public SavedFilters Filters { get; set; } = new();
+
+    /// <summary>The sort of the table of <see cref="Selected"/>, null for the overview and for a preset saved before the sort was kept: the sort is then left as it is.</summary>
+    public SavedSort? Sort { get; set; }
 }
 
 [Serializable]
@@ -99,6 +111,12 @@ public class Configuration : IPluginConfiguration
 
     /// <summary>The presets saved from the top bar of the main window, in the order they were first saved in.</summary>
     public List<Preset> Presets { get; set; } = [];
+
+    /// <summary>
+    /// The sort of each table of the main window, by the name of the table: a collection has its
+    /// own, and so has a collection shown whole with a Type column. A table not in it is sorted by number.
+    /// </summary>
+    public Dictionary<string, SavedSort> Sorts { get; set; } = [];
 
     /// <summary>How the currency of a price is shown. The icon alone gives the name when hovered.</summary>
     public CurrencyDisplay CurrencyDisplay { get; set; } = CurrencyDisplay.Both;

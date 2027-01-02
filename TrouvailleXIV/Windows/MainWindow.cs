@@ -500,16 +500,26 @@ public sealed class MainWindow : Window
     /// <summary>The preset the window is on, when what it shows is exactly what one of them holds. Read again with the lists.</summary>
     private Preset? currentPreset;
 
+    /// <summary>
+    /// The tables whose sort a preset set while they were not on screen to take it: a table keeps
+    /// its own sort, the one its header shows, and is given the one kept the next time it is drawn.
+    /// </summary>
+    private readonly HashSet<string> sortsToPush = [];
+
     /// <summary>The name written in the list of the presets, to save one under.</summary>
     private string presetName = string.Empty;
 
     private Preset? MatchingPreset()
         => configuration.Presets.FirstOrDefault(preset => preset.Selected == selected && preset.SelectedSection == selectedSection?.Id && preset.Search == search
-            && System.Text.Json.JsonSerializer.Serialize(preset.Filters) == filtersSaved);
+            && System.Text.Json.JsonSerializer.Serialize(preset.Filters) == filtersSaved && SortIs(preset.Sort));
+
+    /// <summary>Whether the table of the collection selected is sorted as a preset holds. A preset without a sort holds any.</summary>
+    private bool SortIs(SavedSort? sort)
+        => sort == null || selected is not { } kind || (Enum.TryParse<SortKey>(sort.Key, out var key) && (key, sort.Ascending) == SortOf(kind));
 
     /// <summary>
     /// Keeps what the window shows under a name: the collection and the section selected, the
-    /// search and the filters. A preset that already has that name, whatever the case, is replaced.
+    /// search, the filters and the sort of the table. A preset that already has that name, whatever the case, is replaced.
     /// </summary>
     private void SavePreset(string name)
     {
@@ -520,6 +530,7 @@ public sealed class MainWindow : Window
             SelectedSection = selectedSection?.Id,
             Search = search,
             Filters = CurrentFilters(),
+            Sort = selected is { } kind && SortOf(kind) is var (key, ascending) ? new SavedSort { Key = key.ToString(), Ascending = ascending } : null,
         };
         var at = configuration.Presets.FindIndex(other => string.Equals(other.Name, name, StringComparison.CurrentCultureIgnoreCase));
         if (at >= 0)
@@ -532,8 +543,8 @@ public sealed class MainWindow : Window
     }
 
     /// <summary>
-    /// Sets what a preset holds: its collection, selected as the sidebar does, then its search
-    /// and its filters in place of the ones set. A collection or a section the catalog no longer
+    /// Sets what a preset holds: its collection, selected as the sidebar does, then its search,
+    /// its filters and the sort of its table in place of the ones set. A collection or a section the catalog no longer
     /// has is let go, as when a session is restored.
     /// </summary>
     private void ApplyPreset(Preset preset, CollectableCatalog catalog)
@@ -550,6 +561,15 @@ public sealed class MainWindow : Window
         ResetFilters();
         search = preset.Search ?? string.Empty;
         ApplyFilters(preset.Filters ?? new SavedFilters(), catalog);
+
+        // The sort is of the table of the collection: kept as its own, then given to the table once it is drawn.
+        if (kind is { } sorted && preset.Sort is { } sort && Enum.TryParse<SortKey>(sort.Key, out _))
+        {
+            var table = TableId(sorted);
+            configuration.Sorts[table] = new SavedSort { Key = sort.Key, Ascending = sort.Ascending };
+            configuration.Save();
+            sortsToPush.Add(table);
+        }
     }
 
     /// <summary>
@@ -992,10 +1012,26 @@ public sealed class MainWindow : Window
             { } coming => (1, coming.Start.UtcTicks),
         };
 
+    /// <summary>
+    /// The name of the table of a collection: one per collection, which do not have the same
+    /// columns. A whole collection with a Type column has one column more than its sections: a
+    /// table of its own. The quests have a name of their own too: the widths are saved by the rank
+    /// of the column, and those saved before Location came first are of other columns.
+    /// </summary>
+    private string TableId(CollectionKind kind)
+        => $"##items{kind}{(TypedKinds.Contains(kind) && selectedSection?.Kind != kind ? "Types" : string.Empty)}{(kind == CollectionKind.Quests ? "LocationFirst" : string.Empty)}";
+
+    /// <summary>The sort kept of the table of a collection: by number, the default, when none is, or when its column is no more.</summary>
+    private (SortKey Key, bool Ascending) SortOf(CollectionKind kind)
+        => configuration.Sorts.TryGetValue(TableId(kind), out var sort) && Enum.TryParse<SortKey>(sort.Key, out var key) ? (key, sort.Ascending) : (SortKey.Id, true);
+
     private void SortSelected()
     {
         if (selected is not { } kind || view != CollectionView.Table)
             return;
+
+        // Each table has its own sort: the one of the table shown, whichever was shown before.
+        (sortKey, sortAscending) = SortOf(kind);
 
         var now = DateTimeOffset.UtcNow;
         (availabilitySorted, availabilitySortedAt) = (GatherBuddy.Revision, Stopwatch.GetTimestamp());
@@ -2774,109 +2810,134 @@ public sealed class MainWindow : Window
             }
         }
 
-        // A whole collection with a Type column has one column more than its sections: a table of its own.
-        // The quests have a name of their own too: the widths are saved by the rank of the column, and
-        // those saved before Location came first are of other columns.
-        if (!ImGui.BeginTable($"##items{kind}{(hasTypes ? "Types" : string.Empty)}{(quests ? "LocationFirst" : string.Empty)}", columns, flags, Vector2.Zero, innerWidth))
+        if (!ImGui.BeginTable(TableId(kind), columns, flags, Vector2.Zero, innerWidth))
             return;
 
         var iconSize = 28 * IconScale;
         ImGui.TableSetupScrollFreeze(innerWidth > 0 ? 2 : 0, 1);
+
+        // The columns are counted as they are set up: the one of the sort kept is the one to give the table a sort set from a preset.
+        var tableId = TableId(kind);
+        var pushed = sortsToPush.Contains(tableId) ? SortOf(kind) : ((SortKey Key, bool Ascending)?)null;
+        var (columnsSet, pushedColumn) = (0, -1);
+        void Column(string label, ImGuiTableColumnFlags columnFlags, float width, SortKey key)
+        {
+            if (pushed?.Key == key)
+                pushedColumn = columnsSet;
+            columnsSet++;
+            ImGui.TableSetupColumn(label, columnFlags, width, (uint)key);
+        }
+
         // The icon column sorts on the internal number of the entry, the order of the game's own lists: the default sort.
-        ImGui.TableSetupColumn("#", ImGuiTableColumnFlags.WidthFixed | ImGuiTableColumnFlags.NoResize | ImGuiTableColumnFlags.DefaultSort, iconSize, (uint)SortKey.Id);
+        Column("#", ImGuiTableColumnFlags.WidthFixed | ImGuiTableColumnFlags.NoResize | ImGuiTableColumnFlags.DefaultSort, iconSize, SortKey.Id);
         // Only the last column stretches: ImGui then gives a resized column its new width and pushes the ones
         // to its right, the last one taking up the difference. A stretch column further left would make every
         // column after it trade its width with its neighbour instead.
-        ImGui.TableSetupColumn($"{Loc.ColumnName}###name", ImGuiTableColumnFlags.WidthFixed, Theme.Px(240), (uint)SortKey.Name);
-        ImGui.TableSetupColumn($"{Loc.ColumnPatch}###patch", ImGuiTableColumnFlags.WidthFixed, 0f, (uint)SortKey.Patch);
+        Column($"{Loc.ColumnName}###name", ImGuiTableColumnFlags.WidthFixed, Theme.Px(240), SortKey.Name);
+        Column($"{Loc.ColumnPatch}###patch", ImGuiTableColumnFlags.WidthFixed, 0f, SortKey.Patch);
         if (alliedSocieties)
-            ImGui.TableSetupColumn($"{Loc.ColumnRank}###rank", ImGuiTableColumnFlags.WidthFixed, 0f, (uint)SortKey.Rank);
+            Column($"{Loc.ColumnRank}###rank", ImGuiTableColumnFlags.WidthFixed, 0f, SortKey.Rank);
 
         // How far the entry is comes right before whether it is done.
         if (hasProgress)
-            ImGui.TableSetupColumn($"{Loc.Progress}###progress", ImGuiTableColumnFlags.WidthFixed, 0f, (uint)SortKey.Progress);
+            Column($"{Loc.Progress}###progress", ImGuiTableColumnFlags.WidthFixed, 0f, SortKey.Progress);
 
         // The level a duty is entered at, right before its state.
         if (duties)
-            ImGui.TableSetupColumn($"{Loc.ColumnLevel}###level", ImGuiTableColumnFlags.WidthFixed, 0f, (uint)SortKey.Level);
+            Column($"{Loc.ColumnLevel}###level", ImGuiTableColumnFlags.WidthFixed, 0f, SortKey.Level);
 
         // The points an achievement is worth, right before whether it is earned.
         if (achievements)
-            ImGui.TableSetupColumn($"{Loc.ColumnPoints}###points", ImGuiTableColumnFlags.WidthFixed, 0f, (uint)SortKey.Points);
+            Column($"{Loc.ColumnPoints}###points", ImGuiTableColumnFlags.WidthFixed, 0f, SortKey.Points);
 
         // Whether the entry is owned: a check, or for a duty its state, which also tells unlocked from locked.
         // What is earned little by little is completed rather than owned. A place of the fishing log
         // is not: the log records it at its first catch, whatever its progress says of its fish.
         // A coffer is not owned either: it is completed once all it holds for the collections is owned.
         // Neither is an achievement.
-        ImGui.TableSetupColumn($"{(duties ? Loc.ColumnDutyState : coffers || achievements || (hasProgress && kind != CollectionKind.FishingLog) ? Loc.Completed : Loc.Owned)}###owned", ImGuiTableColumnFlags.WidthFixed, 0f, (uint)SortKey.Owned);
+        Column($"{(duties ? Loc.ColumnDutyState : coffers || achievements || (hasProgress && kind != CollectionKind.FishingLog) ? Loc.Completed : Loc.Owned)}###owned", ImGuiTableColumnFlags.WidthFixed, 0f, SortKey.Owned);
         // What the entry still allows before the next reset, right after whether its ranks are done.
         if (hasAllowance)
-            ImGui.TableSetupColumn($"{Loc.ColumnQuota}###allowance", ImGuiTableColumnFlags.WidthFixed, 0f, (uint)SortKey.Allowance);
+            Column($"{Loc.ColumnQuota}###allowance", ImGuiTableColumnFlags.WidthFixed, 0f, SortKey.Allowance);
 
         if (duties || coffers)
         {
-            ImGui.TableSetupColumn($"{Loc.ColumnDutyLoot}###dutyLoot", ImGuiTableColumnFlags.WidthFixed, 0f, (uint)SortKey.DutyLoot);
+            Column($"{Loc.ColumnDutyLoot}###dutyLoot", ImGuiTableColumnFlags.WidthFixed, 0f, SortKey.DutyLoot);
         }
 
         // Where a quest is taken, then what it asks for, gives and opens, in that order: the third is the column of what a coffer holds, under another header.
         if (locationFirst)
-            ImGui.TableSetupColumn($"{Loc.ColumnLocation}###location", ImGuiTableColumnFlags.WidthFixed, 0f, (uint)SortKey.Location);
+            Column($"{Loc.ColumnLocation}###location", ImGuiTableColumnFlags.WidthFixed, 0f, SortKey.Location);
         if (quests)
-            ImGui.TableSetupColumn($"{Loc.ColumnPrerequisites}###prerequisites", ImGuiTableColumnFlags.WidthFixed, Theme.Px(QuestLinksWidth), (uint)SortKey.Prerequisites);
+            Column($"{Loc.ColumnPrerequisites}###prerequisites", ImGuiTableColumnFlags.WidthFixed, Theme.Px(QuestLinksWidth), SortKey.Prerequisites);
         if (coffers || quests || achievements)
-            ImGui.TableSetupColumn($"{(coffers ? Loc.ColumnContents : Loc.ColumnRewards)}###contents", ImGuiTableColumnFlags.WidthFixed, Theme.Px(coffers ? ContentsWidth : RewardsWidth), (uint)SortKey.Contents);
+            Column($"{(coffers ? Loc.ColumnContents : Loc.ColumnRewards)}###contents", ImGuiTableColumnFlags.WidthFixed, Theme.Px(coffers ? ContentsWidth : RewardsWidth), SortKey.Contents);
         if (quests)
-            ImGui.TableSetupColumn($"{Loc.ColumnOpens}###opens", ImGuiTableColumnFlags.WidthFixed, Theme.Px(QuestLinksWidth), (uint)SortKey.Opens);
+            Column($"{Loc.ColumnOpens}###opens", ImGuiTableColumnFlags.WidthFixed, Theme.Px(QuestLinksWidth), SortKey.Opens);
 
         if (cards || hasTypes || achievements)
-            ImGui.TableSetupColumn($"{Loc.ColumnCardType}###cardType", ImGuiTableColumnFlags.WidthFixed, 0f, (uint)SortKey.CardType);
+            Column($"{Loc.ColumnCardType}###cardType", ImGuiTableColumnFlags.WidthFixed, 0f, SortKey.CardType);
         if (cards)
-            ImGui.TableSetupColumn($"{Loc.ColumnRarity}###rarity", ImGuiTableColumnFlags.WidthFixed, 0f, (uint)SortKey.CardStars);
+            Column($"{Loc.ColumnRarity}###rarity", ImGuiTableColumnFlags.WidthFixed, 0f, SortKey.CardStars);
 
         if (huntingLog)
-            ImGui.TableSetupColumn($"{Loc.ColumnLogEntry}###logEntry", ImGuiTableColumnFlags.WidthFixed, 0f, (uint)SortKey.LogEntry);
+            Column($"{Loc.ColumnLogEntry}###logEntry", ImGuiTableColumnFlags.WidthFixed, 0f, SortKey.LogEntry);
 
         if (rolls)
-            ImGui.TableSetupColumn($"{Loc.ColumnDuration}###duration", ImGuiTableColumnFlags.WidthFixed, 0f, (uint)SortKey.Duration);
+            Column($"{Loc.ColumnDuration}###duration", ImGuiTableColumnFlags.WidthFixed, 0f, SortKey.Duration);
 
         // As wide as its longest text: the cells change as time goes by, and fill in as GatherBuddy answers.
         if (hasAvailability)
-            ImGui.TableSetupColumn($"{Loc.ColumnAvailability}###availability", ImGuiTableColumnFlags.WidthFixed, ImGui.CalcTextSize(Loc.AvailableFor(new TimeSpan(23, 59, 0))).X, (uint)SortKey.Availability);
+            Column($"{Loc.ColumnAvailability}###availability", ImGuiTableColumnFlags.WidthFixed, ImGui.CalcTextSize(Loc.AvailableFor(new TimeSpan(23, 59, 0))).X, SortKey.Availability);
 
         if (hasSource)
-            ImGui.TableSetupColumn($"{Loc.ColumnSource}###source", ImGuiTableColumnFlags.WidthFixed, 0f, (uint)SortKey.Source);
+            Column($"{Loc.ColumnSource}###source", ImGuiTableColumnFlags.WidthFixed, 0f, SortKey.Source);
         if (hasTradeable)
-            ImGui.TableSetupColumn($"{Loc.ColumnTradeable}###tradeable", ImGuiTableColumnFlags.WidthFixed, 0f, (uint)SortKey.Tradeable);
+            Column($"{Loc.ColumnTradeable}###tradeable", ImGuiTableColumnFlags.WidthFixed, 0f, SortKey.Tradeable);
 
         // The hunting log has its progress and its places in columns of their own, which leaves
         // nothing for Where: the places are its last column, the one that stretches.
         if (huntingLog)
         {
-            ImGui.TableSetupColumn($"{Loc.ColumnLocation}###location", ImGuiTableColumnFlags.WidthStretch, 3f, (uint)SortKey.Location);
+            Column($"{Loc.ColumnLocation}###location", ImGuiTableColumnFlags.WidthStretch, 3f, SortKey.Location);
         }
         else
         {
             if (hasLocation && !locationFirst)
-                ImGui.TableSetupColumn($"{Loc.ColumnLocation}###location", ImGuiTableColumnFlags.WidthFixed, 0f, (uint)SortKey.Location);
+                Column($"{Loc.ColumnLocation}###location", ImGuiTableColumnFlags.WidthFixed, 0f, SortKey.Location);
             if (hasCurrency)
-                ImGui.TableSetupColumn($"{Loc.ColumnCurrency}###currency", ImGuiTableColumnFlags.WidthFixed, 0f, (uint)SortKey.Currency);
+                Column($"{Loc.ColumnCurrency}###currency", ImGuiTableColumnFlags.WidthFixed, 0f, SortKey.Currency);
             if (hasVendors)
-                ImGui.TableSetupColumn($"{Loc.ColumnVendor}###vendor", ImGuiTableColumnFlags.WidthFixed, 0f, (uint)SortKey.Vendor);
+                Column($"{Loc.ColumnVendor}###vendor", ImGuiTableColumnFlags.WidthFixed, 0f, SortKey.Vendor);
 
             // The allied societies trade Source for Rank: the count of columns is the same.
-            ImGui.TableSetupColumn($"{Loc.ColumnWhere}###where", ImGuiTableColumnFlags.WidthStretch, 3f, (uint)SortKey.Where);
+            Column($"{Loc.ColumnWhere}###where", ImGuiTableColumnFlags.WidthStretch, 3f, SortKey.Where);
         }
 
         ImGui.TableHeadersRow();
 
-        var specs = ImGui.TableGetSortSpecs();
-        if (specs.SpecsDirty && specs.SpecsCount > 0)
+        if (pushed is { } given)
         {
-            sortKey = (SortKey)specs.Specs.ColumnUserID;
-            sortAscending = specs.Specs.SortDirection != ImGuiSortDirection.Descending;
-            specs.SpecsDirty = false;
-            dirty = true; // re-sorted on the next frame
+            sortsToPush.Remove(tableId);
+            if (pushedColumn >= 0)
+                ImGuiP.TableSetColumnSortDirection(pushedColumn, given.Ascending ? ImGuiSortDirection.Ascending : ImGuiSortDirection.Descending, false);
+        }
+
+        var specs = ImGui.TableGetSortSpecs();
+        if (specs.SpecsCount > 0)
+        {
+            // Each table keeps its own sort, and says it changed only when its header is clicked.
+            // The sort of the table on screen is compared with the one kept of it, on every frame:
+            // the one kept is what the rows are sorted by, here and in the minimal window.
+            var key = (SortKey)specs.Specs.ColumnUserID;
+            var ascending = specs.Specs.SortDirection != ImGuiSortDirection.Descending;
+            if (specs.SpecsDirty || (key, ascending) != SortOf(kind))
+            {
+                configuration.Sorts[TableId(kind)] = new SavedSort { Key = key.ToString(), Ascending = ascending };
+                configuration.Save();
+                specs.SpecsDirty = false;
+                dirty = true; // re-sorted on the next frame
+            }
         }
 
         // A row is as tall as its icon, or as the source where that takes two lines (the places).
