@@ -36,7 +36,7 @@ public sealed class MainWindow : Window
 
     private enum Trade { Any, Tradeable, Untradeable }
 
-    private enum SortKey { Name, Owned, CardType, CardStars, LogEntry, Patch, Source, Tradeable, Where, DutyLoot, Contents, Location, Progress, Currency, Vendor, Rank, Allowance, Level, Id }
+    private enum SortKey { Name, Owned, CardType, CardStars, LogEntry, Patch, Source, Tradeable, Where, DutyLoot, Contents, Location, Progress, Currency, Vendor, Rank, Allowance, Level, Duration, Id }
 
     /// <summary>What the lists show for one collection, under the current search and filters.</summary>
     private sealed class Slice
@@ -163,6 +163,9 @@ public sealed class MainWindow : Window
     private DateTime nextOwnedRefresh = DateTime.MinValue;
     private bool dirty = true;
 
+    /// <summary>The <see cref="OrchestrionDurations.Revision"/> the rows were last sorted with.</summary>
+    private int durationsSorted;
+
     // The item whose row was under the mouse on the last frame: its other rows are lit with it.
     private Collectable? hoveredEntry;
 
@@ -284,6 +287,14 @@ public sealed class MainWindow : Window
         var catalog = loading.Result;
         RefreshOwned(catalog);
         RefreshHere();
+
+        // The durations of the rolls are read in the background: a sort on them is done again once they are there.
+        if (durationsSorted != OrchestrionDurations.Revision)
+        {
+            durationsSorted = OrchestrionDurations.Revision;
+            dirty |= sortKey == SortKey.Duration;
+        }
+
         if (dirty)
             Recompute(catalog);
 
@@ -615,6 +626,7 @@ public sealed class MainWindow : Window
             // The quests of an allied society stand in Where for its text: the fewer left, the sooner.
             SortKey.Where => (a, b) => QuestsLeft(a) != QuestsLeft(b) ? QuestsLeft(a).CompareTo(QuestsLeft(b)) : Loc.Comparer.Compare(a.SourceText, b.SourceText),
             SortKey.Level => (a, b) => a.Level.CompareTo(b.Level),
+            SortKey.Duration => (a, b) => a.Duration.CompareTo(b.Duration),
             SortKey.DutyLoot => (a, b) => a.DutyLoot.Count.CompareTo(b.DutyLoot.Count),
             SortKey.Contents => (a, b) => a.Contents.Count.CompareTo(b.Contents.Count),
             SortKey.Location => (a, b) => Loc.Comparer.Compare(PlaceSortText(a.Places), PlaceSortText(b.Places)),
@@ -1602,6 +1614,14 @@ public sealed class MainWindow : Window
         ImGui.SameLine();
         Place(badgeHeight);
         Theme.Badge(collected, duties ? Theme.Accent : Theme.ProgressColor(fraction));
+
+        // The rolls have a player right after their count: what is playing, and the button that plays or stops it.
+        if (kind == CollectionKind.OrchestrionRolls)
+        {
+            ImGui.SameLine(0, style.ItemSpacing.X * 2);
+            DrawPlayer(slice, startY + MathF.Round((rowHeight - frame) / 2));
+        }
+
         if (duties)
         {
             ImGui.SameLine();
@@ -1680,6 +1700,153 @@ public sealed class MainWindow : Window
         }
     }
 
+    /// <summary>How wide the player of the rolls writes what is playing, before scaling.</summary>
+    private const float PlayerWidth = 250;
+
+    /// <summary>The roll the player shows: the one playing, else the last one played from here.</summary>
+    private Collectable? playerRoll;
+
+    /// <summary>
+    /// The player of the orchestrion rolls, in the header of the collection, after the count: a button that stops
+    /// the roll playing, or plays one when none is, then the name of the roll and how far into it
+    /// the music is, out of how long it lasts, with a line under them that fills as it plays.
+    /// While nothing plays, the button plays the roll played last, else the first of the list,
+    /// and the name is the music the game itself is playing, when the Orchestrion plugin names it.
+    /// </summary>
+    private void DrawPlayer(Slice slice, float y)
+    {
+        // The rolls are shown: time to read how long each lasts.
+        var rolls = loading.Result.Of(CollectionKind.OrchestrionRolls);
+        OrchestrionDurations.Read(rolls);
+
+        var playing = RollPlayer.Playing;
+        var shown = playing != 0 ? playing : RollPlayer.Last;
+        if (playerRoll?.Id != shown)
+            playerRoll = shown == 0 ? null : rolls.FirstOrDefault(roll => roll.Id == shown);
+
+        var next = playerRoll ?? slice.Rows.FirstOrDefault()?.Entry;
+        ImGui.SetCursorPosY(y);
+        PlayButton("##player", playing != 0 ? playing : next?.Id ?? 0, playing != 0);
+        ImGui.SameLine();
+        ImGui.SetCursorPosY(y);
+
+        var size = new Vector2(Theme.Px(PlayerWidth), ImGui.GetFrameHeight());
+        var min = ImGui.GetCursorScreenPos();
+        ImGui.Dummy(size);
+        var draw = ImGui.GetWindowDrawList();
+        var line = MathF.Max(1f, MathF.Round(2 * Scale));
+        var textY = min.Y + MathF.Round((size.Y - line - ImGui.GetTextLineHeight()) / 2);
+
+        // How far into the music, out of how long it lasts: the music starts again once it is over.
+        var duration = playing != 0 ? playerRoll?.Duration ?? 0 : 0;
+        var elapsed = RollPlayer.Elapsed is { } since ? (int)since.TotalSeconds : -1;
+        if (elapsed >= 0 && duration > 0)
+            elapsed %= duration;
+        var time = playing == 0 ? string.Empty
+            : elapsed >= 0 && duration > 0 ? $"{Loc.Duration(elapsed)} / {Loc.Duration(duration)}"
+            : elapsed >= 0 ? Loc.Duration(elapsed)
+            : duration > 0 ? Loc.Duration(duration) : string.Empty;
+        var timeWidth = time.Length > 0 ? ImGui.CalcTextSize(time).X : 0f;
+        if (time.Length > 0)
+            draw.AddText(new Vector2(min.X + size.X - timeWidth, textY), Theme.U32(Theme.TextMuted), time);
+
+        // With no roll playing, the music of the game itself, when the Orchestrion plugin is there to name it.
+        var ambient = playing != 0 ? string.Empty : OrchestrionPlugin.CurrentTitle;
+        var name = playing != 0 ? playerRoll?.Name ?? string.Empty : ambient.Length > 0 ? ambient : Loc.NothingPlaying;
+        var room = size.X - (time.Length > 0 ? timeWidth + ImGui.GetStyle().ItemSpacing.X : 0f);
+
+        // The music of the game that is a roll has the icon of that roll before its name, dimmed when the roll is not owned.
+        var nameX = min.X;
+        if (playing == 0 && CurrentRoll() is { } roll && GameIcon(roll.IconId) is { } icon)
+        {
+            var side = ImGui.GetTextLineHeight();
+            draw.AddImage(icon, new Vector2(nameX, textY), new Vector2(nameX + side, textY + side), Vector2.Zero, Vector2.One, ImGui.GetColorU32(roll.Owned ? Vector4.One : MissingTint));
+            nameX += side + DetailGap;
+            room -= side + DetailGap;
+        }
+
+        draw.AddText(new Vector2(nameX, textY), Theme.U32(playing != 0 ? Theme.Text : Theme.TextMuted), Truncated(name, room));
+        if (ImGui.IsItemHovered())
+        {
+            // A click on the name goes to the roll of that music in the list, when it has one.
+            var target = CurrentRoll();
+            var hint = playing != 0 ? name : ambient.Length > 0 ? Loc.GameMusic(ambient) : string.Empty;
+            if (target != null)
+            {
+                hint = $"{hint}\n{Loc.ShowInList}";
+                ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+                if (ImGui.IsItemClicked())
+                    scrollTo = target;
+            }
+
+            if (hint.Length > 0)
+                ImGui.SetTooltip(hint);
+        }
+
+        // The line under them, filled as far as the music is.
+        var bottom = min.Y + size.Y;
+        draw.AddRectFilled(new Vector2(min.X, bottom - line), new Vector2(min.X + size.X, bottom), Theme.U32(Theme.LineSoft));
+        if (elapsed >= 0 && duration > 0)
+            draw.AddRectFilled(new Vector2(min.X, bottom - line), new Vector2(min.X + (size.X * elapsed / duration), bottom), Theme.U32(Theme.Accent));
+    }
+
+    /// <summary>The entry the lists are to scroll to when they are next drawn: the roll of the music playing, asked for from the player.</summary>
+    private Collectable? scrollTo;
+
+    // The roll of the music the game itself plays, found by its title: kept while the title does not change.
+    private string ambientTitle = string.Empty;
+    private Collectable? ambientRoll;
+
+    /// <summary>The rolls by what two spellings of a name share, in the interface language and in English: see <see cref="TitleKey"/>.</summary>
+    private Dictionary<string, Collectable>? rollsByTitle;
+
+    /// <summary>What two spellings of one title share: its letters and its digits, in lower case.</summary>
+    private static string TitleKey(string title)
+        => new(title.Where(char.IsLetterOrDigit).Select(char.ToLowerInvariant).ToArray());
+
+    /// <summary>
+    /// The roll of the music playing: the roll being played, else the roll named as the music
+    /// the game itself plays. The Orchestrion plugin gives that music its titles, in the
+    /// interface language and in English, and a roll is found by its name in either, whatever
+    /// the case and the punctuation. Null when nothing plays, or when no roll has that name.
+    /// </summary>
+    private Collectable? CurrentRoll()
+    {
+        var rolls = loading.Result.Of(CollectionKind.OrchestrionRolls);
+        var playing = RollPlayer.Playing;
+        if (playing != 0)
+            return playerRoll?.Id == playing ? playerRoll : rolls.FirstOrDefault(roll => roll.Id == playing);
+
+        var title = OrchestrionPlugin.CurrentTitle;
+        if (title == ambientTitle)
+            return ambientRoll;
+
+        if (rollsByTitle == null)
+        {
+            // The name of a roll in the interface language first, then its English one.
+            rollsByTitle = [];
+            var english = Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Orchestrion>(Dalamud.Game.ClientLanguage.English);
+            foreach (var roll in rolls)
+                rollsByTitle.TryAdd(TitleKey(roll.Name), roll);
+            foreach (var roll in rolls)
+                rollsByTitle.TryAdd(TitleKey(english.GetRowOrDefault(roll.Id)?.Name.ExtractText() ?? string.Empty), roll);
+            rollsByTitle.Remove(string.Empty);
+        }
+
+        ambientTitle = title;
+        ambientRoll = OrchestrionPlugin.CurrentTitles.Select(t => rollsByTitle.GetValueOrDefault(TitleKey(t))).FirstOrDefault(roll => roll != null);
+        return ambientRoll;
+    }
+
+    /// <summary>The button that plays a roll, or stops it when it is the one playing. It does nothing while no character is logged in.</summary>
+    private static void PlayButton(string id, uint roll, bool playing)
+    {
+        var available = RollPlayer.Available && roll != 0;
+        var hint = playing ? Loc.StopRoll : RollPlayer.Available ? Loc.PlayRoll : Loc.PlayNeedsCharacter;
+        if (Theme.IconButton(id, playing ? FontAwesomeIcon.Stop : FontAwesomeIcon.Play, hint, playing) && available)
+            RollPlayer.Toggle(roll);
+    }
+
     private void SetView(CollectionView value)
     {
         if (view != value)
@@ -1708,6 +1875,17 @@ public sealed class MainWindow : Window
 
         // Only the rows on screen are drawn: some collections have hundreds of icons.
         var origin = ImGui.GetCursorPos();
+
+        // The roll of the music playing is ringed, and is what the player of the header scrolls to.
+        var current = selected == CollectionKind.OrchestrionRolls ? CurrentRoll() : null;
+        if (scrollTo is { } target)
+        {
+            scrollTo = null;
+            var at = items.IndexOf(target);
+            if (at >= 0)
+                ImGui.SetScrollY(Math.Max(0f, ((at / columns) * cell) - ((ImGui.GetWindowHeight() - cell) / 2)));
+        }
+
         var firstRow = Math.Max(0, (int)(ImGui.GetScrollY() / cell));
         var lastRow = Math.Min(rows, (int)((ImGui.GetScrollY() + ImGui.GetWindowHeight()) / cell) + 1);
         for (var row = firstRow; row < lastRow; row++)
@@ -1720,6 +1898,9 @@ public sealed class MainWindow : Window
 
                 ImGui.SetCursorPos(new Vector2(origin.X + (column * cell), origin.Y + (row * cell)));
                 Icon(items[index], size, dimIfMissing: true);
+                if (items[index] == current)
+                    draw.AddRect(ImGui.GetItemRectMin(), ImGui.GetItemRectMax(), Theme.U32(Theme.Accent, 0.7f), Theme.Px(4), ImDrawFlags.None, Theme.Px(2));
+
                 if (ImGui.IsItemHovered())
                 {
                     draw.AddRect(ImGui.GetItemRectMin(), ImGui.GetItemRectMax(), Theme.U32(Theme.Accent), Theme.Px(4), ImDrawFlags.None, Theme.Px(2));
@@ -1759,6 +1940,9 @@ public sealed class MainWindow : Window
         var alliedSocieties = kind == CollectionKind.AlliedSocieties;
         var customDeliveries = kind == CollectionKind.CustomDeliveries;
 
+        // The orchestrion rolls can be played: how long each lasts, after its button.
+        var rolls = kind == CollectionKind.OrchestrionRolls;
+
         // A source that is the same on every row of the collection, whatever the filters, is not worth a column.
         // Neither is the one of a duty: its kind is already the icon of its row.
         var hasSource = !duties && kindsWithSources.Contains(kind);
@@ -1777,7 +1961,7 @@ public sealed class MainWindow : Window
 
         // The hunting log always has its Location column, as its last one. The others have it before Where.
         var hasLocation = !huntingLog && kindsWithPlaces.Contains(kind);
-        var columns = 5 + (alliedSocieties ? 1 : 0) + (hasAllowance ? 1 : 0) + (hasSource ? 1 : 0) + (cards ? 2 : 0) + (duties ? 2 : 0) + (coffers ? 2 : 0) + (huntingLog ? 1 : 0) + (hasTradeable ? 1 : 0) + (hasProgress ? 1 : 0) + (hasCurrency ? 1 : 0) + (hasLocation ? 1 : 0) + (hasVendors ? 1 : 0);
+        var columns = 5 + (alliedSocieties ? 1 : 0) + (hasAllowance ? 1 : 0) + (hasSource ? 1 : 0) + (cards ? 2 : 0) + (duties ? 2 : 0) + (coffers ? 2 : 0) + (huntingLog ? 1 : 0) + (rolls ? 1 : 0) + (hasTradeable ? 1 : 0) + (hasProgress ? 1 : 0) + (hasCurrency ? 1 : 0) + (hasLocation ? 1 : 0) + (hasVendors ? 1 : 0);
 
         // One table per collection: they do not have the same columns.
         // When the window is too narrow for the columns, the table scrolls sideways rather than squeeze
@@ -1843,6 +2027,9 @@ public sealed class MainWindow : Window
         if (huntingLog)
             ImGui.TableSetupColumn($"{Loc.ColumnLogEntry}###logEntry", ImGuiTableColumnFlags.WidthFixed, 0f, (uint)SortKey.LogEntry);
 
+        if (rolls)
+            ImGui.TableSetupColumn($"{Loc.ColumnDuration}###duration", ImGuiTableColumnFlags.WidthFixed, 0f, (uint)SortKey.Duration);
+
         if (hasSource)
             ImGui.TableSetupColumn($"{Loc.ColumnSource}###source", ImGuiTableColumnFlags.WidthFixed, 0f, (uint)SortKey.Source);
         if (hasTradeable)
@@ -1885,6 +2072,8 @@ public sealed class MainWindow : Window
         var iconOffset = (content - iconSize) / 2;
         var textOffset = Math.Max(0f, (content - ImGui.GetTextLineHeight()) / 2);
         var badgeOffset = Math.Max(0f, (content - Theme.BadgeSize(string.Empty).Y) / 2);
+        var buttonOffset = Math.Max(0f, (content - ImGui.GetFrameHeight()) / 2);
+        var playing = rolls ? RollPlayer.Playing : 0;
 
         // Every row of a collection is as tall as the others: enough to know which one is under the mouse.
         var cellPadding = ImGui.GetStyle().CellPadding.Y;
@@ -1912,6 +2101,23 @@ public sealed class MainWindow : Window
             else
                 ImGui.PopStyleVar();
             faded = on;
+        }
+
+        // The roll of the music playing is lit, and is what the player of the header scrolls to: its
+        // first row, brought to the middle of the table.
+        var current = rolls ? CurrentRoll() : null;
+        if (scrollTo is { } target)
+        {
+            scrollTo = null;
+            for (var index = 0; index < items.Count; index++)
+            {
+                if (items[index].Entry != target)
+                    continue;
+
+                var header = ImGui.GetTextLineHeight() + (cellPadding * 2);
+                ImGui.SetScrollY(Math.Max(0f, (index * rowHeight) - ((ImGui.GetWindowHeight() - header - rowHeight) / 2)));
+                break;
+            }
         }
 
         // Only the rows on screen are drawn. The clipper measures the first row and takes the others to be as tall.
@@ -1944,6 +2150,11 @@ public sealed class MainWindow : Window
                 {
                     // Another row of the item under the mouse, wherever the sort put it.
                     ImGui.TableSetBgColor(ImGuiTableBgTarget.RowBg1, Theme.U32(Theme.Secondary, 0.06f));
+                }
+                else if (entry == current)
+                {
+                    // The roll of the music playing.
+                    ImGui.TableSetBgColor(ImGuiTableBgTarget.RowBg1, Theme.U32(Theme.Accent, 0.10f));
                 }
 
                 Fade(repeated);
@@ -2096,6 +2307,21 @@ public sealed class MainWindow : Window
                     ImGui.TableNextColumn();
                     CentredOnIcon(textOffset);
                     ImGui.TextUnformatted(item.LogEntry);
+                }
+
+                if (rolls)
+                {
+                    // The button that plays the roll, or stops it, then how long it lasts.
+                    ImGui.TableNextColumn();
+                    var top = ImGui.GetCursorPosY();
+                    CentredOnIcon(buttonOffset);
+                    PlayButton($"##play{item.Id}", item.Id, playing == item.Id);
+                    if (item.Duration > 0)
+                    {
+                        ImGui.SameLine();
+                        ImGui.SetCursorPosY(top + textOffset);
+                        ImGui.TextUnformatted(Loc.Duration(item.Duration));
+                    }
                 }
 
                 if (hasSource)
@@ -3192,6 +3418,10 @@ public sealed class MainWindow : Window
         if (Summoner.CanSummon(item) && ImGui.MenuItem(Loc.Summon))
             Summoner.Summon(item);
 
+        // An orchestrion roll can be played: the grid view has this menu alone for it.
+        if (item.Kind == CollectionKind.OrchestrionRolls && RollPlayer.Available && ImGui.MenuItem(RollPlayer.Playing == item.Id ? Loc.StopRoll : Loc.PlayRoll))
+            RollPlayer.Toggle(item.Id);
+
         if (HasDutyFinder(item, true) && ImGui.MenuItem(item.VariantDungeon ? Loc.OpenVariantFinder : Loc.OpenInDutyFinder))
             OpenDutyFinder(item);
 
@@ -3380,6 +3610,8 @@ public sealed class MainWindow : Window
             Attribute($"{item.CardType}, {Loc.Stars(item.CardStars)}", Theme.TextMuted);
         if (item.LogEntry.Length > 0)
             Attribute(item.LogEntry, Theme.TextMuted);
+        if (item.Duration > 0)
+            Attribute(Loc.Duration(item.Duration), Theme.TextMuted);
         if (item.Tradeable)
             Attribute(Loc.Tradeable, Theme.Good);
         if (item.Entry.Sources.All(source => source.TimeLimited))

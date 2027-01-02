@@ -368,6 +368,20 @@ public sealed class Collectable
     /// <summary>Hunting log only: the entry of the log that asks for this monster, "Gladiator 01".</summary>
     public string LogEntry { get; set; } = string.Empty;
 
+    // Orchestrion rolls only.
+
+    /// <summary>
+    /// How long the music of the roll lasts, in seconds, 0 while it is not known: it is read from
+    /// the sound file of the roll, after the catalog is loaded. An alternate has the one of its entry.
+    /// </summary>
+    public int Duration
+    {
+        get => AlternateOf?.duration ?? duration;
+        set => duration = value;
+    }
+
+    private int duration;
+
     /// <summary>Last known unlock state, refreshed by the window. An alternate has the state of its entry.</summary>
     public bool Owned
     {

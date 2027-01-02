@@ -3,6 +3,7 @@ using Dalamud.Interface.Windowing;
 using Dalamud.IoC;
 using Dalamud.Plugin;
 using Dalamud.Plugin.Services;
+using TrouvailleXIV.Collectables;
 using TrouvailleXIV.Localization;
 using TrouvailleXIV.UI;
 using TrouvailleXIV.Windows;
@@ -61,6 +62,10 @@ public sealed class Plugin : IDalamudPlugin
         PluginInterface.UiBuilder.Draw -= windowSystem.Draw;
         PluginInterface.UiBuilder.OpenMainUi -= ToggleMainUi;
         PluginInterface.UiBuilder.OpenConfigUi -= ToggleConfigUi;
+
+        // Nothing else stops the roll the window plays, nor the reading of the sound files.
+        RollPlayer.Dispose();
+        OrchestrionDurations.Stop();
 
         CommandManager.RemoveHandler(CommandName);
         windowSystem.RemoveAllWindows();

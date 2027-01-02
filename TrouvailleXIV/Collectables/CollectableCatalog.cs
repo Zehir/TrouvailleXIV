@@ -398,18 +398,7 @@ public sealed partial class CollectableCatalog
             }
         });
 
-        Section(log, "orchestrion rolls", () =>
-        {
-            foreach (var row in data.GetExcelSheet<Orchestrion>())
-            {
-                if (row.RowId == 0)
-                    continue;
-
-                var item = ItemFor(OrchestrionAction, row.RowId);
-                var roll = Add(CollectionKind.OrchestrionRolls, row.RowId, row.Name.ExtractText(), item?.Icon ?? OrchestrionRollIcon, u => u.IsOrchestrionUnlocked(row), item);
-                Describe(roll, () => row.Description);
-            }
-        });
+        Section(log, "orchestrion rolls", LoadOrchestrionRolls);
 
         Section(log, "fashion accessories", () =>
         {
