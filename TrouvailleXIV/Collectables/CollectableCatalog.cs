@@ -45,7 +45,8 @@ public sealed partial class CollectableCatalog
     // The one hairstyle no item unlocks: it comes with the Ceremony of Eternal Bonding.
     private const uint EternalBondingHairstyle = 228;
 
-    public static readonly CollectionKind[] Kinds = Enum.GetValues<CollectionKind>();
+    /// <summary>The kinds an entry can be of: every one but <see cref="CollectionKind.All"/>, which holds those of the others.</summary>
+    public static readonly CollectionKind[] Kinds = Enum.GetValues<CollectionKind>().Where(k => k != CollectionKind.All).ToArray();
 
     private readonly Dictionary<CollectionKind, List<Collectable>> byKind = Kinds.ToDictionary(k => k, _ => new List<Collectable>());
 
@@ -62,7 +63,7 @@ public sealed partial class CollectableCatalog
         titleCase = data.Language == ClientLanguage.English;
     }
 
-    public IReadOnlyList<Collectable> Of(CollectionKind kind) => byKind[kind];
+    public IReadOnlyList<Collectable> Of(CollectionKind kind) => byKind.TryGetValue(kind, out var entries) ? entries : [];
 
     // The entries of the quests collection by quest (Quest row): several quests can share one.
     private readonly Dictionary<uint, Collectable> questEntries = [];

@@ -216,6 +216,10 @@ public static partial class Loc
 
     public static string OnlyUntradeable => T("Only Untradeable", "Non échangeables seulement", "Nur nicht handelbar", "取引不可のみ");
 
+    public static string AllCollections => T("All Collections", "Toutes les collections", "Alle Sammlungen", "すべてのコレクション");
+
+    public static string CollectionCount(int count) => T($"Collections ({count})", $"Collections ({count})", $"Sammlungen ({count})", $"コレクション ({count})");
+
     public static string AllCardTypes => T("All Types", "Tous les types", "Alle Typen", "すべてのタイプ");
 
     /// <summary>The type filter of a collection whose sections are types (the fish guide, the gathering log) when it keeps several of them.</summary>
@@ -383,6 +387,7 @@ public static partial class Loc
         CollectionKind.CustomDeliveries => T("Custom Deliveries", "Commandes spéciales", "Wunschlieferungen", "お得意様取引"),
         CollectionKind.Coffers => T("Coffers", "Boîtes surprise", "Truhen", "宝箱"),
         CollectionKind.Achievements => T("Achievements", "Hauts faits", "Errungenschaften", "アチーブメント"),
+        CollectionKind.All => T("Everything", "Tout", "Alles", "すべて"),
         _ => kind.ToString(),
     };
 

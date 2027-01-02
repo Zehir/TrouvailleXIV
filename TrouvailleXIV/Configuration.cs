@@ -45,6 +45,9 @@ public class SavedFilters
     /// <summary>The sections the Type filter of a collection keeps, by their id.</summary>
     public Dictionary<CollectionKind, List<uint>> Types { get; set; } = [];
 
+    /// <summary>The collections the Collection filter keeps, where every collection is listed as one.</summary>
+    public List<CollectionKind> Collections { get; set; } = [];
+
     public bool ExcludePremium { get; set; }
 
     public bool ExcludeTimeLimited { get; set; }

@@ -117,6 +117,9 @@ public sealed class MainWindow : Window
 
     private const uint OverviewIcon = 85;
 
+    /// <summary>The icon of the collection that holds every other one.</summary>
+    private const uint AllIcon = 3;
+
     /// <summary>Main menu icons of the game, for the collections that have an entry there.</summary>
     private static readonly Dictionary<CollectionKind, uint> MenuIcons = new()
     {
@@ -142,6 +145,7 @@ public sealed class MainWindow : Window
         [CollectionKind.Quests] = 5, // Journal
         [CollectionKind.VariantDungeonRecords] = 91, // V&C Dungeon Finder
         [CollectionKind.Achievements] = 6,
+        [CollectionKind.All] = AllIcon,
     };
 
     // Static, as the pieces shared by the views are: there is one window.
@@ -150,6 +154,16 @@ public sealed class MainWindow : Window
     private readonly Dictionary<CollectionKind, uint> kindIcons = [];
     private float gameUiScale = 1f;
     private readonly Dictionary<CollectionKind, Slice> slices = [];
+
+    /// <summary>
+    /// What the lists show for <see cref="CollectionKind.All"/>: the entries of every collection,
+    /// one after the other in the order of the sidebar. Apart from <see cref="slices"/>, whose
+    /// counts are added up: its entries are already counted there.
+    /// </summary>
+    private Slice allSlice = new();
+
+    /// <summary>Where each collection comes in the sidebar: the order of the entries of <see cref="CollectionKind.All"/>.</summary>
+    private readonly Dictionary<CollectionKind, int> kindRanks = [];
 
     /// <summary>The sections of the kinds the game cuts in several, and what the lists show for each.</summary>
     private readonly Dictionary<CollectionKind, IReadOnlyList<CollectionSection>> sectionsByKind = [];
@@ -241,6 +255,15 @@ public sealed class MainWindow : Window
 
     /// <summary>The sections each of those collections, shown whole, is narrowed to by its Type filter. Empty: all of them.</summary>
     private readonly Dictionary<CollectionKind, HashSet<CollectionSection>> typesKept = TypedKinds.ToDictionary(k => k, _ => new HashSet<CollectionSection>());
+
+    /// <summary>
+    /// The collections kept where every collection is listed as one (<see cref="CollectionKind.All"/>).
+    /// Empty: all of them. It narrows that list alone: each collection keeps what it holds.
+    /// </summary>
+    private readonly HashSet<CollectionKind> kindsKept = [];
+
+    /// <summary>The collections shown, in the order of the sidebar: the order of the entries of every collection as one.</summary>
+    private IReadOnlyList<CollectionKind> orderedKinds = [];
     private int cardStars;
     private bool excludePremium;
     private bool excludeTimeLimited;
@@ -292,7 +315,7 @@ public sealed class MainWindow : Window
     private int ExcludeCount => (excludePremium ? 1 : 0) + (excludeTimeLimited ? 1 : 0) + (excludeLegacy ? 1 : 0) + (excludeUnknown ? 1 : 0);
 
     private bool HasActiveFilters
-        => search.Length > 0 || show != Show.All || here || zones.Count > 0 || sources.Count > 0 || currencies.Count > 0 || expansions.Count > 0 || trade != Trade.Any || cardType != null || typesKept.Values.Any(t => t.Count > 0) || cardStars != 0 || ExcludeCount > 0;
+        => search.Length > 0 || show != Show.All || here || zones.Count > 0 || sources.Count > 0 || currencies.Count > 0 || expansions.Count > 0 || trade != Trade.Any || cardType != null || typesKept.Values.Any(t => t.Count > 0) || kindsKept.Count > 0 || cardStars != 0 || ExcludeCount > 0;
 
     public override void PreDraw() => themeScope = Theme.Push();
 
@@ -394,7 +417,7 @@ public sealed class MainWindow : Window
 
         sessionRestored = true;
         dirty = true;
-        if (configuration.Selected is { } kind && catalog.KindsPresent.Contains(kind))
+        if (configuration.Selected is { } kind && (kind == CollectionKind.All || catalog.KindsPresent.Contains(kind)))
         {
             // A single section is not one the lists can be narrowed to: see Recompute.
             var sections = catalog.SectionsOf(kind);
@@ -419,6 +442,7 @@ public sealed class MainWindow : Window
                 types.UnionWith(catalog.SectionsOf(typed).Where(section => ids.Contains(section.Id)));
         }
 
+        kindsKept.UnionWith(saved.Collections.Where(catalog.KindsPresent.Contains));
         excludePremium = saved.ExcludePremium;
         excludeTimeLimited = saved.ExcludeTimeLimited;
         excludeLegacy = saved.ExcludeLegacy;
@@ -440,6 +464,7 @@ public sealed class MainWindow : Window
         CardType = cardType,
         CardStars = cardStars,
         Types = typesKept.Where(kept => kept.Value.Count > 0).OrderBy(kept => kept.Key).ToDictionary(kept => kept.Key, kept => kept.Value.Select(section => section.Id).Order().ToList()),
+        Collections = [.. kindsKept.Order()],
         ExcludePremium = excludePremium,
         ExcludeTimeLimited = excludeTimeLimited,
         ExcludeLegacy = excludeLegacy,
@@ -770,12 +795,28 @@ public sealed class MainWindow : Window
             }
         }
 
+        // Every collection as one: what each shows whole, one after the other in the order of the
+        // sidebar, those its Collection filter keeps alone.
+        orderedKinds = groups.SelectMany(g => g.Kinds).ToList();
+        kindRanks.Clear();
+        foreach (var kind in orderedKinds)
+            kindRanks[kind] = kindRanks.Count;
+        var ordered = kindsKept.Count == 0 ? orderedKinds : orderedKinds.Where(kindsKept.Contains).ToList();
+        allSlice = new Slice
+        {
+            Total = ordered.Sum(k => slices[k].Total),
+            Owned = ordered.Sum(k => slices[k].Owned),
+            Visible = ordered.SelectMany(k => slices[k].Visible).ToList(),
+        };
+        allSlice.SetRows(ordered.SelectMany(k => slices[k].Rows).ToList());
+
         SortSelected();
     }
 
     /// <summary>What the lists show of a collection: the section selected in it, else the whole of it.</summary>
     private Slice Shown(CollectionKind kind)
-        => selectedSection is { } section && section.Kind == kind && sectionSlices.TryGetValue(section, out var slice) ? slice : slices[kind];
+        => kind == CollectionKind.All ? allSlice
+            : selectedSection is { } section && section.Kind == kind && sectionSlices.TryGetValue(section, out var slice) ? slice : slices[kind];
 
     /// <summary>
     /// A sort on the availability does not hold: the windows open and end as time goes by, and
@@ -817,7 +858,8 @@ public sealed class MainWindow : Window
 
         Comparison<Collectable> compare = sortKey switch
         {
-            SortKey.Id => (a, b) => a.Id.CompareTo(b.Id),
+            // The numbers are of a collection: where every collection is listed, each keeps its place among the others.
+            SortKey.Id => (a, b) => a.Kind != b.Kind ? kindRanks.GetValueOrDefault(a.Kind).CompareTo(kindRanks.GetValueOrDefault(b.Kind)) : a.Id.CompareTo(b.Id),
             SortKey.Owned => (a, b) => OwnedRank(b).CompareTo(OwnedRank(a)),
             // The types that are sections in the order of the sections, an entry of two after those
             // of its first alone; the types that are a text, those of the cards and the categories of the achievements, by name.
@@ -876,6 +918,7 @@ public sealed class MainWindow : Window
         cardType = null;
         foreach (var types in typesKept.Values)
             types.Clear();
+        kindsKept.Clear();
         cardStars = 0;
         excludePremium = false;
         excludeTimeLimited = false;
@@ -909,6 +952,26 @@ public sealed class MainWindow : Window
             var showIndex = (int)show;
             if (Theme.Segmented("##show", ref showIndex, showLabels))
                 SetShow((Show)showIndex);
+        }
+
+        // Where every collection is listed as one, the collections kept: several, under their
+        // groups, as the tree of the sidebar. Its text is the collection kept, the group when
+        // exactly its collections are, or how many.
+        if (selected == CollectionKind.All)
+        {
+            var kindText = kindsKept.Count switch
+            {
+                0 => Loc.AllCollections,
+                1 => Loc.Collection(kindsKept.First()),
+                _ => groups.Where(g => g.Kinds.Count == kindsKept.Count && g.Kinds.All(kindsKept.Contains)).Select(g => Loc.Group(g.Group)).FirstOrDefault()
+                    ?? Loc.CollectionCount(kindsKept.Count),
+            };
+            NextFilter(Theme.FilterComboWidth(kindText));
+            if (Theme.BeginFilterCombo("##collections", kindText, kindsKept.Count > 0))
+            {
+                DrawCollectionOptions();
+                ImGui.EndCombo();
+            }
         }
 
         // The zones come right after it, since the two go together: what is missing, here.
@@ -1168,6 +1231,56 @@ public sealed class MainWindow : Window
 
             ImGui.PopID();
         }
+    }
+
+    /// <summary>
+    /// The entries of the Collection filter, as the tree of the sidebar: each group, an entry that
+    /// picks all its collections at once, then its collections under it, each with its icon. A
+    /// click keeps one entry alone; with Ctrl it is added or removed, and the list stays open.
+    /// </summary>
+    private void DrawCollectionOptions()
+    {
+        var adding = ImGui.GetIO().KeyCtrl;
+        var boxes = adding || kindsKept.Count > 1;
+        if (Theme.FilterOption(Loc.AllCollections, kindsKept.Count == 0, boxes, false) && kindsKept.Count > 0)
+        {
+            kindsKept.Clear();
+            dirty = true;
+        }
+
+        foreach (var (group, members) in groups)
+        {
+            var kept = members.Count(kindsKept.Contains);
+            var all = kept == members.Count;
+            ImGui.PushID((int)group);
+            if (Theme.FilterOption(Loc.Group(group), all, boxes, adding, partial: kept > 0))
+            {
+                // Alone, the group replaces the choice. With Ctrl it is added, or removed once whole.
+                if (!adding)
+                    kindsKept.Clear();
+                if (adding && all)
+                    kindsKept.ExceptWith(members);
+                else
+                    kindsKept.UnionWith(members);
+                dirty = true;
+            }
+
+            ImGui.Indent(Theme.FilterOptionIndent);
+            foreach (var kind in members)
+            {
+                ImGui.PushID((int)kind);
+                var clicked = Theme.FilterOption(Loc.Collection(kind), kindsKept.Contains(kind), boxes, adding, KindIcon(kind));
+                ImGui.PopID();
+                if (clicked)
+                    PickOption(kindsKept, kind, adding);
+            }
+
+            ImGui.Unindent(Theme.FilterOptionIndent);
+            ImGui.PopID();
+        }
+
+        ImGui.Separator();
+        ImGui.TextColored(Theme.TextFaint, Loc.MultiSelectHint);
     }
 
     /// <summary>
@@ -1481,7 +1594,11 @@ public sealed class MainWindow : Window
     {
         var owned = slices.Values.Sum(s => s.Owned);
         var total = slices.Values.Sum(s => s.Total);
-        var entries = new List<SidebarLine> { new(null, null, Loc.Overview, $"{Percent(owned, total)}%", Fraction(owned, total), false) };
+        var entries = new List<SidebarLine>
+        {
+            new(null, null, Loc.Overview, $"{Percent(owned, total)}%", Fraction(owned, total), false),
+            new(null, CollectionKind.All, Loc.Collection(CollectionKind.All), SidebarCount(allSlice.Owned, allSlice.Total, allSlice.Visible.Count), Fraction(allSlice.Owned, allSlice.Total), allSlice.Visible.Count == 0),
+        };
 
         foreach (var (group, members) in groups)
         {
@@ -1514,7 +1631,7 @@ public sealed class MainWindow : Window
         foreach (var entry in entries)
         {
             var text = ImGui.CalcTextSize(entry.Label).X + ImGui.CalcTextSize(entry.Count).X + (14 * Scale);
-            var lead = entry.Section != null ? SidebarIndent + SidebarSectionIndent + icon : entry.Kind != null ? SidebarIndent + icon : entry.Group != null ? ImGui.GetFontSize() : icon;
+            var lead = entry.Section != null ? SidebarIndent + SidebarSectionIndent + icon : entry.Kind != null && entry.Group != null ? SidebarIndent + icon : entry.Group != null ? ImGui.GetFontSize() : icon;
             line = Math.Max(line, (SidebarPad * 3) + lead + text);
         }
 
@@ -1528,10 +1645,18 @@ public sealed class MainWindow : Window
         {
             if (entry.Group is not { } group)
             {
-                if (SidebarEntry(OverviewIcon, entry.Label, entry.Count, "overview", entry.Fraction, selected == null, false))
-                    Select(null);
+                if (entry.Kind is not { } ungrouped)
+                {
+                    if (SidebarEntry(OverviewIcon, entry.Label, entry.Count, "overview", entry.Fraction, selected == null, false))
+                        Select(null);
+                    continue;
+                }
 
-                // The overview stands apart from the collections.
+                // The collection of every other one, under no group, right after the overview.
+                if (SidebarEntry(KindIcon(ungrouped), entry.Label, entry.Count, ungrouped.ToString(), entry.Fraction, selected == ungrouped, entry.Dimmed))
+                    Select(ungrouped);
+
+                // The two stand apart from the collections.
                 Theme.Rule();
                 continue;
             }
@@ -1540,7 +1665,7 @@ public sealed class MainWindow : Window
             if (entry.Kind is not { } kind)
             {
                 // Folded over the collection on screen, the group is what shows where the user is.
-                var holdsSelection = collapsed && selected is { } s && CollectionGroups.Of(s) == group;
+                var holdsSelection = collapsed && selected is { } s && s != CollectionKind.All && CollectionGroups.Of(s) == group;
                 if (SidebarGroup(entry.Label, entry.Count, group.ToString(), collapsed, holdsSelection, entry.Dimmed))
                     ToggleGroup(group);
                 continue;
@@ -1608,7 +1733,7 @@ public sealed class MainWindow : Window
             configuration.Save();
 
         // A collection opened from the overview shows in the sidebar too.
-        if (kind is { } k && configuration.CollapsedGroups.Remove(CollectionGroups.Of(k)))
+        if (kind is { } k && k != CollectionKind.All && configuration.CollapsedGroups.Remove(CollectionGroups.Of(k)))
             configuration.Save();
     }
 
@@ -1988,8 +2113,9 @@ public sealed class MainWindow : Window
             return;
         }
 
-        // The table has columns for what the tooltip of an entry then leaves out.
-        fullTooltip = view != CollectionView.Table;
+        // The table has columns for what the tooltip of an entry then leaves out. Not the one of
+        // every collection as one, which has the shared columns alone.
+        fullTooltip = view != CollectionView.Table || kind == CollectionKind.All;
         switch (view)
         {
             case CollectionView.Icons:
@@ -2221,7 +2347,7 @@ public sealed class MainWindow : Window
     {
         get
         {
-            if (selected is not { } kind || !loading.IsCompletedSuccessfully || !slices.ContainsKey(kind))
+            if (selected is not { } kind || !loading.IsCompletedSuccessfully || (kind != CollectionKind.All && !slices.ContainsKey(kind)))
                 return "TrouvailleXIV";
 
             var slice = Shown(kind);
@@ -2292,6 +2418,10 @@ public sealed class MainWindow : Window
             ImGui.SetCursorPos(next);
             return picked;
         }
+
+        // Every collection as one comes first, under no group.
+        if (Line($"##pick{CollectionKind.All}", KindIcon(CollectionKind.All), Loc.Collection(CollectionKind.All), $"{allSlice.Owned}/{allSlice.Total}", selected == CollectionKind.All, 0f))
+            Select(CollectionKind.All);
 
         foreach (var (group, members) in groups)
         {
@@ -2424,6 +2554,9 @@ public sealed class MainWindow : Window
     private void DrawTable(CollectionKind kind, Slice slice)
     {
         var items = slice.Rows;
+
+        // Every collection as one (CollectionKind.All) has the columns they all have, then Source:
+        // what else is tested below on the kind of the table is false for it, and no set of kinds holds it.
         var cards = kind == CollectionKind.TripleTriadCards;
         var duties = kind == CollectionKind.Duties;
 
@@ -2456,7 +2589,8 @@ public sealed class MainWindow : Window
 
         // A source that is the same on every row of the collection, whatever the filters, is not worth a column.
         // Neither is the one of a duty: its kind is already the icon of its row.
-        var hasSource = !duties && kindsWithSources.Contains(kind);
+        // Every collection as one has it: the sources differ from a collection to the next.
+        var hasSource = kind == CollectionKind.All || (!duties && kindsWithSources.Contains(kind));
 
         // What is left before the next reset: the quests of the day for a society, the deliveries of the week for a client.
         var hasAllowance = alliedSocieties || customDeliveries;
@@ -2677,6 +2811,8 @@ public sealed class MainWindow : Window
                 ImGui.TableSetBgColor(ImGuiTableBgTarget.RowBg0, slice.Runs[index] % 2 == 0 ? stripe : stripeAlt);
 
                 // The rows of one item have the same ids without this.
+                // Neither do two entries of two collections with the same number.
+                using var kindId = ImRaii.PushId((int)item.Kind);
                 using var rowId = ImRaii.PushId(item.SourceNumber);
                 ImGui.TableNextColumn();
                 var rowTop = ImGui.GetCursorScreenPos().Y - cellPadding;
@@ -2707,7 +2843,7 @@ public sealed class MainWindow : Window
                     Fade(repeated);
 
                     // The icon of a duty is a button: a click opens the Duty Finder on it.
-                    if (duties && HasDutyFinder(item, true))
+                    if (item.Kind == CollectionKind.Duties && HasDutyFinder(item, true))
                     {
                         ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
                         if (ImGui.IsItemClicked())
@@ -2811,6 +2947,12 @@ public sealed class MainWindow : Window
                         CentredOnIcon(textOffset);
                         DrawProgress(item.DutyLoot.Count(c => c.Owned), item.DutyLoot.Count, fill: true);
                     }
+                }
+                else if (item.Kind == CollectionKind.Duties)
+                {
+                    // A duty among the entries of every collection: its state alone.
+                    CentredOnIcon(badgeOffset);
+                    DutyStateBadge(item);
                 }
                 else if (item.Owned)
                 {
@@ -3044,7 +3186,7 @@ public sealed class MainWindow : Window
                     continue;
                 }
 
-                if (achievements)
+                if (item.Kind == CollectionKind.Achievements)
                 {
                     // What the achievement asks for is a sentence: it takes the lines the row has.
                     DrawWrappedDetail(item, Math.Max(1f, ImGui.GetContentRegionAvail().X), content);
@@ -3863,13 +4005,14 @@ public sealed class MainWindow : Window
     /// <summary>
     /// The tallest source of a collection: the lists draw only the rows on screen, which have to
     /// be as tall as each other. Two lines where entries have places, with the room two lines that
-    /// follow each other have between them, one elsewhere.
+    /// follow each other have between them, one elsewhere. Two as well where every collection is
+    /// listed as one: what Where lists of some entries shows two lines without scrolling.
     /// </summary>
     private float SourceDetailHeight(CollectionKind kind)
         => kind == CollectionKind.Coffers ? (ImGui.GetTextLineHeight() * ContentsLines) + (LineGap * (ContentsLines - 1))
             : kind == CollectionKind.Quests ? (ImGui.GetTextLineHeight() * QuestLines) + (LineGap * (QuestLines - 1))
             : kind == CollectionKind.Achievements ? (ImGui.GetTextLineHeight() * AchievementLines) + (LineGap * (AchievementLines - 1))
-            : kindsWithPlaces.Contains(kind) ? (ImGui.GetTextLineHeight() * 2) + LineGap : ImGui.GetTextLineHeight();
+            : kind == CollectionKind.All || kindsWithPlaces.Contains(kind) ? (ImGui.GetTextLineHeight() * 2) + LineGap : ImGui.GetTextLineHeight();
 
     /// <summary>The icon of a currency: as high as the line of text it sits in.</summary>
     private static float CurrencyIconSize => ImGui.GetTextLineHeight();

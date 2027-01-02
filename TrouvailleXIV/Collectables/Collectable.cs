@@ -40,6 +40,13 @@ public enum CollectionKind
     CustomDeliveries,
     Coffers,
     Achievements,
+
+    /// <summary>
+    /// Not a kind of entry: the collection that holds the entries of every other one, which the
+    /// window makes of theirs. No entry is of this kind, and the catalog loads nothing for it.
+    /// It stays the last: the configuration keeps a kind by its number.
+    /// </summary>
+    All,
 }
 
 /// <summary>
