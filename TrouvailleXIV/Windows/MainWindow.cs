@@ -1467,8 +1467,9 @@ public sealed class MainWindow : Window
             ImGui.TableSetupColumn($"{Loc.Progress}###progress", ImGuiTableColumnFlags.WidthFixed, 0f, (uint)SortKey.Progress);
 
         // Whether the entry is owned: a check, or for a duty its state, which also tells unlocked from locked.
-        // What is earned little by little is completed rather than owned.
-        ImGui.TableSetupColumn($"{(duties ? Loc.ColumnDutyState : hasProgress ? Loc.Completed : Loc.Owned)}###owned", ImGuiTableColumnFlags.WidthFixed, 0f, (uint)SortKey.Owned);
+        // What is earned little by little is completed rather than owned. A place of the fishing log
+        // is not: the log records it at its first catch, whatever its progress says of its fish.
+        ImGui.TableSetupColumn($"{(duties ? Loc.ColumnDutyState : hasProgress && kind != CollectionKind.FishingLog ? Loc.Completed : Loc.Owned)}###owned", ImGuiTableColumnFlags.WidthFixed, 0f, (uint)SortKey.Owned);
         // What the entry still allows before the next reset, right after whether its ranks are done.
         if (hasAllowance)
             ImGui.TableSetupColumn($"{Loc.ColumnQuota}###allowance", ImGuiTableColumnFlags.WidthFixed, 0f, (uint)SortKey.Allowance);

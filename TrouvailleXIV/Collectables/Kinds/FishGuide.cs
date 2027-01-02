@@ -16,6 +16,9 @@ public sealed partial class CollectableCatalog
     /// The fish of the fish guide, caught with a rod first, then with a spear: the two tabs of the game's window.
     /// The fish itself is not passed to Add as the item: nothing is unlocked by using it, and the
     /// source finder would present the shops and recipes that happen to give the fish as the way to get the entry.
+    ///
+    /// The places of a fish are the fishing holes, or the spearfishing grounds, the sheets list it
+    /// for: the one the guide gives first, then the others.
     /// </summary>
     private void LoadFishGuide()
     {
@@ -25,7 +28,7 @@ public sealed partial class CollectableCatalog
 
         // The id is the row of the fish in its sheet. Spearfishing rows start at 20000, far above the
         // last fishing row, so the two sheets never give the same id.
-        void AddFish(uint id, uint itemId, bool spearfishing, int level, string place, string zone, Func<ReadOnlySeString?> guideText)
+        void AddFish(uint id, uint itemId, bool spearfishing, int level, IEnumerable<Place> places, Func<ReadOnlySeString?> guideText)
         {
             if (items.GetRowOrDefault(itemId) is not { } item)
                 return;
@@ -39,8 +42,35 @@ public sealed partial class CollectableCatalog
             // What the guide says of the fish, or failing that what the item says.
             Describe(fish, guideText, () => item.Description);
             fish.SourceType = SourceType.Other;
-            fish.SourceDetail = Loc.FishCaught(spearfishing, level, place, zone);
+            fish.SourceDetail = Loc.FishCaught(spearfishing, level);
+            fish.Places = places.Distinct().ToList();
             fish.Patch = patches.FirstOrDefault(range => itemId >= range.StartItemId && itemId <= range.EndItemId)?.PatchNo;
+        }
+
+        var aetherytes = new AetheryteFinder(data);
+
+        // The holes of a fish, by its item, in the order of the log. A hole without a territory or
+        // without a name is not one a character can go to.
+        var holes = new Dictionary<uint, List<FishingSpot>>();
+        foreach (var hole in data.GetExcelSheet<FishingSpot>().Where(r => r.TerritoryType.RowId != 0 && r.PlaceName.RowId != 0).OrderBy(r => r.Order))
+        {
+            foreach (var fish in hole.Item.Select(fish => fish.RowId).Where(fish => fish != 0).Distinct())
+            {
+                if (!holes.TryGetValue(fish, out var list))
+                    holes[fish] = list = [];
+                list.Add(hole);
+            }
+        }
+
+        // A place per hole: its zone, then its name and the coordinates of its centre.
+        IEnumerable<Place> HolePlaces(FishingSpot? first, uint itemId)
+        {
+            var others = holes.GetValueOrDefault(itemId) ?? [];
+            foreach (var hole in first is { TerritoryType.RowId: not 0, PlaceName.RowId: not 0 } given ? others.Prepend(given) : others)
+            {
+                if (hole.TerritoryType.ValueNullable is { } territory)
+                    yield return HolePlace(hole, territory, hole.PlaceName.ValueNullable?.Name.ExtractText() ?? string.Empty, aetherytes);
+            }
         }
 
         // The sheets also hold what a rod or a spear brings up without being a fish of the guide (maps,
@@ -48,25 +78,41 @@ public sealed partial class CollectableCatalog
         // the order of the rows.
         foreach (var row in data.GetExcelSheet<FishParameter>().Where(r => r.IsInLog && r.Item.RowId != 0))
         {
-            var hole = row.FishingSpot.ValueNullable;
             AddFish(
                 row.RowId, row.Item.RowId, false, row.GatheringItemLevel.ValueNullable?.GatheringItemLevel ?? 0,
-                hole?.PlaceName.ValueNullable?.Name.ExtractText() ?? string.Empty,
-                hole?.TerritoryType.ValueNullable?.PlaceName.ValueNullable?.Name.ExtractText() ?? string.Empty,
-                () => row.Text);
+                HolePlaces(row.FishingSpot.ValueNullable, row.Item.RowId), () => row.Text);
         }
 
         // The column Lumina calls TerritoryType holds in fact a row of SpearfishingNotebook: the
         // gathering point the guide gives for the fish.
         var notebooks = data.GetExcelSheet<SpearfishingNotebook>();
+
+        // The grounds of a speared fish, by its SpearfishingItem row: those whose gathering point lists it.
+        var grounds = new Dictionary<uint, List<SpearfishingNotebook>>();
+        foreach (var ground in notebooks.Where(r => r.TerritoryType.RowId != 0))
+        {
+            foreach (var fish in (ground.GatheringPointBase.ValueNullable?.Item.Select(fish => fish.RowId) ?? []).Where(fish => fish != 0).Distinct())
+            {
+                if (!grounds.TryGetValue(fish, out var list))
+                    grounds[fish] = list = [];
+                list.Add(ground);
+            }
+        }
+
+        IEnumerable<Place> GroundPlaces(SpearfishingNotebook? first, uint fishId)
+        {
+            var others = grounds.GetValueOrDefault(fishId) ?? [];
+            foreach (var ground in first is { TerritoryType.RowId: not 0 } given ? others.Prepend(given) : others)
+            {
+                if (ground.TerritoryType.ValueNullable is { } territory)
+                    yield return FishingPlace(territory, ground.X, ground.Y, ground.PlaceName.ValueNullable?.Name.ExtractText() ?? string.Empty, string.Empty, aetherytes);
+            }
+        }
         foreach (var row in data.GetExcelSheet<SpearfishingItem>().Where(r => r.IsVisible && r.Item.RowId != 0))
         {
-            var point = notebooks.GetRowOrDefault(row.TerritoryType.RowId);
             AddFish(
                 row.RowId, row.Item.RowId, true, row.GatheringItemLevel.ValueNullable?.GatheringItemLevel ?? 0,
-                point?.PlaceName.ValueNullable?.Name.ExtractText() ?? string.Empty,
-                point?.TerritoryType.ValueNullable?.PlaceName.ValueNullable?.Name.ExtractText() ?? string.Empty,
-                () => row.Description);
+                GroundPlaces(notebooks.GetRowOrDefault(row.TerritoryType.RowId), row.RowId), () => row.Description);
         }
     }
 }
