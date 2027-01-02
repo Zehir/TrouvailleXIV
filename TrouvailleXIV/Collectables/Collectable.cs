@@ -41,12 +41,17 @@ public enum CollectionKind
     Coffers,
     Achievements,
 
+    // The configuration keeps a kind by its number: a kind added here has the next number free,
+    // whatever its place, so the ones before it keep theirs. The collections come in the order
+    // of the numbers.
+    Titles = 34,
+
     /// <summary>
     /// Not a kind of entry: the collection that holds the entries of every other one, which the
     /// window makes of theirs. No entry is of this kind, and the catalog loads nothing for it.
-    /// It stays the last: the configuration keeps a kind by its number.
+    /// It keeps its number, which the configuration knows it by.
     /// </summary>
-    All,
+    All = 33,
 }
 
 /// <summary>
@@ -386,17 +391,24 @@ public sealed class Collectable
 
     /// <summary>
     /// What the Type column reads, for the collections whose type is a text of their own: the type
-    /// of a Triple Triad card, the category of an achievement ("Dungeons"). Empty for the others.
+    /// of a Triple Triad card, the category of an achievement ("Dungeons"), where a title is
+    /// written ("Prefix"). Empty for the others.
     /// </summary>
     public string CardType { get; init; } = string.Empty;
 
     // Triple Triad cards only.
     public int CardStars { get; init; }
 
-    // Achievements only.
+    // Achievements and titles only.
 
-    /// <summary>The Achievement row of an entry of the achievements collection: what the Achievements window of the game opens on. 0 for the others.</summary>
+    /// <summary>
+    /// The Achievement row of an entry of the achievements collection, or of the achievement that
+    /// gives a title: what the Achievements window of the game opens on. 0 for the others.
+    /// </summary>
     public uint AchievementId { get; set; }
+
+    /// <summary>For a title, the entry of the achievements collection that gives it. Null for the others.</summary>
+    public Collectable? SourceAchievement { get; set; }
 
     /// <summary>The achievement points the achievement is worth, 0 for the others and for one worth none.</summary>
     public int Points { get; set; }

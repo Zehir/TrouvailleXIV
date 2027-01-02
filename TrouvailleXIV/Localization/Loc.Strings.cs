@@ -405,6 +405,7 @@ public static partial class Loc
         CollectionKind.CustomDeliveries => T("Custom Deliveries", "Commandes spéciales", "Wunschlieferungen", "お得意様取引"),
         CollectionKind.Coffers => T("Coffers", "Boîtes surprise", "Truhen", "宝箱"),
         CollectionKind.Achievements => T("Achievements", "Hauts faits", "Errungenschaften", "アチーブメント"),
+        CollectionKind.Titles => T("Titles", "Titres", "Titel", "称号"),
         CollectionKind.All => T("Everything", "Tout", "Alles", "すべて"),
         _ => kind.ToString(),
     };

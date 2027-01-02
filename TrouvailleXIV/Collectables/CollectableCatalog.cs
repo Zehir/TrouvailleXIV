@@ -195,6 +195,7 @@ public sealed partial class CollectableCatalog
         }
 
         catalog.PlaceAchievements(entrances);
+        catalog.PlaceTitles();
         catalog.FindZones();
 
         catalog.KindsPresent = Kinds.Where(k => catalog.byKind[k].Count > 0).ToList();
@@ -468,6 +469,7 @@ public sealed partial class CollectableCatalog
         Section(log, "custom deliveries", LoadCustomDeliveries);
         Section(log, "coffers", LoadCoffers);
         Section(log, "achievements", LoadAchievements);
+        Section(log, "titles", LoadTitles);
 
         unlockItems.Clear();
         unlockItems.TrimExcess();
