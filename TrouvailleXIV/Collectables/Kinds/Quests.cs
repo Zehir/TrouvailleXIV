@@ -98,7 +98,7 @@ public sealed partial class CollectableCatalog
             quest.QuestIds = (group ?? [row]).Select(q => q.RowId).ToArray();
             quest.ImageId = row.Icon;
             quest.SourceType = SourceType.Quest;
-            quest.SourceDetail = details.Of(row);
+            (quest.SourceDetail, quest.SourceLines) = details.Of(row);
             quest.Places = places.Of(group ?? [row]);
 
             // A quest of a seasonal event can only be taken while the event lasts.
@@ -478,17 +478,19 @@ public sealed partial class CollectableCatalog
     /// <summary>
     /// The text of the Where column: the category and the genre the journal files the quest under,
     /// then the class and the level it asks for. Thousands of quests share a few of each.
+    /// As one text, which the column sorts on, and cut in lines, which its cell draws: the category,
+    /// the genre, then the class and the level together, three lines at most, as many as a row holds.
     /// </summary>
     private sealed class QuestDetails(CollectableCatalog catalog)
     {
-        private readonly Dictionary<uint, string> journalByGenre = [];
+        private readonly Dictionary<uint, string[]> journalByGenre = [];
         private readonly Dictionary<uint, string> classByCategory = [];
         private readonly List<ClassJob> classJobs = catalog.data.GetExcelSheet<ClassJob>().Where(j => j.RowId != 0 && !j.Name.IsEmpty).ToList();
 
         // The typed sheet has one member per class: it is read by column, the class then being a number.
         private readonly ExcelSheet<RawRow> categories = catalog.data.Excel.GetSheet<RawRow>(name: "ClassJobCategory");
 
-        public string Of(Quest quest)
+        public (string Detail, SourceLines Lines) Of(Quest quest)
         {
             var genre = quest.JournalGenre.RowId;
             if (!journalByGenre.TryGetValue(genre, out var journal))
@@ -499,25 +501,26 @@ public sealed partial class CollectableCatalog
                 classByCategory[category] = classJob = ClassJobs(quest);
 
             // "Archer Quests" already names the class.
-            if (journal.Contains(classJob, StringComparison.OrdinalIgnoreCase))
+            if (journal.Any(part => part.Contains(classJob, StringComparison.OrdinalIgnoreCase)))
                 classJob = string.Empty;
 
-            var parts = new[] { journal, classJob, Loc.QuestLevel(quest.ClassJobLevel[0]) };
-            return string.Join(" - ", parts.Where(part => part.Length > 0));
+            var level = Loc.QuestLevel(quest.ClassJobLevel[0]);
+            string[] parts = [.. journal, classJob.Length > 0 ? $"{classJob} - {level}" : level];
+            return (string.Join(" - ", parts), new SourceLines(string.Empty, 0, parts.Select(part => new SourceLine(string.Empty, part, string.Empty)).ToList()));
         }
 
-        /// <summary>"Amalj'aa Quests - Daily Quests": the category, then the genre unless the category already holds it.</summary>
-        private static string Journal(Quest quest)
+        /// <summary>"Amalj'aa Quests", "Daily Quests": the category, then the genre unless the category already holds it.</summary>
+        private static string[] Journal(Quest quest)
         {
             if (quest.JournalGenre.RowId == 0 || quest.JournalGenre.ValueNullable is not { } genre)
-                return string.Empty;
+                return [];
 
             var genreName = SourceFinder.Clean(genre.Name.ExtractText());
             var categoryName = SourceFinder.Clean(genre.JournalCategory.ValueNullable?.Name.ExtractText() ?? string.Empty);
             if (categoryName.Length == 0 || genreName.Length == 0)
-                return categoryName + genreName;
+                return categoryName.Length + genreName.Length == 0 ? [] : [categoryName + genreName];
 
-            return categoryName.Contains(genreName, StringComparison.OrdinalIgnoreCase) ? categoryName : $"{categoryName} - {genreName}";
+            return categoryName.Contains(genreName, StringComparison.OrdinalIgnoreCase) ? [categoryName] : [categoryName, genreName];
         }
 
         /// <summary>

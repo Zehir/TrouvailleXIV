@@ -2115,7 +2115,9 @@ public sealed class MainWindow : Window
         }
 
         // A whole collection with a Type column has one column more than its sections: a table of its own.
-        if (!ImGui.BeginTable($"##items{kind}{(hasTypes ? "Types" : string.Empty)}", columns, flags, Vector2.Zero, innerWidth))
+        // The quests have a name of their own too: the widths saved while their three lists were built,
+        // one of them off the screen wide, would keep Opens, Location and Where out of sight.
+        if (!ImGui.BeginTable($"##items{kind}{(hasTypes ? "Types" : string.Empty)}{(quests ? "Lists" : string.Empty)}", columns, flags, Vector2.Zero, innerWidth))
             return;
 
         var iconSize = 28 * IconScale;
@@ -4106,8 +4108,13 @@ public sealed class MainWindow : Window
         if (item.SourceLines is { } lines)
         {
             // The kind of voyage or of venture after the badge, as nothing can be hovered here, then every line on a line of its own.
-            Flow(ImGui.CalcTextSize(lines.Name).X, spacing);
-            ImGui.TextColored(Theme.TextMuted, lines.Name);
+            // The lines of a quest, which say where the journal files it, have no kind to name.
+            if (lines.Name.Length > 0)
+            {
+                Flow(ImGui.CalcTextSize(lines.Name).X, spacing);
+                ImGui.TextColored(Theme.TextMuted, lines.Name);
+            }
+
             DrawSourceLines(lines, interactive: false);
         }
         else if (item.SourceItems.Count > 0)
