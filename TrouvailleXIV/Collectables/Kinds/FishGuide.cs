@@ -28,7 +28,7 @@ public sealed partial class CollectableCatalog
 
         // The id is the row of the fish in its sheet. Spearfishing rows start at 20000, far above the
         // last fishing row, so the two sheets never give the same id.
-        void AddFish(uint id, uint itemId, bool spearfishing, int level, IEnumerable<Place> places, Func<ReadOnlySeString?> guideText)
+        void AddFish(uint id, uint itemId, bool spearfishing, int level, IEnumerable<Place> places, Func<ReadOnlySeString?> guideText, bool hours = false, bool weather = false)
         {
             if (items.GetRowOrDefault(itemId) is not { } item)
                 return;
@@ -41,6 +41,8 @@ public sealed partial class CollectableCatalog
 
             // What the guide says of the fish, or failing that what the item says.
             Describe(fish, guideText, () => item.Description);
+            fish.GatheredItemId = itemId;
+            (fish.HoursRestricted, fish.WeatherRestricted) = (hours, weather);
             fish.SourceType = SourceType.Other;
             fish.SourceDetail = Loc.FishCaught(spearfishing, level);
             fish.Places = places.Distinct().ToList();
@@ -76,11 +78,14 @@ public sealed partial class CollectableCatalog
         // The sheets also hold what a rod or a spear brings up without being a fish of the guide (maps,
         // quest items, ocean fishing spoils): those rows are not flagged as listed. The guide follows
         // the order of the rows.
+        // The marks the guide puts on a fish that bites at some hours or under some weathers only, by the row of the fish.
+        var notes = data.GetExcelSheet<FishingNoteInfo>();
         foreach (var row in data.GetExcelSheet<FishParameter>().Where(r => r.IsInLog && r.Item.RowId != 0))
         {
             AddFish(
                 row.RowId, row.Item.RowId, false, row.GatheringItemLevel.ValueNullable?.GatheringItemLevel ?? 0,
-                HolePlaces(row.FishingSpot.ValueNullable, row.Item.RowId), () => row.Text);
+                HolePlaces(row.FishingSpot.ValueNullable, row.Item.RowId), () => row.Text,
+                notes.GetRowOrDefault(row.RowId) is { TimeRestriction: 1 }, notes.GetRowOrDefault(row.RowId) is { WeatherRestriction: 1 });
         }
 
         // The column Lumina calls TerritoryType holds in fact a row of SpearfishingNotebook: the

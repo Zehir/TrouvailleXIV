@@ -104,6 +104,7 @@ public sealed partial class CollectableCatalog
 
             // The gathered item does not unlock the entry, so it is not the entry's item: the source
             // finder would take its shops and recipes for sources. Its patch is looked up here instead.
+            entry.GatheredItemId = item.RowId;
             entry.SourceType = SourceType.Other;
             entry.SourceDetail = string.Join(" - ", details);
             foreach (var range in patches)

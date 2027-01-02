@@ -194,6 +194,18 @@ public sealed class Collectable
     /// <summary>The item that unlocks this when used, 0 if there is none.</summary>
     public uint ItemId { get; set; }
 
+    /// <summary>
+    /// The item the entry is gathered as, for an item of the gathering log or a fish of the guide,
+    /// 0 for the others. Not <see cref="ItemId"/>: using the item unlocks nothing.
+    /// </summary>
+    public uint GatheredItemId { get; set; }
+
+    /// <summary>Fish guide only: the fish bites at some hours of Eorzea only, by the sheets, which do not say which.</summary>
+    public bool HoursRestricted { get; set; }
+
+    /// <summary>Fish guide only: the fish bites under some weathers only, by the sheets, which do not say which.</summary>
+    public bool WeatherRestricted { get; set; }
+
     /// <summary>True when the unlocking item can be sold on the market board.</summary>
     public bool Tradeable { get; set; }
 

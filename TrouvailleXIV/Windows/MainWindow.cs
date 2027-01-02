@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
 using System.Numerics;
 using System.Threading.Tasks;
@@ -36,7 +37,7 @@ public sealed class MainWindow : Window
 
     private enum Trade { Any, Tradeable, Untradeable }
 
-    private enum SortKey { Name, Owned, CardType, CardStars, LogEntry, Patch, Source, Tradeable, Where, DutyLoot, Contents, Location, Progress, Currency, Vendor, Rank, Allowance, Level, Duration, Id }
+    private enum SortKey { Name, Owned, CardType, CardStars, LogEntry, Patch, Source, Tradeable, Where, DutyLoot, Contents, Location, Progress, Currency, Vendor, Rank, Allowance, Level, Duration, Availability, Id }
 
     /// <summary>What the lists show for one collection, under the current search and filters.</summary>
     private sealed class Slice
@@ -165,6 +166,10 @@ public sealed class MainWindow : Window
 
     /// <summary>The <see cref="OrchestrionDurations.Revision"/> the rows were last sorted with.</summary>
     private int durationsSorted;
+
+    // What GatherBuddy last said when the rows were sorted on the availability, and when that was.
+    private int availabilitySorted;
+    private long availabilitySortedAt;
 
     // The item whose row was under the mouse on the last frame: its other rows are lit with it.
     private Collectable? hoveredEntry;
@@ -297,6 +302,8 @@ public sealed class MainWindow : Window
 
         if (dirty)
             Recompute(catalog);
+        else
+            SortOnAvailabilityAgain();
 
         DrawTopBar(catalog);
         Theme.Rule();
@@ -608,10 +615,43 @@ public sealed class MainWindow : Window
     private Slice Shown(CollectionKind kind)
         => selectedSection is { } section && section.Kind == kind && sectionSlices.TryGetValue(section, out var slice) ? slice : slices[kind];
 
+    /// <summary>
+    /// A sort on the availability does not hold: the windows open and end as time goes by, and
+    /// GatherBuddy is asked of a few items per frame. It is done again once a second, and as soon
+    /// as GatherBuddy says something else of an item.
+    /// </summary>
+    private void SortOnAvailabilityAgain()
+    {
+        if (sortKey != SortKey.Availability)
+            return;
+
+        if (availabilitySorted == GatherBuddy.Revision && Stopwatch.GetElapsedTime(availabilitySortedAt) < TimeSpan.FromSeconds(1))
+            return;
+
+        SortSelected();
+    }
+
+    /// <summary>
+    /// Where the availability sorts an entry: what can be gathered now first, the window that ends
+    /// the soonest ahead; then what comes up, the soonest ahead; then what can always be gathered,
+    /// which is most entries; then what nothing is known of.
+    /// </summary>
+    private static (int Rank, long At) AvailabilityRank(Collectable c, DateTimeOffset now)
+        => GatherBuddy.KnownUptime(c.GatheredItemId, now) switch
+        {
+            null => (3, 0),
+            { Always: true } => (2, 0),
+            { } open when open.OpenAt(now) => (0, open.End.UtcTicks),
+            { } coming => (1, coming.Start.UtcTicks),
+        };
+
     private void SortSelected()
     {
         if (selected is not { } kind || view != CollectionView.Table)
             return;
+
+        var now = DateTimeOffset.UtcNow;
+        (availabilitySorted, availabilitySortedAt) = (GatherBuddy.Revision, Stopwatch.GetTimestamp());
 
         Comparison<Collectable> compare = sortKey switch
         {
@@ -627,6 +667,7 @@ public sealed class MainWindow : Window
             SortKey.Where => (a, b) => QuestsLeft(a) != QuestsLeft(b) ? QuestsLeft(a).CompareTo(QuestsLeft(b)) : Loc.Comparer.Compare(a.SourceText, b.SourceText),
             SortKey.Level => (a, b) => a.Level.CompareTo(b.Level),
             SortKey.Duration => (a, b) => a.Duration.CompareTo(b.Duration),
+            SortKey.Availability => (a, b) => AvailabilityRank(a, now).CompareTo(AvailabilityRank(b, now)),
             SortKey.DutyLoot => (a, b) => a.DutyLoot.Count.CompareTo(b.DutyLoot.Count),
             SortKey.Contents => (a, b) => a.Contents.Count.CompareTo(b.Contents.Count),
             SortKey.Location => (a, b) => Loc.Comparer.Compare(PlaceSortText(a.Places), PlaceSortText(b.Places)),
@@ -1943,6 +1984,10 @@ public sealed class MainWindow : Window
         // The orchestrion rolls can be played: how long each lasts, after its button.
         var rolls = kind == CollectionKind.OrchestrionRolls;
 
+        // When an item can be gathered, which GatherBuddy alone knows: no column without it.
+        var hasAvailability = (kind is CollectionKind.FishGuide or CollectionKind.GatheringLog) && GatherBuddy.Available;
+        var now = DateTimeOffset.UtcNow;
+
         // A source that is the same on every row of the collection, whatever the filters, is not worth a column.
         // Neither is the one of a duty: its kind is already the icon of its row.
         var hasSource = !duties && kindsWithSources.Contains(kind);
@@ -1961,7 +2006,7 @@ public sealed class MainWindow : Window
 
         // The hunting log always has its Location column, as its last one. The others have it before Where.
         var hasLocation = !huntingLog && kindsWithPlaces.Contains(kind);
-        var columns = 5 + (alliedSocieties ? 1 : 0) + (hasAllowance ? 1 : 0) + (hasSource ? 1 : 0) + (cards ? 2 : 0) + (duties ? 2 : 0) + (coffers ? 2 : 0) + (huntingLog ? 1 : 0) + (rolls ? 1 : 0) + (hasTradeable ? 1 : 0) + (hasProgress ? 1 : 0) + (hasCurrency ? 1 : 0) + (hasLocation ? 1 : 0) + (hasVendors ? 1 : 0);
+        var columns = 5 + (alliedSocieties ? 1 : 0) + (hasAllowance ? 1 : 0) + (hasSource ? 1 : 0) + (cards ? 2 : 0) + (duties ? 2 : 0) + (coffers ? 2 : 0) + (huntingLog ? 1 : 0) + (rolls ? 1 : 0) + (hasAvailability ? 1 : 0) + (hasTradeable ? 1 : 0) + (hasProgress ? 1 : 0) + (hasCurrency ? 1 : 0) + (hasLocation ? 1 : 0) + (hasVendors ? 1 : 0);
 
         // One table per collection: they do not have the same columns.
         // When the window is too narrow for the columns, the table scrolls sideways rather than squeeze
@@ -2029,6 +2074,10 @@ public sealed class MainWindow : Window
 
         if (rolls)
             ImGui.TableSetupColumn($"{Loc.ColumnDuration}###duration", ImGuiTableColumnFlags.WidthFixed, 0f, (uint)SortKey.Duration);
+
+        // As wide as its longest text: the cells change as time goes by, and fill in as GatherBuddy answers.
+        if (hasAvailability)
+            ImGui.TableSetupColumn($"{Loc.ColumnAvailability}###availability", ImGuiTableColumnFlags.WidthFixed, ImGui.CalcTextSize(Loc.AvailableFor(new TimeSpan(23, 59, 0))).X, (uint)SortKey.Availability);
 
         if (hasSource)
             ImGui.TableSetupColumn($"{Loc.ColumnSource}###source", ImGuiTableColumnFlags.WidthFixed, 0f, (uint)SortKey.Source);
@@ -2120,6 +2169,14 @@ public sealed class MainWindow : Window
             }
         }
 
+        // GatherBuddy is asked of every row, on screen or not, a few per frame: a sort on the
+        // availability needs them all, and a window that ends is asked again.
+        if (hasAvailability)
+        {
+            foreach (var row in items)
+                GatherBuddy.UptimeOf(row.GatheredItemId, now);
+        }
+
         // Only the rows on screen are drawn. The clipper measures the first row and takes the others to be as tall.
         Collectable? hoveredNow = null;
         var clipper = ImGui.ImGuiListClipper();
@@ -2186,10 +2243,16 @@ public sealed class MainWindow : Window
                     ImGui.TextUnformatted(item.Name);
 
                     // An entry an item unlocks: its name opens the tooltip of that item. The icon keeps the one of the entry.
+                    // An item to gather, while GatherBuddy is loaded: the tooltip of the entry, which then lists its next windows.
                     if (item.ItemId != 0 && ImGui.IsItemHovered())
                     {
                         Fade(false);
                         ItemTooltip(item.ItemId);
+                    }
+                    else if (item.GatheredItemId != 0 && ImGui.IsItemHovered() && GatherBuddy.Available)
+                    {
+                        Fade(false);
+                        Tooltip(item);
                     }
                 }
 
@@ -2321,6 +2384,30 @@ public sealed class MainWindow : Window
                         ImGui.SameLine();
                         ImGui.SetCursorPosY(top + textOffset);
                         ImGui.TextUnformatted(Loc.Duration(item.Duration));
+                    }
+                }
+
+                if (hasAvailability)
+                {
+                    // Empty while GatherBuddy has not answered, and for an item it does not know.
+                    ImGui.TableNextColumn();
+                    if (GatherBuddy.UptimeOf(item.GatheredItemId, now) is { } uptime)
+                    {
+                        CentredOnIcon(textOffset);
+                        if (uptime.Always)
+                            ImGui.TextColored(Theme.TextMuted, Loc.AlwaysAvailable);
+                        else if (uptime.OpenAt(now))
+                            ImGui.TextColored(Theme.Good, Loc.AvailableFor(uptime.End - now));
+                        else
+                            ImGui.TextUnformatted(Loc.AvailableIn(uptime.Start - now));
+
+                        // What GatherBuddy says of the fish is why it is up or not: its hours, its weather.
+                        if (GatherBuddy.HasFishTooltip(item) && ImGui.IsItemHovered())
+                        {
+                            Fade(false);
+                            GatherBuddy.DrawFishTooltip(item.GatheredItemId);
+                            Fade(repeated);
+                        }
                     }
                 }
 
@@ -3578,6 +3665,40 @@ public sealed class MainWindow : Window
             Theme.Badge(Loc.QuestNotStarted, Theme.QuestNotStarted);
     }
 
+    /// <summary>
+    /// In the tooltip of an item to gather: what the sheets say limits a fish, then its next
+    /// windows as GatherBuddy gives them, one per line, in the time of the computer: "14:20 - 14:43",
+    /// then how long it stays open or how long until it opens. Nothing without GatherBuddy but
+    /// what the sheets say.
+    /// </summary>
+    private static void TooltipAvailability(Collectable item)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var windows = GatherBuddy.KnownUptimes(item.GatheredItemId, now).ToList();
+        if (windows.Count == 0 && !item.HoursRestricted && !item.WeatherRestricted)
+            return;
+
+        ImGui.Separator();
+        if (item.HoursRestricted || item.WeatherRestricted)
+            ImGui.TextColored(Theme.Warn, Loc.FishRestricted(item.HoursRestricted, item.WeatherRestricted));
+
+        foreach (var window in windows)
+        {
+            if (window.Always)
+            {
+                ImGui.TextColored(Theme.TextMuted, Loc.AlwaysAvailable);
+                break;
+            }
+
+            ImGui.TextUnformatted(Loc.TimeRange(window.Start, window.End));
+            ImGui.SameLine();
+            if (window.OpenAt(now))
+                ImGui.TextColored(Theme.Good, Loc.AvailableFor(window.End - now));
+            else
+                ImGui.TextColored(Theme.TextMuted, Loc.AvailableIn(window.Start - now));
+        }
+    }
+
     private static void Tooltip(Collectable item)
     {
         ImGui.BeginTooltip();
@@ -3630,6 +3751,9 @@ public sealed class MainWindow : Window
             ImGui.PopStyleColor();
             ImGui.PopTextWrapPos();
         }
+
+        if (item.GatheredItemId != 0)
+            TooltipAvailability(item);
 
         ImGui.Separator();
 

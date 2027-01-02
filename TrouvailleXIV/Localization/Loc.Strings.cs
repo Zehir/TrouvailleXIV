@@ -1,3 +1,4 @@
+using System;
 using LuminaSupplemental.Excel.Model;
 using TrouvailleXIV.Collectables;
 
@@ -66,6 +67,56 @@ public static partial class Loc
     public static string OpenInAllaganTools => T("Open in Allagan Tools", "Ouvrir dans Allagan Tools", "In Allagan Tools öffnen", "Allagan Toolsで開く");
     /// <summary>GatherBuddy marks the node on the map, teleports near it and puts the gear on.</summary>
     public static string GatherWithGatherBuddy => T("Gather with GatherBuddy", "Récolter avec GatherBuddy", "Mit GatherBuddy sammeln", "GatherBuddyで採集");
+
+    /// <summary>Column header: when the item can be gathered, by GatherBuddy.</summary>
+    public static string ColumnAvailability => T("Availability", "Disponibilité", "Verfügbarkeit", "出現時間");
+
+    /// <summary>An item that can be gathered now, and for how long still: "Available (12 min left)".</summary>
+    public static string AvailableFor(TimeSpan left) => T(
+        $"Available ({TimeLeft(left)} left)",
+        $"Disponible (encore {TimeLeft(left)})",
+        $"Verfügbar (noch {TimeLeft(left)})",
+        $"出現中（残り{TimeLeft(left)}）");
+
+    /// <summary>An item that cannot be gathered now, and how long until it can: "In 3 h 20".</summary>
+    public static string AvailableIn(TimeSpan wait) => T($"In {TimeLeft(wait)}", $"Dans {TimeLeft(wait)}", $"In {TimeLeft(wait)}", $"{TimeLeft(wait)}後");
+
+    /// <summary>An item that can be gathered at any time.</summary>
+    public static string AlwaysAvailable => T("Always available", "Toujours disponible", "Immer verfügbar", "常時");
+
+    /// <summary>In the tooltip of a fish: what limits when it bites, as the fish guide of the game marks it.</summary>
+    public static string FishRestricted(bool hours, bool weather) => hours && weather
+        ? T("Bites at certain hours and in certain weather", "Mord à certaines heures et par certains temps", "Beißt nur zu bestimmten Zeiten und bei bestimmtem Wetter", "時間・天候限定")
+        : hours
+            ? T("Bites at certain hours", "Mord à certaines heures", "Beißt nur zu bestimmten Zeiten", "時間限定")
+            : T("Bites in certain weather", "Mord par certains temps", "Beißt nur bei bestimmtem Wetter", "天候限定");
+
+    /// <summary>
+    /// A window of the real world, in the time of the computer: "14:20 - 14:43", with the day
+    /// before it when it is not today, "Sat 14:20 - 14:43".
+    /// </summary>
+    public static string TimeRange(DateTimeOffset start, DateTimeOffset end)
+    {
+        var (from, to) = (start.ToLocalTime(), end.ToLocalTime());
+        var day = from.Date == DateTimeOffset.Now.Date ? string.Empty : from.ToString("ddd ", Culture);
+        return $"{day}{from:HH:mm} - {to:HH:mm}";
+    }
+
+    /// <summary>A length of time of the real world, to the minute: "12 min", "3 h 20", "2 d 5 h".</summary>
+    private static string TimeLeft(TimeSpan span)
+    {
+        if (span < TimeSpan.FromMinutes(1))
+            return T("< 1 min", "< 1 min", "< 1 Min.", "1分未満");
+
+        var (days, hours, minutes) = ((int)span.TotalDays, span.Hours, span.Minutes);
+        if (days > 0)
+            return T($"{days} d {hours} h", $"{days} j {hours} h", $"{days} T. {hours} Std.", $"{days}日{hours}時間");
+
+        return hours > 0
+            ? T($"{hours} h {minutes:00}", $"{hours} h {minutes:00}", $"{hours} Std. {minutes:00}", $"{hours}時間{minutes:00}分")
+            : T($"{minutes} min", $"{minutes} min", $"{minutes} Min.", $"{minutes}分");
+    }
+
     public static string OpenVariantFinder => T("Open the V&C Dungeon Finder", "Ouvrir les donjons spéciaux", "Gewölbesuche öffnen", "特殊ダンジョン探索を開く");
 
     /// <summary>Writes a link to the unlocking item in the chat log, where only the player sees it.</summary>

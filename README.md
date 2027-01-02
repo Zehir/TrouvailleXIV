@@ -28,7 +28,7 @@ None of these is required. Each adds something when it is installed and loaded:
 | Plugin | What it adds |
 |---|---|
 | [Allagan Tools](https://github.com/Critical-Impact/InventoryTools) | "Open in Allagan Tools" in the context menu of an entry an item unlocks opens the window Allagan Tools has on that item. |
-| [GatherBuddy](https://github.com/Ottermandias/GatherBuddy) | "Gather with GatherBuddy" in the context menu of an item of the gathering log or of a fish of the fish guide sends the character to gather it. |
+| [GatherBuddy](https://github.com/Ottermandias/GatherBuddy) | "Gather with GatherBuddy" in the context menu of an item of the gathering log or of a fish of the fish guide sends the character to gather it. The gathering log and the fish guide get an Availability column, which says when each item can be gathered ("Available (12 min left)", "In 3 h 20") and sorts on it, the tooltip of an item lists its next windows, and the Availability cell of a fish opens the tooltip GatherBuddy has of it: its hours, its weather, its bait. |
 | [Orchestrion Plugin](https://github.com/perchbirdd/OrchestrionPlugin) | The player of the orchestrion rolls names the music the game is playing, and a click on that name goes to its roll in the list when it has one. |
 
 ## Credits
