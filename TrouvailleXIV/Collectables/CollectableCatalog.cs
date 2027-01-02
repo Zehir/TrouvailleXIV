@@ -188,6 +188,8 @@ public sealed partial class CollectableCatalog
                 c.Places = places;
         }
 
+        catalog.FindZones();
+
         catalog.KindsPresent = Kinds.Where(k => catalog.byKind[k].Count > 0).ToList();
         catalog.SourceTypesPresent = catalog.AllSources.Select(c => c.SourceType).Distinct()
             .OrderBy(s => s == SourceType.Unknown).ThenBy(Loc.Source, Loc.Comparer).ToList();

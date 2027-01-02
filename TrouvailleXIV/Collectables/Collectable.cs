@@ -245,6 +245,13 @@ public sealed class Collectable
     public IReadOnlyList<Place> Places { get; set; } = [];
 
     /// <summary>
+    /// The zones the source is found in, by name: those of its places, of its vendors and of its
+    /// own spot, and the places its duties happen in. What the Zone filter asks. Empty when
+    /// nothing places the source.
+    /// </summary>
+    public IReadOnlyList<string> Zones { get; set; } = [];
+
+    /// <summary>
     /// Where the vendors that take <see cref="Currency"/> stand, for what earns a currency of its
     /// own (an allied society). Empty when there is none.
     /// </summary>

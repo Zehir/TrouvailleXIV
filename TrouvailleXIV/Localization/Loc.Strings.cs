@@ -104,6 +104,25 @@ public static partial class Loc
 
     public static string ShowMissing => T("Missing", "Manquants", "Fehlend", "未修得");
 
+    /// <summary>The filter on where the character is: the zone, or the instance once in a duty.</summary>
+    public static string Here => T("Here", "Ici", "Hier", "ここ");
+
+    /// <summary>The same in the list of the Zone filter, with the name of that zone.</summary>
+    public static string HereNamed(string zone) => T($"Here: {zone}", $"Ici : {zone}", $"Hier: {zone}", $"ここ：{zone}");
+
+    public static string AllZones => T("All Zones", "Toutes les zones", "Alle Gebiete", "すべてのエリア");
+
+    /// <summary>The zone filter when it keeps several of them.</summary>
+    public static string ZoneCount(int count) => T($"Zones ({count})", $"Zones ({count})", $"Gebiete ({count})", $"エリア ({count})");
+
+    /// <summary>The first level of the tree of the Zone filter: the regions of the world, then the kinds of duty.</summary>
+    public static string ZoneGroupWorld => T("World", "Monde", "Welt", "フィールド");
+
+    public static string ZoneGroupInstances => T("Instances", "Instances", "Instanzen", "インスタンス");
+
+    /// <summary>The group of the zones the game files under no region and no kind of duty.</summary>
+    public static string ZoneGroupOther => T("Other", "Autres", "Sonstige", "その他");
+
     public static string Reset => T("Reset", "Réinitialiser", "Zurücksetzen", "リセット");
 
     public static string AllSources => T("All Sources", "Toutes les sources", "Alle Quellen", "すべての入手方法");

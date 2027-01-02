@@ -157,6 +157,21 @@ public sealed class MainWindow : Window
     // Search and filters. They apply to every list in the window.
     private string search = string.Empty;
     private Show show = Show.All;
+
+    /// <summary>The zones kept, by name, as <see cref="Collectable.Zones"/> names them. Empty: all of them.</summary>
+    private readonly HashSet<string> zones = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Whether the zone the character is in is kept too, whichever it is: it follows the character.</summary>
+    private bool here;
+
+    // Where the character is: the zone (TerritoryType row, 0 when logged out) and its name, the
+    // instance once in a duty.
+    private uint hereTerritory;
+    private string hereZone = string.Empty;
+
+    /// <summary>The groups of the Zone filter whose zones are unfolded, by name.</summary>
+    private readonly HashSet<string> unfoldedZoneGroups = [];
+
     /// <summary>The sources kept. Empty: all of them.</summary>
     private readonly HashSet<SourceType> sources = [];
     /// <summary>
@@ -208,7 +223,7 @@ public sealed class MainWindow : Window
     private int ExcludeCount => (excludePremium ? 1 : 0) + (excludeTimeLimited ? 1 : 0) + (excludeUnknown ? 1 : 0);
 
     private bool HasActiveFilters
-        => search.Length > 0 || show != Show.All || sources.Count > 0 || currencies.Count > 0 || expansions.Count > 0 || trade != Trade.Any || cardType != null || cardStars != 0 || ExcludeCount > 0;
+        => search.Length > 0 || show != Show.All || here || zones.Count > 0 || sources.Count > 0 || currencies.Count > 0 || expansions.Count > 0 || trade != Trade.Any || cardType != null || cardStars != 0 || ExcludeCount > 0;
 
     public override void PreDraw() => themeScope = Theme.Push();
 
@@ -236,6 +251,7 @@ public sealed class MainWindow : Window
 
         var catalog = loading.Result;
         RefreshOwned(catalog);
+        RefreshHere();
         if (dirty)
             Recompute(catalog);
 
@@ -351,8 +367,39 @@ public sealed class MainWindow : Window
         return icon;
     }
 
+    /// <summary>Follows the character from zone to zone: the lists change with it while the Here filter is on.</summary>
+    private void RefreshHere()
+    {
+        var territory = Plugin.ClientState.IsLoggedIn ? (uint)Plugin.ClientState.TerritoryType : 0u;
+        if (territory == hereTerritory)
+            return;
+
+        hereTerritory = territory;
+        hereZone = territory == 0 ? string.Empty
+            : Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.TerritoryType>().GetRowOrDefault(territory)?.PlaceName.ValueNullable?.Name.ExtractText() ?? string.Empty;
+        if (here)
+            dirty = true;
+    }
+
+    /// <summary>
+    /// Whether a source is found in one of the zones kept, the one the character is in among them
+    /// when Here is: a duty entered from a zone counts for it, as its entrance is its place.
+    /// </summary>
+    private bool InZones(Collectable c)
+    {
+        foreach (var zone in c.Zones)
+        {
+            if (zones.Contains(zone) || (here && string.Equals(zone, hereZone, StringComparison.OrdinalIgnoreCase)))
+                return true;
+        }
+
+        return false;
+    }
+
     private bool InScope(Collectable c)
     {
+        if ((here || zones.Count > 0) && !InZones(c))
+            return false;
         if (excludePremium && c.Premium)
             return false;
         if (excludeTimeLimited && c.TimeLimited)
@@ -484,6 +531,8 @@ public sealed class MainWindow : Window
     {
         search = string.Empty;
         show = Show.All;
+        here = false;
+        zones.Clear();
         sources.Clear();
         currencies.Clear();
         expansions.Clear();
@@ -513,6 +562,15 @@ public sealed class MainWindow : Window
         {
             show = (Show)showIndex;
             dirty = true;
+        }
+
+        // The zones come right after it, since the two go together: what is missing, here.
+        var zoneText = ZoneFilterText(catalog);
+        NextFilter(Theme.FilterComboWidth(zoneText));
+        if (Theme.BeginFilterCombo("##zone", zoneText, here || zones.Count > 0))
+        {
+            DrawZoneOptions(catalog);
+            ImGui.EndCombo();
         }
 
         var sourceText = SourceFilterText(catalog);
@@ -617,6 +675,131 @@ public sealed class MainWindow : Window
             NextFilter(ImGui.CalcTextSize(Loc.LogInHint).X);
             ImGui.AlignTextToFramePadding();
             ImGui.TextColored(Theme.Warn, Loc.LogInHint);
+        }
+    }
+
+    /// <summary>The text of the Zone filter: Here alone, the zone kept, the group when exactly its zones are, or how many.</summary>
+    private string ZoneFilterText(CollectableCatalog catalog)
+    {
+        if (zones.Count == 0)
+            return here ? Loc.Here : Loc.AllZones;
+        if (here)
+            return Loc.ZoneCount(zones.Count + 1);
+        if (zones.Count == 1)
+            return zones.First();
+
+        return NameOfKept(catalog.ZoneGroupsPresent) ?? Loc.ZoneCount(zones.Count);
+    }
+
+    /// <summary>The branch whose zones are exactly the ones kept, the highest in the tree, null when none is.</summary>
+    private string? NameOfKept(IReadOnlyList<ZoneGroup> groups)
+    {
+        foreach (var group in groups)
+        {
+            if (group.AllZones.Count == zones.Count && zones.IsSupersetOf(group.AllZones))
+                return group.Name;
+            if (NameOfKept(group.Groups) is { } name)
+                return name;
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// The entries of the Zone filter, check boxes all: Here, the zone the character is in, then a
+    /// tree of the zones under their region or their kind of duty. A group is an entry that ticks
+    /// all its zones at once, with a chevron before it that unfolds them. The list stays open.
+    /// </summary>
+    private void DrawZoneOptions(CollectableCatalog catalog)
+    {
+        var chevronWidth = ImGui.GetFontSize();
+
+        // The entries without a chevron line up with those that have one.
+        ImGui.Indent(chevronWidth);
+        if (Theme.FilterOption(Loc.AllZones, !here && zones.Count == 0, true, true) && (here || zones.Count > 0))
+        {
+            here = false;
+            zones.Clear();
+            dirty = true;
+        }
+
+        if (Theme.FilterOption(hereZone.Length > 0 ? Loc.HereNamed(hereZone) : Loc.Here, here, true, true))
+        {
+            here = !here;
+            dirty = true;
+        }
+
+        ImGui.Unindent(chevronWidth);
+        ImGui.Separator();
+
+        DrawZoneGroups(catalog.ZoneGroupsPresent, string.Empty);
+    }
+
+    /// <summary>
+    /// The branches of one level of the tree of the Zone filter, each followed, once unfolded, by
+    /// the branches under it then by its zones.
+    /// </summary>
+    /// <param name="path">The names of the branches above, which tell two branches of one name apart.</param>
+    private void DrawZoneGroups(IReadOnlyList<ZoneGroup> groups, string path)
+    {
+        var chevronWidth = ImGui.GetFontSize();
+        for (var index = 0; index < groups.Count; index++)
+        {
+            var group = groups[index];
+            var key = $"{path}/{group.Name}";
+            ImGui.PushID(index);
+            var unfolded = unfoldedZoneGroups.Contains(key);
+            var at = ImGui.GetCursorScreenPos();
+            if (ImGui.InvisibleButton("##fold", new Vector2(chevronWidth, ImGui.GetTextLineHeight())))
+            {
+                if (!unfoldedZoneGroups.Remove(key))
+                    unfoldedZoneGroups.Add(key);
+            }
+
+            var chevron = unfolded ? FontAwesomeIcon.ChevronDown : FontAwesomeIcon.ChevronRight;
+            Theme.DrawIcon(
+                ImGui.GetWindowDrawList(), new Vector2(MathF.Round(at.X + ((chevronWidth - Theme.IconWidth(chevron)) / 2)), at.Y),
+                chevron, ImGui.IsItemHovered() ? Theme.Text : Theme.TextFaint);
+            ImGui.SameLine(0, 0);
+
+            var kept = group.AllZones.Count(zones.Contains);
+            var all = kept == group.AllZones.Count;
+            if (Theme.FilterOption(group.Name, all, true, true, partial: kept > 0))
+            {
+                if (all)
+                    zones.ExceptWith(group.AllZones);
+                else
+                    zones.UnionWith(group.AllZones);
+                dirty = true;
+            }
+
+            if (unfolded)
+            {
+                // The chevron of a branch goes under the mark of the one above, the mark of a zone under its label.
+                ImGui.Indent(chevronWidth);
+                ImGui.PushID("groups");
+                DrawZoneGroups(group.Groups, key);
+                ImGui.PopID();
+
+                ImGui.Indent(Theme.FilterOptionIndent);
+                for (var i = 0; i < group.Zones.Count; i++)
+                {
+                    var zone = group.Zones[i];
+                    ImGui.PushID(i);
+                    if (Theme.FilterOption(zone, zones.Contains(zone), true, true))
+                    {
+                        if (!zones.Remove(zone))
+                            zones.Add(zone);
+                        dirty = true;
+                    }
+
+                    ImGui.PopID();
+                }
+
+                ImGui.Unindent(chevronWidth + Theme.FilterOptionIndent);
+            }
+
+            ImGui.PopID();
         }
     }
 
