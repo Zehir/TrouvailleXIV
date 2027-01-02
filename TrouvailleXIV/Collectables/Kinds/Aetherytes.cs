@@ -157,8 +157,8 @@ public sealed partial class CollectableCatalog
 
     /// <summary>
     /// The one place of an aetheryte. Its teleport button is there only while the character is
-    /// attuned to the aetheryte it leads to: the Teleporter plugin ignores, without a word, a
-    /// request for an aetheryte the Teleport window does not list.
+    /// attuned to the aetheryte it leads to: the game only teleports to an aetheryte the
+    /// Teleport window lists.
     /// </summary>
     private sealed class AttunedPlace(Place place, Collectable destination) : IReadOnlyList<Place>
     {

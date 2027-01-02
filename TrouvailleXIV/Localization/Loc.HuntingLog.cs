@@ -17,9 +17,17 @@ public static partial class Loc
         $"Teleport: {aetheryte}",
         $"{aetheryte}へテレポ");
 
-    public static string TeleporterNeeded => T(
-        "Teleporting needs the Teleporter plugin, installed and enabled.",
-        "La téléportation demande le plugin Teleporter, installé et activé.",
-        "Zum Teleportieren muss das Plugin Teleporter installiert und aktiviert sein.",
-        "テレポにはTeleporterプラグインの導入と有効化が必要です。");
+    /// <summary>Why a teleport was not made, when the game gives no reason of its own.</summary>
+    public static string TeleportUnavailable => T(
+        "Unable to teleport right now.",
+        "Téléportation impossible pour le moment.",
+        "Teleportieren ist im Moment nicht möglich.",
+        "現在はテレポできません。");
+
+    /// <summary>Why a teleport was not made: the Teleport window does not list the aetheryte.</summary>
+    public static string TeleportNotAttuned => T(
+        "You are not attuned to this aetheryte.",
+        "Vous n'êtes pas lié à cette éthérite.",
+        "Du bist nicht mit diesem Ätheryten verbunden.",
+        "このエーテライトとは交感していません。");
 }

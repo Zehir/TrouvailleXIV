@@ -233,11 +233,11 @@ internal static class PlaceBlock
             ShowOnMap(spot);
     }
 
-    /// <summary>Teleports to the aetheryte of the place, through the Teleporter plugin: says so when it is not there.</summary>
+    /// <summary>Teleports to the aetheryte of the place, and says why when the teleport cannot be made.</summary>
     public static void Teleport(Place place)
     {
-        if (!Teleporter.TryTeleport(place.AetheryteId))
-            Plugin.Notifications.AddNotification(new Notification { Content = Loc.TeleporterNeeded, Type = NotificationType.Warning });
+        if (Teleporter.TryTeleport(place.AetheryteId) is { } reason)
+            Plugin.Notifications.AddNotification(new Notification { Content = reason, Type = NotificationType.Warning });
     }
 
     /// <summary>Puts the flag of the map on the spot and opens the map on it.</summary>
