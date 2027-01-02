@@ -378,6 +378,8 @@ public static partial class Loc
 
     public static string Gil(string amount) => T($"{amount} gil", $"{amount} gils", $"{amount} Gil", $"{amount}ギル");
 
+    public static string WeeklyTournament => T("Weekly tournament", "Tournoi hebdomadaire", "Wöchentliches Turnier", "ウィークリートーナメント");
+
     public static string TripleTriadDuel => T("Triple Triad match", "Duel de Triple Triade", "Triple Triad-Partie", "トリプルトライアド対戦");
 
     public static string OnlineStore => T("Online Store", "Boutique en ligne", "Online Store", "オンラインストア");

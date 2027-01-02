@@ -125,6 +125,19 @@ public sealed partial class CollectableCatalog
         }
     }
 
+    /// <summary>Where an NPC stands (ENpcResident row), by the Level sheet: empty when the sheet does not place it.</summary>
+    internal IReadOnlyList<Place> NpcPlaces(uint npcId)
+    {
+        var aetherytes = new AetheryteFinder(data);
+        foreach (var level in data.GetExcelSheet<Level>())
+        {
+            if (level.Type == ENpcLevel && level.Object.RowId == npcId && NpcPlace(level, aetherytes) is { } place)
+                return [place];
+        }
+
+        return [];
+    }
+
     /// <summary>
     /// Most opponents have a proper name, which is kept as it is; a few are common nouns ("idle imperial").
     /// English capitalises their words like the game's nameplates do, the other languages only the first one.

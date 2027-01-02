@@ -739,6 +739,32 @@ internal static class ManualData
     };
 
     /// <summary>
+    /// The Triple Triad card packs (Item rows) the weekly tournaments of the Gold Saucer give, with
+    /// the tournament (TripleTriadCompetition row) each is the reward of: the packs of a tournament
+    /// go to the ranks under its first three. 0 for the pack every tournament gives for the points
+    /// scored in it. No sheet holds the rewards of a tournament.
+    /// </summary>
+    public static readonly Dictionary<uint, uint> TournamentCardPacks = new()
+    {
+        [10077] = 0, // Platinum Triad Card
+        [17690] = 1, // Bronze Tournament of Champions Card
+        [17691] = 1, // Silver Tournament of Champions Card
+        [17692] = 1, // Gold Tournament of Champions Card
+        [17693] = 2, // Bronze Spinner's Pull Card
+        [17694] = 2, // Silver Spinner's Pull Card
+        [17695] = 2, // Gold Spinner's Pull Card
+        [17696] = 3, // Bronze Durai Memorial Card
+        [17697] = 3, // Silver Durai Memorial Card
+        [17698] = 3, // Gold Durai Memorial Card
+        [17699] = 4, // Bronze Rowena Cup Classic Card
+        [17700] = 4, // Silver Rowena Cup Classic Card
+        [17701] = 4, // Gold Rowena Cup Classic Card
+    };
+
+    /// <summary>The NPC (ENpcResident row) the rewards of a weekly tournament are claimed from: the tournament recordkeeper of the Gold Saucer.</summary>
+    public const uint TournamentRecordkeeper = 1010479;
+
+    /// <summary>
     /// The NPC (ENpcResident row) that keeps the shops paid in a currency (Item row), for the
     /// shops neither the sheets nor the data set tie to an NPC: the shops of the Island Sanctuary
     /// are opened by a script the sheets do not describe. The seeds the produce producer sells

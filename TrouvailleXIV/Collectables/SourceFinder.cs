@@ -34,6 +34,9 @@ internal static class SourceFinder
     // The priority of a shop, whatever it sells for: two shops that take the same currency are one source.
     private const int ShopPriority = 30;
 
+    // The seal of the first grand company (Item row): the seals of the three follow the order of the GrandCompany sheet.
+    private const uint FirstCompanySeal = 20;
+
     // How many sources of one type an entry keeps: the others say little more, and each is a row of the table.
     private const int MaxSourcesOfType = 3;
 
@@ -305,6 +308,51 @@ internal static class SourceFinder
                     var price = cost > 0 ? new Price(Number(cost), gilName, gil?.Icon ?? 0, Loc.Gil(Number(cost)), gil != null ? GilItem : 0) : null;
                     SetItem(itemId, ShopPriority, seasonal ? SourceType.Event : SourceType.Purchase, price != null ? string.Empty : shop?.Name.ExtractText() ?? string.Empty, seasonal, price: price, places: ShopPlaces(shopItems.RowId));
                 }
+            }
+        });
+
+        CollectableCatalog.Section(log, "grand company shop sources", () =>
+        {
+            // The quartermaster of each company sells the same for its own seals: a source per company,
+            // as for any item sold for several currencies.
+            var companyShops = data.GetExcelSheet<GCShop>().Where(shop => shop.GrandCompany.RowId != 0).ToDictionary(shop => shop.GrandCompany.RowId, shop => shop.RowId);
+            var categories = data.GetExcelSheet<GCScripShopCategory>();
+            foreach (var shelf in data.GetSubrowExcelSheet<GCScripShopItem>())
+            {
+                var company = categories.GetRowOrDefault(shelf.RowId)?.GrandCompany.RowId ?? 0;
+                if (company == 0)
+                    continue;
+
+                foreach (var entry in shelf)
+                {
+                    var itemId = entry.Item.RowId;
+                    if (itemId == 0 || entry.CostGCSeals == 0 || !byItem.Contains(itemId))
+                        continue;
+
+                    var amount = Number(entry.CostGCSeals);
+                    var sealId = FirstCompanySeal + company - 1;
+                    var price = items.GetRowOrDefault(sealId) is { } seal && seal.Name.ExtractText() is { Length: > 0 } sealName
+                        ? new Price(amount, sealName, seal.Icon, $"{amount} {sealName}", sealId)
+                        : null;
+                    SetItem(itemId, ShopPriority, SourceType.Purchase, price != null ? string.Empty : amount, price: price,
+                        places: companyShops.TryGetValue(company, out var shop) ? ShopPlaces(shop) : null);
+                }
+            }
+        });
+
+        CollectableCatalog.Section(log, "tournament rewards", () =>
+        {
+            // No sheet holds what a weekly tournament of the Gold Saucer gives: its card packs are written by hand.
+            var competitions = data.GetExcelSheet<TripleTriadCompetition>();
+            IReadOnlyList<Place>? recordkeeper = null;
+            foreach (var (pack, competition) in ManualData.TournamentCardPacks)
+            {
+                if (!byItem.Contains(pack))
+                    continue;
+
+                var name = competition != 0 ? Loc.Capitalized(competitions.GetRowOrDefault(competition)?.Name.ExtractText() ?? string.Empty) : string.Empty;
+                SetItem(pack, 35, SourceType.GoldSaucer, name.Length > 0 ? $"{Loc.WeeklyTournament}: {name}" : Loc.WeeklyTournament,
+                    places: recordkeeper ??= catalog.NpcPlaces(ManualData.TournamentRecordkeeper));
             }
         });
 

@@ -232,6 +232,10 @@ An entry of `FishingLog` is owned once the log of the game has recorded the plac
 
 ## Places of a shop
 
+What the quartermaster of a grand company sells for seals (`GCScripShopItem`) is a Purchase source per company, as an item sold for several currencies is: its price in the seals of that company, and in `Places` the NPC that keeps the shop of the company (`GCShop`), found by `ShopLocator` as for any shop.
+
+A Triple Triad card pack a weekly tournament of the Gold Saucer gives (`TournamentCardPacks` in `ManualData.cs`) has a Gold Saucer source: Where names the tournament, "Weekly tournament: The Spinner's Pull", or "Weekly tournament" alone for the pack every tournament gives, and `Places` holds the tournament recordkeeper of the Gold Saucer (`TournamentRecordkeeper`).
+
 An entry a shop gives for an achievement at no cost (`AchievementUnlock` of a `SpecialShop` entry without a cost: the "Achievement Rewards" of a vendor) is an Achievement source: Where names the achievement, "A Beast in the Hand V", and `Places` holds the NPC that hands the reward over, as for any shop. An entry sold for a price once an achievement is earned stays a shop, with its price.
 
 When the source is a shop, `Places` holds where the NPCs that keep it stand, found by `ShopLocator`: up to three, each the zone, then the NPC and its map coordinates, with the closest aetheryte for the teleport button, or the one the zone is reached from when its map has none (Tuliyollal for the Occult Crescent). A shop neither the sheets nor the data set tie to an NPC is kept by the NPC written by hand for its currency (`CurrencyKeepers` in `ManualData.cs`): what is paid in cowries or in vegetal vouchers is at the horrendous hoarder of the Unnamed Island, which the sheets reach from Moraby Drydocks. It is empty when no NPC of the shop has a known position (most seasonal vendors, a few NPCs the data does not place). An item sold in several shops for the same currency shows the first one whose place is known; a shop that takes another currency is another row (see "Several sources").

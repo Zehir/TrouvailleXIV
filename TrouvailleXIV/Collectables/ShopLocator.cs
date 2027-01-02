@@ -46,7 +46,7 @@ public sealed partial class CollectableCatalog
             PlaceNpcs();
         }
 
-        /// <summary>The places of the NPCs that keep a GilShop or a SpecialShop, empty when none is known.</summary>
+        /// <summary>The places of the NPCs that keep a GilShop, a SpecialShop or the shop of a grand company (GCShop), empty when none is known.</summary>
         public IReadOnlyList<Place> Places(uint shopId)
         {
             if (placesByShop.TryGetValue(shopId, out var known))
@@ -96,6 +96,7 @@ public sealed partial class CollectableCatalog
             var groups = data.GetExcelSheet<InclusionShop>();
             var categories = data.GetExcelSheet<InclusionShopCategory>();
             var series = data.GetSubrowExcelSheet<InclusionShopSeries>();
+            var companyShops = data.GetExcelSheet<GCShop>();
 
             // The shops an event handler of an NPC leads to. The row ids of these sheets do not overlap.
             void Shops(uint handler, int depth, List<uint> found)
@@ -103,7 +104,7 @@ public sealed partial class CollectableCatalog
                 if (handler == 0 || depth > MaxDepth)
                     return;
 
-                if (gilShops.HasRow(handler) || specialShops.HasRow(handler))
+                if (gilShops.HasRow(handler) || specialShops.HasRow(handler) || companyShops.HasRow(handler))
                 {
                     found.Add(handler);
                 }
