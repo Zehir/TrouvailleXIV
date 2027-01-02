@@ -35,6 +35,78 @@ internal static class ManualData
     {
         [74] = RelicRebornQuests, // A Relic Reborn: the Chimera. The scripts only say so for the quest of the ninja
         [75] = RelicRebornQuests, // A Relic Reborn: the Hydra
+
+        [725] = [69372], // Memoria Misera (Extreme): The Bozja Incident, whose normal version is not a trial
+        [1010] = [70495], // The Cloud of Darkness (Chaotic): Dawntrail, the last quest of the story of 7.0
+
+        // The first savage raid of a tier: the quest that ends the normal tier, after which an NPC or
+        // an object unlocks the savage one. The raids after it have the quest of the first.
+        [256] = [68469], // Deltascape V1.0 (Savage): The Anomaly
+        [292] = [68571], // Sigmascape V1.0 (Savage): Test World of Ruin
+        [591] = [68693], // Alphascape V1.0 (Savage): To Kweh under Distant Skies
+        [654] = [68796], // Eden's Gate: Resurrection (Savage): The Next Piece of the Puzzle
+        [716] = [69328], // Eden's Verse: Fulmination (Savage): Life Finds a Way
+        [750] = [69515], // Eden's Promise: Umbra (Savage): Where I Belong
+        [809] = [70015], // Asphodelos: The First Circle (Savage): Who Wards the Warders?
+        [873] = [70176], // Abyssos: The Fifth Circle (Savage): Truth Imperfect
+        [937] = [70296], // Anabaseios: The Ninth Circle (Savage): Guided by the Past
+        [986] = [70501], // AAC Light-heavyweight M1 (Savage): The Neoteric Witch
+        [1020] = [70830], // AAC Cruiserweight M1 (Savage): The Lone Wolf
+        [1069] = [70976], // AAC Heavyweight M1 (Savage): Glory Incarnate
+    };
+
+    /// <summary>
+    /// The duty (ContentFinderCondition row) to clear before a duty opens, for the duties no quest
+    /// unlocks and the sheets tie to no other: the ultimate raids, each of which
+    /// opens once the last savage raid of the tier before it is cleared; the extreme and unreal
+    /// trials that are not fought where their normal trial is. The other extreme trials are paired
+    /// with their normal trial by the place they share, in <c>LoadDuties</c>.
+    /// </summary>
+    public static readonly Dictionary<uint, uint> DutyUnlockDuties = new()
+    {
+        [280] = 259, // The Unending Coil of Bahamut (Ultimate): Deltascape V4.0 (Savage)
+        [539] = 295, // The Weapon's Refrain (Ultimate): Sigmascape V4.0 (Savage)
+        [694] = 690, // The Epic of Alexander (Ultimate): Eden's Gate: Sepulture (Savage)
+        [788] = 801, // Dragonsong's Reprise (Ultimate): Asphodelos: The Fourth Circle (Savage)
+        [908] = 884, // The Omega Protocol (Ultimate): Abyssos: The Eighth Circle (Savage)
+        [1006] = 992, // Futures Rewritten (Ultimate): AAC Light-heavyweight M4 (Savage)
+        [1094] = 1075, // Dancing Mad (Ultimate): AAC Heavyweight M4 (Savage)
+
+        [278] = 239, // The Minstrel's Ballad: Shinryu's Domain: the Royal Menagerie
+        [693] = 687, // The Minstrel's Ballad: Hades's Elegy: the Dying Gasp
+        [1017] = 984, // The Minstrel's Ballad: Sphene's Burden: the Interphos
+        [1118] = 239, // Shinryu's Domain (Unreal): the Royal Menagerie, not the extreme trial it shares its place with
+    };
+
+    /// <summary>
+    /// The first raid of the tier of a raid (ContentFinderCondition rows), for the raids past the
+    /// first of a tier the sheets tie to no other: what unlocks the first raid of a tier, a quest or
+    /// an NPC, unlocks them all. The sheets name the first savage raid of a tier from the third
+    /// tier of Alexander on (InstanceContent.ReqInstance); this is for the tiers before. The
+    /// guildhests are one such tier: the quest that unlocks the first unlocks them all, each at its level.
+    /// </summary>
+    public static readonly Dictionary<uint, uint> DutyTierFirsts = new()
+    {
+        [94] = 93, [95] = 93, [96] = 93, [97] = 93, // The Binding Coil of Bahamut, turns 2 to 5
+        [99] = 98, [100] = 98, [101] = 98, // The Second Coil of Bahamut, turns 2 to 4
+        [104] = 103, [105] = 103, [106] = 103, // The Second Coil of Bahamut (Savage), turns 2 to 4
+        [108] = 107, [109] = 107, [110] = 107, // The Final Coil of Bahamut, turns 2 to 4
+        [117] = 116, [118] = 116, [119] = 116, // Alexander: Gordias (Savage), the Cuff, the Arm and the Burden of the Father
+        [148] = 147, [149] = 147, [150] = 147, // Alexander: Midas (Savage), the Cuff, the Arm and the Burden of the Son
+
+        // The guildhests past the first, Basic Training: Enemy Parties.
+        [43] = 42, [44] = 42, [45] = 42, [46] = 42, [47] = 42, [48] = 42, [49] = 42,
+        [50] = 42, [51] = 42, [52] = 42, [53] = 42, [54] = 42, [55] = 42,
+    };
+
+    /// <summary>
+    /// The object (EObj row) a talk script (CustomTalk row) is the one of, for the scripts that
+    /// name the duties they unlock and that no NPC has: the Magitek Terminal of Rhalgr's Reach,
+    /// which unlocks the savage raids of Omega. The sheets do not tie the object to its script.
+    /// </summary>
+    public static readonly Dictionary<uint, uint> TalkObjects = new()
+    {
+        [721320] = 2008488, // RegGyr3OmegaTerminal: the Magitek Terminal of Rhalgr's Reach
     };
 
     /// <summary>

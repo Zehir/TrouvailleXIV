@@ -2244,6 +2244,8 @@ public sealed class MainWindow : Window
         {
             if (item.SourceQuest is { } quest)
                 DrawQuestDetail(item, quest, interactive);
+            else if (item.UnlockDuty is { } previous)
+                DrawDutyDetail(previous, item.SourceDetail, interactive);
             else
                 ImGui.TextColored(Theme.TextMuted, item.SourceDetail);
         }
@@ -2434,7 +2436,8 @@ public sealed class MainWindow : Window
 
     /// <summary>What <see cref="DrawQuestDetail"/> adds to the width of the detail: the icon of the quest and the room around it.</summary>
     private static float QuestIconWidth(Collectable item)
-        => item.SourceQuest is { IconId: not 0 } ? CurrencyIconSize + (DetailGap * (item.SourceQuestAt > 0 ? 2 : 1)) : 0f;
+        => item.SourceQuest is { IconId: not 0 } ? CurrencyIconSize + (DetailGap * (item.SourceQuestAt > 0 ? 2 : 1))
+            : item.SourceQuest == null && item.UnlockDuty is { IconId: not 0 } ? CurrencyIconSize + DetailGap : 0f;
 
     /// <summary>Whether the quest is in the journal of the character: accepted, not completed yet.</summary>
     private static bool QuestInProgress(Collectable quest) => !quest.Owned && QuestJournal.Accepted(quest.QuestIds) != 0;
@@ -2469,6 +2472,41 @@ public sealed class MainWindow : Window
             Tooltip(quest);
             QuestContextMenuOnRightClick(quest);
         }
+    }
+
+    /// <summary>
+    /// A detail that names the duty to clear before another opens: the icon of its kind, then its
+    /// name in the color of its state, green once cleared, light blue while it can be entered, red
+    /// while it is locked. Hovering either opens the tooltip of that duty; where it can be clicked,
+    /// a click on the name opens the Duty Finder on it.
+    /// </summary>
+    private static void DrawDutyDetail(Collectable duty, string text, bool interactive)
+    {
+        var hovered = false;
+        if (duty.IconId != 0)
+        {
+            Icon(duty.IconId, CurrencyIconSize, Vector4.One);
+            hovered |= ImGui.IsItemHovered();
+            ImGui.SameLine(0, DetailGap);
+        }
+
+        var color = duty.Owned ? Theme.QuestCompleted : duty.DutyUnlocked ? Theme.QuestInProgress : Theme.QuestNotStarted;
+        ImGui.TextColored(color, interactive ? Truncated(text, ImGui.GetContentRegionAvail().X) : text);
+        var named = ImGui.IsItemHovered();
+        hovered |= named;
+        if (interactive && named && duty.FinderDuty != 0)
+        {
+            // Underlined under the mouse, as a link: the name can be clicked.
+            var min = ImGui.GetItemRectMin();
+            var max = ImGui.GetItemRectMax();
+            ImGui.GetWindowDrawList().AddLine(new Vector2(min.X, max.Y), max, Theme.U32(color));
+            ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+            if (ImGui.IsItemClicked())
+                OpenDutyFinder(duty);
+        }
+
+        if (interactive && hovered)
+            Tooltip(duty);
     }
 
     /// <summary>

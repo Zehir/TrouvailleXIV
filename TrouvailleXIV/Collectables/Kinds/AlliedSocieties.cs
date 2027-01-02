@@ -191,8 +191,18 @@ public sealed partial class CollectableCatalog
     /// coordinates, with the closest aetheryte. Null when the row is not an NPC on a known map.
     /// </summary>
     private Place? NpcPlace(Level level, AetheryteFinder aetherytes)
+        => level.Type == ENpcLevel
+            ? LevelPlace(level, data.GetExcelSheet<ENpcResident>().GetRowOrDefault(level.Object.RowId) is { } resident ? NpcName(resident.Singular.ExtractText(), resident.Pronoun) : string.Empty, aetherytes)
+            : null;
+
+    /// <summary>
+    /// The place of what the sheets give as a Level row, an NPC or an object, under the name given:
+    /// its zone, then its name and its map coordinates, with the closest aetheryte. Null when the
+    /// row is not on a known map.
+    /// </summary>
+    private static Place? LevelPlace(Level level, string name, AetheryteFinder aetherytes)
     {
-        if (level.Type != ENpcLevel || level.Territory.ValueNullable is not { } territory || (level.Map.ValueNullable ?? territory.Map.ValueNullable) is not { SizeFactor: not 0 } map)
+        if (level.Territory.ValueNullable is not { } territory || (level.Map.ValueNullable ?? territory.Map.ValueNullable) is not { SizeFactor: not 0 } map)
             return null;
 
         // The vertical axis of a map is the Z axis of the world.
@@ -201,7 +211,6 @@ public sealed partial class CollectableCatalog
         if (zone.Length == 0)
             zone = map.PlaceName.ValueNullable?.Name.ExtractText() ?? string.Empty;
 
-        var name = data.GetExcelSheet<ENpcResident>().GetRowOrDefault(level.Object.RowId) is { } resident ? NpcName(resident.Singular.ExtractText(), resident.Pronoun) : string.Empty;
         var coordinates = string.Create(CultureInfo.InvariantCulture, $"({x:0.0}, {y:0.0})");
         var detail = name.Length == 0 ? coordinates : $"{name} {coordinates}";
         if (zone.Length == 0)

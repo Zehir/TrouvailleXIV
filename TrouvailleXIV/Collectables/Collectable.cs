@@ -453,6 +453,12 @@ public sealed class Collectable
     public bool DutyUnlocked { get; set; }
 
     /// <summary>
+    /// The duty to clear before this one opens, which <see cref="SourceDetail"/> then names: for a
+    /// duty no quest unlocks. Null for the others.
+    /// </summary>
+    public Collectable? UnlockDuty { get; set; }
+
+    /// <summary>
     /// The collectables of the other kinds whose source is this duty. For a coffer, those it
     /// holds: the entries of <see cref="Contents"/>, each once.
     /// </summary>
