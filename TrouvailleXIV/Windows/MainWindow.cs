@@ -252,6 +252,15 @@ public sealed class MainWindow : Window
         configuration = plugin.Configuration;
         view = Enum.IsDefined(configuration.View) ? configuration.View : CollectionView.Icons;
 
+        // The minimal window, which takes the place of this one.
+        TitleBarButtons.Add(new TitleBarButton
+        {
+            Icon = FontAwesomeIcon.CompressAlt,
+            IconOffset = new Vector2(2, 1),
+            Click = _ => plugin.ShowMinimalUi(),
+            ShowTooltip = () => ImGui.SetTooltip(Loc.ViewMinimal),
+        });
+
         TitleBarButtons.Add(new TitleBarButton
         {
             Icon = FontAwesomeIcon.Cog,
@@ -296,34 +305,8 @@ public sealed class MainWindow : Window
     public override void Draw()
     {
         using var content = Theme.PushContent();
-
-        if (!loading.IsCompleted)
-        {
-            Theme.CenteredHint(Loc.Loading, FontAwesomeIcon.Hourglass);
+        if (Prepare() is not { } catalog)
             return;
-        }
-
-        if (loading.IsFaulted)
-        {
-            Theme.CenteredHint(Loc.LoadingFailed, FontAwesomeIcon.ExclamationTriangle);
-            return;
-        }
-
-        var catalog = loading.Result;
-        RefreshOwned(catalog);
-        RefreshHere();
-
-        // The durations of the rolls are read in the background: a sort on them is done again once they are there.
-        if (durationsSorted != OrchestrionDurations.Revision)
-        {
-            durationsSorted = OrchestrionDurations.Revision;
-            dirty |= sortKey == SortKey.Duration;
-        }
-
-        if (dirty)
-            Recompute(catalog);
-        else
-            SortOnAvailabilityAgain();
 
         DrawTopBar(catalog);
         Theme.Rule();
@@ -352,6 +335,131 @@ public sealed class MainWindow : Window
 
         ImGui.EndChild();
         DrawContextMenu();
+    }
+
+    /// <summary>
+    /// What a window does before it draws: the catalog once it is loaded, with what the character
+    /// owns read again and the lists made again when something changed. While there is no
+    /// catalog, it says why in the window, and gives null.
+    /// </summary>
+    private CollectableCatalog? Prepare()
+    {
+        if (!loading.IsCompleted)
+        {
+            Theme.CenteredHint(Loc.Loading, FontAwesomeIcon.Hourglass);
+            return null;
+        }
+
+        if (loading.IsFaulted)
+        {
+            Theme.CenteredHint(Loc.LoadingFailed, FontAwesomeIcon.ExclamationTriangle);
+            return null;
+        }
+
+        var catalog = loading.Result;
+        RestoreSession(catalog);
+        RefreshOwned(catalog);
+        RefreshHere();
+
+        // The durations of the rolls are read in the background: a sort on them is done again once they are there.
+        if (durationsSorted != OrchestrionDurations.Revision)
+        {
+            durationsSorted = OrchestrionDurations.Revision;
+            dirty |= sortKey == SortKey.Duration;
+        }
+
+        if (dirty)
+            Recompute(catalog);
+        else
+            SortOnAvailabilityAgain();
+
+        return catalog;
+    }
+
+    /// <summary>Whether the selection and the filters of the last session have been set again.</summary>
+    private bool sessionRestored;
+
+    /// <summary>The filters as the configuration last had them, as one text: saved again when they differ.</summary>
+    private string filtersSaved = string.Empty;
+
+    /// <summary>
+    /// Sets again, once the catalog is loaded, what was set when the plugin was last unloaded:
+    /// the collection and the section selected, then the filters. A collection, a section or a
+    /// card type the catalog no longer has is let go. The search is not kept.
+    /// </summary>
+    private void RestoreSession(CollectableCatalog catalog)
+    {
+        if (sessionRestored)
+            return;
+
+        sessionRestored = true;
+        dirty = true;
+        if (configuration.Selected is { } kind && catalog.KindsPresent.Contains(kind))
+        {
+            // A single section is not one the lists can be narrowed to: see Recompute.
+            var sections = catalog.SectionsOf(kind);
+            selected = kind;
+            selectedSection = sections.Count < 2 || configuration.SelectedSection is not { } id ? null : sections.FirstOrDefault(section => section.Id == id);
+        }
+
+        var saved = configuration.Filters;
+        show = Enum.IsDefined((Show)saved.Show) ? (Show)saved.Show : Show.All;
+        dutyShow = Enum.IsDefined((DutyShow)saved.DutyShow) ? (DutyShow)saved.DutyShow : DutyShow.All;
+        here = saved.Here;
+        zones.UnionWith(saved.Zones);
+        sources.UnionWith(saved.Sources.Where(Enum.IsDefined));
+        currencies.UnionWith(saved.Currencies);
+        expansions.UnionWith(saved.Expansions);
+        trade = Enum.IsDefined((Trade)saved.Trade) ? (Trade)saved.Trade : Trade.Any;
+        cardType = saved.CardType != null && catalog.CardTypesPresent.Contains(saved.CardType) ? saved.CardType : null;
+        cardStars = Math.Clamp(saved.CardStars, 0, 5);
+        foreach (var (typed, ids) in saved.Types)
+        {
+            if (typesKept.TryGetValue(typed, out var types))
+                types.UnionWith(catalog.SectionsOf(typed).Where(section => ids.Contains(section.Id)));
+        }
+
+        excludePremium = saved.ExcludePremium;
+        excludeTimeLimited = saved.ExcludeTimeLimited;
+        excludeLegacy = saved.ExcludeLegacy;
+        excludeUnknown = saved.ExcludeUnknown;
+        filtersSaved = System.Text.Json.JsonSerializer.Serialize(CurrentFilters());
+    }
+
+    /// <summary>The filters as they are set, in the form the configuration keeps them in, each list in order.</summary>
+    private SavedFilters CurrentFilters() => new()
+    {
+        Show = (int)show,
+        DutyShow = (int)dutyShow,
+        Here = here,
+        Zones = [.. zones.Order(StringComparer.Ordinal)],
+        Sources = [.. sources.Order()],
+        Currencies = [.. currencies.Order()],
+        Expansions = [.. expansions.Order()],
+        Trade = (int)trade,
+        CardType = cardType,
+        CardStars = cardStars,
+        Types = typesKept.Where(kept => kept.Value.Count > 0).OrderBy(kept => kept.Key).ToDictionary(kept => kept.Key, kept => kept.Value.Select(section => section.Id).Order().ToList()),
+        ExcludePremium = excludePremium,
+        ExcludeTimeLimited = excludeTimeLimited,
+        ExcludeLegacy = excludeLegacy,
+        ExcludeUnknown = excludeUnknown,
+    };
+
+    /// <summary>
+    /// Keeps the filters for the next session, when they are not the ones the configuration has.
+    /// Asked each time the lists are made again, which every change of a filter leads to.
+    /// </summary>
+    private void SaveFilters()
+    {
+        var current = CurrentFilters();
+        var text = System.Text.Json.JsonSerializer.Serialize(current);
+        if (text == filtersSaved)
+            return;
+
+        filtersSaved = text;
+        configuration.Filters = current;
+        configuration.Save();
     }
 
     // ---------------------------------------------------------------- data
@@ -593,6 +701,7 @@ public sealed class MainWindow : Window
     private void Recompute(CollectableCatalog catalog)
     {
         dirty = false;
+        SaveFilters();
 
         // A kind with no entry at all has no slice: nothing in the window shows it.
         kinds = catalog.KindsPresent;
@@ -1486,6 +1595,14 @@ public sealed class MainWindow : Window
         selectedSection = section;
         dirty = true;
 
+        // Kept from a session to the next: the minimal window opens on it.
+        if (configuration.Selected != kind || configuration.SelectedSection != section?.Id)
+        {
+            configuration.Selected = kind;
+            configuration.SelectedSection = section?.Id;
+            configuration.Save();
+        }
+
         // A collection with sections opens with them unfolded.
         if (kind is { } opened && sectionsByKind.ContainsKey(opened) && configuration.UnfoldedCollections.Add(opened))
             configuration.Save();
@@ -1871,6 +1988,8 @@ public sealed class MainWindow : Window
             return;
         }
 
+        // The table has columns for what the tooltip of an entry then leaves out.
+        fullTooltip = view != CollectionView.Table;
         switch (view)
         {
             case CollectionView.Icons:
@@ -2095,6 +2214,202 @@ public sealed class MainWindow : Window
         ImGui.SetCursorPos(new Vector2(origin.X, origin.Y + (rows * cell)));
         ImGui.Dummy(Vector2.One);
         ImGui.EndChild();
+    }
+
+    /// <summary>The title of the minimal window: the collection it shows, then how much of it is owned.</summary>
+    internal string MinimalTitle
+    {
+        get
+        {
+            if (selected is not { } kind || !loading.IsCompletedSuccessfully || !slices.ContainsKey(kind))
+                return "TrouvailleXIV";
+
+            var slice = Shown(kind);
+            var name = selectedSection is { } section && section.Kind == kind ? section.Name : Loc.Collection(kind);
+            return $"{name} - {slice.Owned}/{slice.Total}";
+        }
+    }
+
+    /// <summary>How wide the filters of the minimal window are, before scaling.</summary>
+    private const float MinimalFiltersWidth = 460;
+
+    /// <summary>
+    /// The filters of the minimal window, which has no room for them: a right click on its title
+    /// bar opens, under the mouse, the search and the filters of the top bar of the main window.
+    /// They are the same filters: what is set here is set there.
+    /// </summary>
+    private void DrawMinimalFilters(CollectableCatalog catalog)
+    {
+        // The title bar is the top of the window, as tall as a frame.
+        var top = ImGui.GetWindowPos().Y;
+        var mouse = ImGui.GetMousePos().Y;
+        if (ImGui.IsMouseReleased(ImGuiMouseButton.Right) && ImGui.IsWindowHovered() && mouse >= top && mouse < top + ImGui.GetFrameHeight())
+            ImGui.OpenPopup("##minimalFilters");
+
+        ImGui.SetNextWindowSize(new Vector2(Theme.Px(MinimalFiltersWidth), 0));
+        if (!ImGui.BeginPopup("##minimalFilters"))
+            return;
+
+        DrawCollectionPicker();
+        DrawTopBar(catalog);
+        ImGui.EndPopup();
+    }
+
+    /// <summary>
+    /// The collection the lists show, as a combo, for the minimal window, which has no sidebar:
+    /// the collections under the name of their group, each with its icon and its count, its
+    /// sections a step to the right under it. Picking one selects it as the sidebar does.
+    /// </summary>
+    private void DrawCollectionPicker()
+    {
+        var preview = selected is not { } shown ? Loc.MinimalNoCollection
+            : selectedSection is { } narrowed && narrowed.Kind == shown ? $"{Loc.Collection(shown)} - {narrowed.Name}" : Loc.Collection(shown);
+        ImGui.SetNextItemWidth(ImGui.GetContentRegionAvail().X);
+        if (!ImGui.BeginCombo("##collection", preview, ImGuiComboFlags.HeightLarge))
+            return;
+
+        var iconSize = ImGui.GetTextLineHeight();
+        var step = iconSize + ImGui.GetStyle().ItemInnerSpacing.X;
+
+        // A line: the icon, when it has one, the name, then the count, fainter.
+        bool Line(string id, uint iconId, string name, string count, bool current, float indent)
+        {
+            var at = ImGui.GetCursorPos();
+            var picked = ImGui.Selectable(id, current);
+            if (current && ImGui.IsWindowAppearing())
+                ImGui.SetScrollHereY();
+            var next = ImGui.GetCursorPos();
+            ImGui.SetCursorPos(new Vector2(at.X + indent, at.Y));
+            if (iconId != 0)
+            {
+                Icon(iconId, iconSize, Vector4.One);
+                ImGui.SameLine(0, ImGui.GetStyle().ItemInnerSpacing.X);
+            }
+
+            ImGui.TextUnformatted(name);
+            ImGui.SameLine();
+            ImGui.TextColored(Theme.TextFaint, count);
+            ImGui.SetCursorPos(next);
+            return picked;
+        }
+
+        foreach (var (group, members) in groups)
+        {
+            ImGui.TextColored(Theme.TextMuted, Loc.Group(group));
+            foreach (var kind in members)
+            {
+                var slice = slices[kind];
+                if (Line($"##pick{kind}", KindIcon(kind), Loc.Collection(kind), $"{slice.Owned}/{slice.Total}", selected == kind && selectedSection == null, 0f))
+                    Select(kind);
+
+                foreach (var section in sectionsByKind.GetValueOrDefault(kind) ?? [])
+                {
+                    var part = sectionSlices[section];
+                    if (Line($"##pick{kind}section{section.Id}", section.IconId, section.Name, $"{part.Owned}/{part.Total}", selectedSection == section, step))
+                        Select(kind, section);
+                }
+            }
+        }
+
+        ImGui.EndCombo();
+    }
+
+    // The rows of the table the minimal window last made its list from, and that list: one line per entry.
+    private List<Collectable>? minimalOf;
+    private List<Collectable> minimalRows = [];
+
+    /// <summary>
+    /// The content of the minimal window: the entries of the collection the main window is on,
+    /// under its filters and in the order of its table, one per line whatever its sources: a
+    /// small icon, dimmed when not owned, then the name. Everything else is in the tooltip of
+    /// the entry, which the whole line opens; a right click opens its menu.
+    /// </summary>
+    internal void DrawMinimal()
+    {
+        using var content = Theme.PushContent();
+        if (Prepare() is not { } catalog)
+            return;
+
+        // Before anything else: the filters are also what brings back a list they have emptied.
+        DrawMinimalFilters(catalog);
+
+        // Opened from the overview: there is no collection to list yet.
+        if (selected is not { } kind)
+        {
+            ImGui.PushTextWrapPos(0f);
+            ImGui.TextColored(Theme.TextMuted, Loc.MinimalNoCollectionHint);
+            ImGui.PopTextWrapPos();
+            return;
+        }
+
+        var slice = Shown(kind);
+        if (slice.Visible.Count == 0)
+        {
+            Theme.CenteredHint(Loc.NothingMatches, FontAwesomeIcon.Search);
+            return;
+        }
+
+        // The rows of an entry are one here: the first the sort put on top stands for it.
+        if (!ReferenceEquals(minimalOf, slice.Rows))
+        {
+            minimalOf = slice.Rows;
+            var seen = new HashSet<Collectable>(ReferenceEqualityComparer.Instance);
+            minimalRows = slice.Rows.Select(row => row.Entry).Where(seen.Add).ToList();
+        }
+
+        // No column here: the tooltip holds what the table has columns for.
+        fullTooltip = true;
+        var items = minimalRows;
+        var iconSize = MathF.Round(ImGui.GetTextLineHeight() + (4 * Scale));
+        var textOffset = (iconSize - ImGui.GetTextLineHeight()) / 2;
+        var gap = ImGui.GetStyle().ItemInnerSpacing.X;
+
+        // The tooltip is drawn once the lines are, out of their tighter spacing.
+        Collectable? hovered = null;
+        ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, new Vector2(ImGui.GetStyle().ItemSpacing.X, MathF.Round(2 * Scale)));
+        if (ImGui.BeginChild("##minimal", Vector2.Zero))
+        {
+            // Only the lines on screen are drawn.
+            var clipper = ImGui.ImGuiListClipper();
+            clipper.Begin(items.Count);
+            while (clipper.Step())
+            {
+                for (var index = clipper.DisplayStart; index < clipper.DisplayEnd; index++)
+                {
+                    var item = items[index];
+                    var at = ImGui.GetCursorPos();
+
+                    // The line itself is what the mouse is over: the icon and the name are drawn on it.
+                    ImGui.Selectable($"##line{index}", false, ImGuiSelectableFlags.None, new Vector2(0, iconSize));
+                    if (ImGui.IsItemHovered())
+                    {
+                        hovered = item;
+                        ContextMenuOnRightClick(item);
+                    }
+
+                    var next = ImGui.GetCursorPos();
+                    ImGui.SetCursorPos(at);
+                    Icon(item, iconSize, dimIfMissing: true);
+                    ImGui.SameLine(0, gap);
+                    ImGui.SetCursorPosY(at.Y + textOffset);
+                    var name = Truncated(item.Name, ImGui.GetContentRegionAvail().X);
+                    if (item.QuestId != 0)
+                        QuestName(item, name, interactive: false);
+                    else
+                        ImGui.TextColored(item.Owned ? Theme.Text : Theme.TextMuted, name);
+                    ImGui.SetCursorPos(next);
+                }
+            }
+
+            clipper.End();
+            clipper.Destroy();
+        }
+
+        ImGui.EndChild();
+        ImGui.PopStyleVar();
+        if (hovered != null)
+            Tooltip(hovered);
+        DrawContextMenu();
     }
 
     // The least the last column of the table, the one that stretches, is worth, before scaling.
@@ -4172,6 +4487,12 @@ public sealed class MainWindow : Window
             if (item.Points > 0)
                 Attribute(Loc.AchievementPoints(item.Points), Theme.TextMuted);
         }
+        if (fullTooltip && TypedKinds.Contains(item.Kind))
+        {
+            foreach (var type in item.AllSections)
+                Attribute(type.Name, Theme.TextMuted);
+        }
+
         if (item.LogEntry.Length > 0)
             Attribute(item.LogEntry, Theme.TextMuted);
         if (item.Duration > 0)
@@ -4208,7 +4529,12 @@ public sealed class MainWindow : Window
             TooltipSource(source);
         }
 
-        if (item.DutyLoot.Count > 0)
+        // Where the table is not there to show them: what its other columns hold. All a coffer
+        // holds then stands for the collectables among it.
+        if (fullTooltip)
+            TooltipColumns(item.Entry);
+
+        if (item.DutyLoot.Count > 0 && !(fullTooltip && item.Kind == CollectionKind.Coffers))
             DutyLootList(item.DutyLoot);
 
         // What a quest asks for, gives and opens, and what an achievement gives: the grid has this tooltip alone to show them.
@@ -4219,6 +4545,121 @@ public sealed class MainWindow : Window
             TooltipImage(item.ImageId);
 
         ImGui.EndTooltip();
+    }
+
+    /// <summary>Whether the tooltip of an entry also holds what the table has columns for: in the views without those columns.</summary>
+    private static bool fullTooltip;
+
+    /// <summary>The most lines a list of <see cref="TooltipColumns"/> shows before it is cut short.</summary>
+    private const int TooltipColumnLines = 20;
+
+    /// <summary>
+    /// In the tooltip, in the views without the columns of the table: what those columns hold
+    /// that the tooltip otherwise leaves out. What the entry still allows before the next reset
+    /// and the currency held, the vendors, the quests to complete rank by rank, all a coffer
+    /// holds. A long list is cut short, and says how many lines are left.
+    /// </summary>
+    private static void TooltipColumns(Collectable item)
+    {
+        void Heading(string text)
+        {
+            ImGui.Separator();
+            ImGui.TextColored(Theme.TextMuted, text);
+        }
+
+        void More(int count)
+        {
+            if (count > TooltipColumnLines)
+                ImGui.TextColored(Theme.TextFaint, Loc.QuestMore(count - TooltipColumnLines));
+        }
+
+        ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, new Vector2(ImGui.GetStyle().ItemSpacing.X, LineGap));
+        var left = AllowanceLeft(item);
+        if (left >= 0 || item.Currency != null)
+            ImGui.Separator();
+
+        if (left >= 0)
+        {
+            ImGui.TextColored(Theme.TextMuted, Loc.ColumnQuota);
+            ImGui.SameLine();
+            ImGui.TextColored(left > 0 ? Theme.Good : Theme.TextMuted, $"{left} / {item.AllowanceGoal}");
+        }
+
+        if (item.Currency is { } currency)
+        {
+            // Nothing can be hovered here: the name an icon would give on hover is written out.
+            ImGui.TextColored(Theme.TextMuted, Loc.ColumnCurrency);
+            ImGui.SameLine();
+            if (currency.IconId == 0)
+            {
+                ImGui.TextUnformatted(currency.Text);
+            }
+            else
+            {
+                ImGui.TextUnformatted(currency.Amount);
+                ImGui.SameLine(0, DetailGap);
+                Icon(currency.IconId, CurrencyIconSize, Vector4.One);
+                ImGui.SameLine(0, DetailGap);
+                ImGui.TextUnformatted(currency.Currency);
+            }
+        }
+
+        if (item.Vendors.Count > 0)
+        {
+            Heading(Loc.ColumnVendor);
+            foreach (var place in item.Vendors)
+                PlaceBlock.Draw(place, string.Empty, interactive: false);
+        }
+
+        if (item.QuestSteps.Count > 0)
+        {
+            Heading(Loc.Collection(CollectionKind.Quests));
+            var numberWidth = QuestRankWidth(item);
+            var shown = 0;
+            foreach (var step in item.QuestSteps)
+            {
+                var numbered = false;
+                foreach (var quest in step.Quests)
+                {
+                    if (shown++ >= TooltipColumnLines)
+                        continue;
+
+                    // The number of the rank, before the first of its quests only, as in the cell.
+                    var start = ImGui.GetCursorPosX();
+                    if (!numbered)
+                    {
+                        numbered = true;
+                        var number = step.Rank.ToString();
+                        ImGui.SetCursorPosX(start + numberWidth - ImGui.CalcTextSize(number).X);
+                        ImGui.TextColored(Theme.TextFaint, number);
+                        ImGui.SameLine(0, 0);
+                    }
+
+                    ImGui.SetCursorPosX(start + numberWidth + DetailGap);
+                    if (quest.IconId is var icon and not 0)
+                    {
+                        Icon(icon, CurrencyIconSize, Vector4.One);
+                        ImGui.SameLine(0, 0);
+                    }
+
+                    ImGui.SetCursorPosX(start + numberWidth + DetailGap + CurrencyIconSize + DetailGap);
+                    QuestName(quest, quest.Name, interactive: false);
+                }
+            }
+
+            More(shown);
+        }
+
+        if (item.Kind == CollectionKind.Coffers && item.Contents.Count > 0)
+        {
+            Heading(item.DutyLoot.Count > 0 ? Loc.DutyLoot(item.DutyLoot.Count(c => c.Owned), item.DutyLoot.Count) : Loc.ColumnContents);
+            var leadWidth = ContentsLeadWidth(item);
+            foreach (var held in item.Contents.Take(TooltipColumnLines))
+                DrawContentsLine(item, held, leadWidth, interactive: false);
+            More(item.Contents.Count);
+        }
+
+        ImGui.PopStyleVar();
     }
 
     /// <summary>

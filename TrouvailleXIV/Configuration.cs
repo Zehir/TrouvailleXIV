@@ -11,6 +11,49 @@ public enum CollectionView { Icons, Table }
 /// <summary>How a currency is shown in a price: its icon, its name, or the icon then the name.</summary>
 public enum CurrencyDisplay { Icon, Name, Both }
 
+/// <summary>
+/// The filters of the main window, as they were last set, set again when the plugin loads. The
+/// search is not among them. What the window keeps as its own types is kept here by number.
+/// </summary>
+[Serializable]
+public class SavedFilters
+{
+    /// <summary>All, owned or missing, and what that is for the duties: the two go together.</summary>
+    public int Show { get; set; }
+
+    public int DutyShow { get; set; }
+
+    /// <summary>Whether the zone the character is in is kept, whichever it is.</summary>
+    public bool Here { get; set; }
+
+    /// <summary>The zones kept, by name, in the language of the game.</summary>
+    public List<string> Zones { get; set; } = [];
+
+    public List<SourceType> Sources { get; set; } = [];
+
+    /// <summary>The currencies kept, as the item of each.</summary>
+    public List<uint> Currencies { get; set; } = [];
+
+    public List<int> Expansions { get; set; } = [];
+
+    public int Trade { get; set; }
+
+    public string? CardType { get; set; }
+
+    public int CardStars { get; set; }
+
+    /// <summary>The sections the Type filter of a collection keeps, by their id.</summary>
+    public Dictionary<CollectionKind, List<uint>> Types { get; set; } = [];
+
+    public bool ExcludePremium { get; set; }
+
+    public bool ExcludeTimeLimited { get; set; }
+
+    public bool ExcludeLegacy { get; set; }
+
+    public bool ExcludeUnknown { get; set; }
+}
+
 [Serializable]
 public class Configuration : IPluginConfiguration
 {
@@ -18,6 +61,18 @@ public class Configuration : IPluginConfiguration
 
     /// <summary>The view last chosen in the main window, restored when the plugin loads.</summary>
     public CollectionView View { get; set; } = CollectionView.Icons;
+
+    /// <summary>Whether the window used last is the minimal one: the one the command opens again.</summary>
+    public bool Minimal { get; set; }
+
+    /// <summary>The collection selected in the main window, null for the overview, selected again when the plugin loads.</summary>
+    public CollectionKind? Selected { get; set; }
+
+    /// <summary>The section of <see cref="Selected"/> the lists are narrowed to, by its id, null for the whole collection.</summary>
+    public uint? SelectedSection { get; set; }
+
+    /// <summary>The filters last set in the main window, set again when the plugin loads.</summary>
+    public SavedFilters Filters { get; set; } = new();
 
     /// <summary>How the currency of a price is shown. The icon alone gives the name when hovered.</summary>
     public CurrencyDisplay CurrencyDisplay { get; set; } = CurrencyDisplay.Both;

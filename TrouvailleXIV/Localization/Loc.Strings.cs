@@ -300,6 +300,14 @@ public static partial class Loc
 
     public static string ViewTable => T("Table", "Tableau", "Tabelle", "一覧");
 
+    public static string ViewMinimal => T("Minimal window: a small list to keep on the side of the screen", "Fenêtre minimale : une petite liste à garder sur le côté de l'écran", "Minimalfenster: eine kleine Liste für den Bildschirmrand", "ミニウィンドウ：画面の端に置ける小さなリスト");
+
+    public static string MinimalNoCollection => T("Pick a collection", "Choisissez une collection", "Sammlung wählen", "コレクションを選択");
+
+    public static string MinimalNoCollectionHint => T("Right-click the title bar to pick a collection.", "Clic droit sur la barre de titre pour choisir une collection.", "Rechtsklick auf die Titelleiste, um eine Sammlung zu wählen.", "タイトルバーを右クリックしてコレクションを選択してください。");
+
+    public static string BackToMainWindow => T("Back to the main window\nRight-click the title bar for the collection and the filters", "Revenir à la fenêtre principale\nClic droit sur la barre de titre pour la collection et les filtres", "Zurück zum Hauptfenster\nRechtsklick auf die Titelleiste für Sammlung und Filter", "メインウィンドウに戻る\nタイトルバーを右クリックでコレクションとフィルター");
+
 
     public static string NothingMatches => T(
         "Nothing matches the search and filters.",

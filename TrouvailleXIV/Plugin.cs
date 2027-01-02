@@ -31,6 +31,7 @@ public sealed class Plugin : IDalamudPlugin
 
     private readonly WindowSystem windowSystem = new("TrouvailleXIV");
     private readonly MainWindow mainWindow;
+    private readonly MinimalWindow minimalWindow;
     private readonly ConfigWindow configWindow;
 
     public Plugin()
@@ -43,8 +44,10 @@ public sealed class Plugin : IDalamudPlugin
         Theme.Initialize(PluginInterface.UiBuilder);
 
         mainWindow = new MainWindow(this);
+        minimalWindow = new MinimalWindow(this, mainWindow);
         configWindow = new ConfigWindow(this);
         windowSystem.AddWindow(mainWindow);
+        windowSystem.AddWindow(minimalWindow);
         windowSystem.AddWindow(configWindow);
 
         CommandManager.AddHandler(CommandName, new CommandInfo(OnCommand)
@@ -72,9 +75,53 @@ public sealed class Plugin : IDalamudPlugin
         Theme.Dispose();
     }
 
-    public void ToggleMainUi() => mainWindow.Toggle();
+    /// <summary>
+    /// What the command and the button of the plugin installer do: closes the window that is open,
+    /// the main one or the minimal one, else opens the one that was used last.
+    /// </summary>
+    public void ToggleMainUi()
+    {
+        if (mainWindow.IsOpen || minimalWindow.IsOpen)
+        {
+            mainWindow.IsOpen = false;
+            minimalWindow.IsOpen = false;
+        }
+        else if (Configuration.Minimal)
+        {
+            minimalWindow.IsOpen = true;
+        }
+        else
+        {
+            mainWindow.IsOpen = true;
+        }
+    }
 
     public void ToggleConfigUi() => configWindow.Toggle();
+
+    /// <summary>Trades the main window for the minimal one, which shows the collection it was on.</summary>
+    public void ShowMinimalUi()
+    {
+        mainWindow.IsOpen = false;
+        minimalWindow.IsOpen = true;
+        RememberMinimal(true);
+    }
+
+    /// <summary>Trades the minimal window for the main one.</summary>
+    public void ShowMainUi()
+    {
+        minimalWindow.IsOpen = false;
+        mainWindow.IsOpen = true;
+        RememberMinimal(false);
+    }
+
+    private void RememberMinimal(bool minimal)
+    {
+        if (Configuration.Minimal == minimal)
+            return;
+
+        Configuration.Minimal = minimal;
+        Configuration.Save();
+    }
 
     private void OnCommand(string command, string args) => ToggleMainUi();
 }

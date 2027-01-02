@@ -413,3 +413,18 @@ A right click on a currency, in a price or in the Currency column, opens the men
 ## Other views
 
 The grid view (`DrawIcons`) has no columns: it shows icons only, one per entry whatever its sources. The tooltip of an entry lists every one of them. The player of the orchestrion rolls is in the header, which both views share.
+
+The minimal window (`MinimalWindow`, its content by `DrawMinimal` in `MainWindow.cs`) is a window of its own, small, to keep on the side of the screen: a button of the title bar of the main window, before the one of the settings, closes the main window and opens it, and the button of its own title bar does the reverse. Opened from the overview, it asks for a collection to be picked. The collection and the section selected are kept from a session to the next (`Selected`, `SelectedSection` of the configuration), for both windows, and so are the filters of the top bar (`Filters`), but not the search. The `/trouvaille` command closes the window that is open, else opens the one of the two used last (`Minimal` of the configuration, kept from a session to the next). It opens against the right edge of the screen the first time, then where it was left. It shows the collection, or the section, the main window is on, under its filters, in the order of its table: its title is the name of the collection and its count, "Mounts - 120/300", and its content one line per entry whatever its sources: a small icon, dimmed when not owned, then the name, fainter when not owned, in the color of its state for a quest, cut when too long. Nothing else: no header, no sort of its own. A right click on its title bar opens a popup (`DrawMinimalFilters`): a combo that picks the collection or one of its sections (`DrawCollectionPicker`: the collections under their group, each with its icon and its count), then the search and the filters of the top bar of the main window. They are the same selection and the same filters, set for both windows. The whole line opens the tooltip of the entry, and a right click its context menu, which has every action of the cells.
+
+In the grid and in the minimal window, which have no columns, the tooltip of an entry holds what the columns of the table hold and the tooltip otherwise leaves out (`fullTooltip`, `TooltipColumns`):
+
+| Column | In the tooltip |
+|---|---|
+| Type (`FishGuide`, `GatheringLog`) | A badge per section of the entry, after the patch |
+| Allowance | "Allowance 2 / 3", under the sources |
+| Currency | The amount held, the icon of the currency and its name, whatever the Currencies setting |
+| Vendor | Every vendor, as a place block, under the Vendor header |
+| Where, for the quests rank by rank (`QuestSteps`) | Every quest, with the number of its rank, its icon and its name colored by its state |
+| Contents (`Coffers`) | Every item the coffer holds, with its odds, in place of the list of its collectables alone, under the count of those owned |
+
+A list is cut after 20 lines (`TooltipColumnLines`), and says how many are left. The tooltips of the table view stay as they were.
