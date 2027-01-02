@@ -194,6 +194,7 @@ public sealed partial class CollectableCatalog
                 c.Places = places;
         }
 
+        catalog.PlaceAchievements(entrances);
         catalog.FindZones();
 
         catalog.KindsPresent = Kinds.Where(k => catalog.byKind[k].Count > 0).ToList();

@@ -10,6 +10,19 @@ public sealed partial class CollectableCatalog
     /// <summary>The AchievementKind row of the achievements of the first version of the game, which can no longer be earned.</summary>
     private const uint LegacyAchievementKind = 13;
 
+    // What an achievement asks for (Type of the Achievement sheet), for those it places: its Key,
+    // and its Data for the quests, name what to do.
+    private const byte QuestsAchievement = 6;
+    private const byte MapAchievement = 8;
+    private const byte AnyQuestAchievement = 9;
+    private const byte DutyAchievement = 14;
+    private const byte SocietyAchievement = 15;
+    private const byte AetherCurrentsAchievement = 20;
+    private const byte RelicAchievement = 24;
+
+    /// <summary>The achievements and their rows, kept until the places of the other collections are known.</summary>
+    private readonly List<(Collectable Achievement, Achievement Row)> achievementRows = [];
+
     /// <summary>
     /// The achievements, in the order of the Achievements window of the game: its tabs (the
     /// AchievementKind sheet: "Battle", "Character"...), the categories of each tab, then the
@@ -72,6 +85,7 @@ public sealed partial class CollectableCatalog
 
             achievement.Section = tab;
             achievement.AchievementId = row.RowId;
+            achievementRows.Add((achievement, row));
             achievement.Points = row.Points;
             achievement.SourceType = SourceType.Achievement;
 
@@ -111,6 +125,75 @@ public sealed partial class CollectableCatalog
                 achievement.Contents = given;
             }
         });
+    }
+
+    /// <summary>
+    /// Where an achievement is earned, for those the sheet ties to something that has a place: the
+    /// NPCs that give the quests to complete, the zone to visit or to find every aether current
+    /// of, the entrance of the duty to clear or to visit, the quest giver of the allied society.
+    /// Most achievements count something done anywhere, and have no place.
+    ///
+    /// It comes after the entrances of the duties are known: a duty has its place by then.
+    /// </summary>
+    private void PlaceAchievements(DutyLocator entrances)
+    {
+        var aetherytes = new AetheryteFinder(data);
+        var maps = data.GetExcelSheet<Map>();
+        var currentZones = data.GetExcelSheet<AetherCurrentCompFlgSet>();
+        var finderDuties = data.GetExcelSheet<ContentFinderCondition>().Where(duty => duty.ContentLinkType == InstanceContentLink).ToList();
+        var dutyOfInstance = finderDuties.ToLookup(duty => duty.Content.RowId, duty => duty.RowId);
+        var dutiesOfTerritory = finderDuties.Where(duty => duty.TerritoryType.RowId != 0).ToLookup(duty => duty.TerritoryType.RowId, duty => duty.RowId);
+        var dutyEntries = Of(CollectionKind.Duties).ToDictionary(duty => duty.Id);
+        var societies = Of(CollectionKind.AlliedSocieties).ToDictionary(society => society.Id);
+
+        // The place the Duties collection has of the duty, the NPC that unlocks it included, else its entrance.
+        IEnumerable<Place> DutyPlaces(IEnumerable<uint> duties)
+        {
+            foreach (var duty in duties)
+            {
+                if (dutyEntries.TryGetValue(duty, out var entry) && entry.Places.Count > 0)
+                    return entry.Places;
+                if (entrances.Place(duty) is { } entrance)
+                    return [entrance];
+            }
+
+            return [];
+        }
+
+        // The map of a duty is visited inside it: its entrance. Any other is the zone, or the name of the map alone.
+        IEnumerable<Place> MapPlaces(uint mapId)
+        {
+            if (maps.GetRowOrDefault(mapId) is not { } map)
+                return [];
+            if (map.TerritoryType.ValueNullable is not { } territory)
+                return NamedPlace(map.PlaceName.ValueNullable?.Name.ExtractText());
+            if (DutyPlaces(dutiesOfTerritory[territory.RowId]).ToList() is { Count: > 0 } entrance)
+                return entrance;
+
+            return ZoneOf(territory, aetherytes) is { Name.Length: > 0 } zone ? [zone] : NamedPlace(map.PlaceName.ValueNullable?.Name.ExtractText());
+        }
+
+        static IEnumerable<Place> NamedPlace(string? name) => name is { Length: > 0 } ? [new Place(name, string.Empty, 0, string.Empty)] : [];
+
+        foreach (var (achievement, row) in achievementRows)
+        {
+            var key = row.Key.RowId;
+            var places = row.Type switch
+            {
+                // The data of a relic achievement is the class of the weapon, or more quests.
+                QuestsAchievement or AnyQuestAchievement or RelicAchievement => row.Data.Where(d => d.Is<Quest>()).Select(d => d.RowId).Prepend(key)
+                    .Where(quest => quest != 0).SelectMany(quest => QuestEntry(quest)?.Places ?? []),
+                MapAchievement => MapPlaces(key),
+                DutyAchievement => DutyPlaces(dutyOfInstance[key]),
+                SocietyAchievement => societies.TryGetValue(key, out var society) ? society.Places : [],
+                AetherCurrentsAchievement => currentZones.GetRowOrDefault(key)?.Territory.ValueNullable is { } territory
+                    && ZoneOf(territory, aetherytes) is { Name.Length: > 0 } zone ? [zone] : [],
+                _ => (IEnumerable<Place>)[],
+            };
+
+            if (places.Distinct().ToList() is { Count: > 0 } found)
+                achievement.Places = found;
+        }
     }
 
     /// <summary>
