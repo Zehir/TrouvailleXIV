@@ -2847,6 +2847,7 @@ public sealed class MainWindow : Window
         if (currency.ItemId != 0 && ImGui.MenuItem(Loc.LinkInChat))
             Plugin.ChatGui.Print(SeString.CreateItemLink(currency.ItemId, false));
 
+        AllaganToolsMenuItem(currency.ItemId);
         ImGui.EndPopup();
     }
 
@@ -3121,6 +3122,8 @@ public sealed class MainWindow : Window
         if (item.ItemId != 0 && ImGui.MenuItem(Loc.LinkInChat))
             Plugin.ChatGui.Print(SeString.CreateItemLink(item.ItemId, false));
 
+        AllaganToolsMenuItem(item.ItemId);
+
         // The quest of the row: the entry itself in the quests collection, else the quest its source names.
         if ((item.QuestId != 0 ? item : item.SourceQuest) is { QuestId: not 0 } linked)
         {
@@ -3133,6 +3136,16 @@ public sealed class MainWindow : Window
 
         PlaceMenuItems(item);
         ImGui.EndPopup();
+    }
+
+    /// <summary>
+    /// In a menu, the window Allagan Tools has on the item. Nothing without an item, nor when
+    /// the plugin is not installed or not loaded.
+    /// </summary>
+    private static void AllaganToolsMenuItem(uint itemId)
+    {
+        if (itemId != 0 && AllaganTools.Available && ImGui.MenuItem(Loc.OpenInAllaganTools))
+            AllaganTools.Open(itemId);
     }
 
     /// <summary>
