@@ -604,6 +604,33 @@ public static class Theme
         ImGui.Dummy(new Vector2(width, height));
     }
 
+    /// <summary>
+    /// A progress bar of several colors, as an item of the layout: each part is a share of the whole that holds
+    /// the ones before it (completed, within cleared, within unlocked), and only what it adds shows in its color.
+    /// </summary>
+    public static void StackedBar(float width, float height, (float Fraction, Vector4 Color)[] parts)
+    {
+        var min = ImGui.GetCursorScreenPos();
+        DrawStackedBar(ImGui.GetWindowDrawList(), min, min + new Vector2(width, height), parts);
+        ImGui.Dummy(new Vector2(width, height));
+    }
+
+    /// <summary>The same bar, drawn between two corners.</summary>
+    public static void DrawStackedBar(ImDrawListPtr draw, Vector2 min, Vector2 max, (float Fraction, Vector4 Color)[] parts)
+    {
+        var width = max.X - min.X;
+        var rounding = Math.Min((max.Y - min.Y) / 2, Px(4));
+        draw.AddRectFilled(min, max, U32(Track), rounding);
+
+        // The widest first: each narrower one is drawn over it.
+        for (var i = parts.Length - 1; i >= 0; i--)
+        {
+            var fraction = Math.Clamp(parts[i].Fraction, 0f, 1f);
+            if (fraction > 0)
+                draw.AddRectFilled(min, new Vector2(min.X + (width * fraction), max.Y), U32(parts[i].Color), rounding);
+        }
+    }
+
     /// <summary>The color of a progress bar: the accent once the collection is complete.</summary>
     public static Vector4 ProgressColor(float fraction) => fraction >= 1f ? Accent : Good;
 

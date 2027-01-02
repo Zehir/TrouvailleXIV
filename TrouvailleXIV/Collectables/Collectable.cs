@@ -305,6 +305,17 @@ public sealed class Collectable
     public Collectable? SourceQuest { get; set; }
 
     /// <summary>
+    /// The quests any one of which does, when the source is several quests the character can each
+    /// complete (the quest of each city that unlocks the first guildhest), as Quest rows with the
+    /// detail each has. <see cref="SourceQuest"/> is then the one the character has done, else has
+    /// accepted, else the first: it is chosen again when the state is. Empty for the others.
+    /// </summary>
+    public IReadOnlyList<(uint QuestId, string Detail)> SourceQuestOptions { get; set; } = [];
+
+    /// <summary>The entries of the quests collection for <see cref="SourceQuestOptions"/>, null for one it does not hold.</summary>
+    public IReadOnlyList<Collectable?> SourceQuestOptionEntries { get; set; } = [];
+
+    /// <summary>
     /// Where the name of that quest starts in <see cref="SourceDetail"/>: the icon of the quest is
     /// drawn right before it. 0 when the detail is the name alone.
     /// </summary>
@@ -428,7 +439,10 @@ public sealed class Collectable
     /// </summary>
     public bool VariantDungeon { get; set; }
 
-    // Duties only. A duty is owned once completed; before that it is locked or unlocked.
+    // Duties only. A duty is owned once cleared; before that it is locked or unlocked.
+
+    /// <summary>The level a character must have reached to enter the duty. 0 for the others.</summary>
+    public int Level { get; set; }
 
     /// <summary>Asks the game client whether the current character can enter the duty.</summary>
     public Func<IUnlockState, bool>? IsDutyUnlocked { get; set; }

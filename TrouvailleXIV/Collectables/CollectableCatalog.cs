@@ -163,6 +163,8 @@ public sealed partial class CollectableCatalog
         {
             if (c.SourceQuestId != 0)
                 c.SourceQuest = catalog.QuestEntry(c.SourceQuestId);
+            if (c.SourceQuestOptions.Count > 0)
+                c.SourceQuestOptionEntries = c.SourceQuestOptions.Select(option => catalog.QuestEntry(option.QuestId)).ToList();
         }
 
         // The duty of each entry, when the Duty Finder has it: a drop can come from a duty it does not list.

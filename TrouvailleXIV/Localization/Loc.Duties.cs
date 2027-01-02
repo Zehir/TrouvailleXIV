@@ -3,22 +3,35 @@ namespace TrouvailleXIV.Localization;
 /// <summary>The texts of the duties collection. Same rules as Loc.Strings.cs.</summary>
 public static partial class Loc
 {
-    /// <summary>Where a duty stands: "Dungeons - Lv. 24", with the content type as the game names it.</summary>
-    public static string DutyDetail(string contentType, int level) => T(
-        $"{contentType} - Lv. {level}",
-        $"{contentType} - Niv. {level}",
-        $"{contentType} - St. {level}",
-        $"{contentType} - Lv{level}");
+    // The four states of a duty.
 
-    // The three states of a duty.
+    /// <summary>Cleared, and every collectable it holds is owned.</summary>
+    public static string DutyCompleted => T("Completed", "Complétée", "Komplett", "コンプリート");
 
-    public static string DutyCompleted => T("Completed", "Terminée", "Abgeschlossen", "攻略済み");
+    /// <summary>Done once, whatever is left to collect in it.</summary>
+    public static string DutyCleared => T("Cleared", "Conquise", "Abgeschlossen", "攻略済み");
 
     public static string DutyUnlocked => T("Unlocked", "Débloquée", "Freigeschaltet", "解放済み");
 
     public static string DutyLocked => T("Locked", "Verrouillée", "Gesperrt", "未解放");
 
-    /// <summary>Badge in the header of the collection: how many duties can be entered.</summary>
+    // Badges in the header of the collection, the legend of its bar: each count holds the one before.
+
+    /// <summary>How many duties are cleared with everything they hold owned.</summary>
+    public static string DutiesCompletedCount(int completed, int total) => T(
+        $"{completed}/{total} completed",
+        $"{completed}/{total} complétées",
+        $"{completed}/{total} komplett",
+        $"{completed}/{total} コンプリート");
+
+    /// <summary>How many duties are cleared, completed or not.</summary>
+    public static string DutiesClearedCount(int cleared, int total) => T(
+        $"{cleared}/{total} cleared",
+        $"{cleared}/{total} conquises",
+        $"{cleared}/{total} abgeschlossen",
+        $"{cleared}/{total} 攻略済み");
+
+    /// <summary>How many duties can be entered, cleared or not.</summary>
     public static string DutiesUnlockedCount(int unlocked, int total) => T(
         $"{unlocked}/{total} unlocked",
         $"{unlocked}/{total} débloquées",
@@ -26,6 +39,8 @@ public static partial class Loc
         $"{unlocked}/{total} 解放済み");
 
     // Table columns.
+
+    public static string ColumnLevel => T("Level", "Niveau", "Stufe", "レベル");
 
     public static string ColumnDutyState => T("State", "État", "Status", "状態");
 

@@ -11,6 +11,33 @@ namespace TrouvailleXIV.Collectables;
 internal static class ManualData
 {
     /// <summary>
+    /// The duties (ContentFinderCondition rows) the Duty Finder lists that a character cannot enter:
+    /// the trials the game keeps for its special events, without a description, open while an event
+    /// lasts. Nothing in the sheets tells them from a trial: left in, they stay locked for ever.
+    /// </summary>
+    public static readonly HashSet<uint> EventDuties =
+    [
+        69, // Special Event III, which the sheet now names The Gilded Araya, as the trial of that name
+        70, // Special Event I
+        71, // Special Event II
+    ];
+
+    // The quest that makes a relic weapon of A Realm Reborn, one per job: "A Relic Reborn (Bravura)".
+    private static readonly uint[] RelicRebornQuests = [66655, 66656, 66657, 66658, 66659, 66660, 66661, 66662, 66663, 67115];
+
+    /// <summary>
+    /// The quests (Quest rows) that unlock a duty (ContentFinderCondition row), any one of which
+    /// does, for the duties the sheets give no quest or the wrong one for: it comes before what
+    /// <c>DutyUnlockQuests</c> reads from the sheets. The sheets name the quest of a few duties and
+    /// the scripts of the quests give most of the others; this is for what is left.
+    /// </summary>
+    public static readonly Dictionary<uint, uint[]> DutyUnlockQuests = new()
+    {
+        [74] = RelicRebornQuests, // A Relic Reborn: the Chimera. The scripts only say so for the quest of the ninja
+        [75] = RelicRebornQuests, // A Relic Reborn: the Hydra
+    };
+
+    /// <summary>
     /// The treasure maps (Item rows) that open a portal to a treasure dungeon (ContentFinderCondition
     /// row): the one that is gathered, then the one that always opens it. The sheets do not tie a
     /// map to its dungeon: a new dungeon shows its name alone until it is added here.

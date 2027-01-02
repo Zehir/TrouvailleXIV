@@ -30,7 +30,7 @@ public sealed class MainWindow : Window
 
     private enum Trade { Any, Tradeable, Untradeable }
 
-    private enum SortKey { Name, Owned, CardType, CardStars, LogEntry, Patch, Source, Tradeable, Where, DutyLoot, Location, Progress, Currency, Vendor, Rank, Allowance, Id }
+    private enum SortKey { Name, Owned, CardType, CardStars, LogEntry, Patch, Source, Tradeable, Where, DutyLoot, Location, Progress, Currency, Vendor, Rank, Allowance, Level, Id }
 
     /// <summary>What the lists show for one collection, under the current search and filters.</summary>
     private sealed class Slice
@@ -39,8 +39,30 @@ public sealed class MainWindow : Window
         public int Total;
         public int Owned;
 
-        /// <summary>Duties only: those of the total the character can enter, completed or not.</summary>
+        /// <summary>Duties only: those of the total the character can enter, cleared or not.</summary>
         public int Unlocked;
+
+        /// <summary>Duties only: those cleared whose loot is all owned.</summary>
+        public int Completed;
+
+        /// <summary>
+        /// Duties only, null for the others: the parts of the one bar of the duties, each a share that holds the
+        /// one before: completed, cleared, unlocked.
+        /// </summary>
+        public (float Fraction, Vector4 Color)[]? DutyParts;
+
+        /// <summary>Counts the states of the duties of the slice, and makes the parts of their bar.</summary>
+        public void CountDuties(List<Collectable> scope)
+        {
+            Unlocked = Math.Max(Owned, scope.Count(c => c.DutyUnlocked));
+            Completed = scope.Count(DutyCompleted);
+            DutyParts =
+            [
+                (Fraction(Completed, Total), Theme.Accent),
+                (Fraction(Owned, Total), Theme.Good),
+                (Fraction(Unlocked, Total), Theme.Secondary),
+            ];
+        }
 
         /// <summary>Items passing every filter, in the order of the collection: what the grid shows, and what is counted as shown.</summary>
         public List<Collectable> Visible = [];
@@ -338,6 +360,40 @@ public sealed class MainWindow : Window
                 }
             }
         }
+
+        // Once every quest has its state: of the quests any one of which does, the one the source names.
+        foreach (var c in catalog.All)
+        {
+            if (c.SourceQuestOptionEntries.Count == 0)
+                continue;
+
+            var entries = c.SourceQuestOptionEntries;
+            var chosen = 0;
+            for (var i = 0; i < entries.Count; i++)
+            {
+                if (entries[i] is not { } quest)
+                    continue;
+
+                // One that is done ends the search; one in the journal is kept unless another is done.
+                if (quest.Owned)
+                {
+                    chosen = i;
+                    break;
+                }
+
+                if (chosen == 0 && i > 0 && loggedIn && QuestInProgress(quest) && entries[0] is not { Owned: true })
+                    chosen = i;
+            }
+
+            var (questId, detail) = c.SourceQuestOptions[chosen];
+            if (questId == c.SourceQuestId)
+                continue;
+
+            c.SourceQuestId = questId;
+            c.SourceDetail = detail;
+            c.SourceQuest = entries[chosen];
+            dirty = true;
+        }
     }
 
     /// <summary>Reads "UI Resolution" from the system configuration of the game: 100%, 150%, 200% or 300%.</summary>
@@ -453,9 +509,10 @@ public sealed class MainWindow : Window
             {
                 Total = scope.Count,
                 Owned = scope.Count(c => c.Owned),
-                Unlocked = kind == CollectionKind.Duties ? scope.Count(c => c.DutyUnlocked) : 0,
                 Visible = show == Show.All ? scope : scope.Where(c => c.Owned == (show == Show.Owned)).ToList(),
             };
+            if (kind == CollectionKind.Duties)
+                slice.CountDuties(scope);
             slice.SetRows(rows);
             slices[kind] = slice;
 
@@ -474,6 +531,8 @@ public sealed class MainWindow : Window
                     Owned = part.Count(c => c.Owned),
                     Visible = slice.Visible.Where(c => c.Section == section).ToList(),
                 };
+                if (kind == CollectionKind.Duties)
+                    sectionSlice.CountDuties(part);
                 sectionSlice.SetRows(rows.Where(c => c.Section == section).ToList());
                 sectionSlices[section] = sectionSlice;
             }
@@ -503,6 +562,7 @@ public sealed class MainWindow : Window
             SortKey.Tradeable => (a, b) => b.Tradeable.CompareTo(a.Tradeable),
             // The quests of an allied society stand in Where for its text: the fewer left, the sooner.
             SortKey.Where => (a, b) => QuestsLeft(a) != QuestsLeft(b) ? QuestsLeft(a).CompareTo(QuestsLeft(b)) : Loc.Comparer.Compare(a.SourceText, b.SourceText),
+            SortKey.Level => (a, b) => a.Level.CompareTo(b.Level),
             SortKey.DutyLoot => (a, b) => a.DutyLoot.Count.CompareTo(b.DutyLoot.Count),
             SortKey.Location => (a, b) => Loc.Comparer.Compare(PlaceSortText(a.Places), PlaceSortText(b.Places)),
             SortKey.Progress => (a, b) => ProgressFraction(a).CompareTo(ProgressFraction(b)),
@@ -524,8 +584,8 @@ public sealed class MainWindow : Window
     /// <summary>How many times the entry can still be done before the next reset, -1 when nothing limits it or it is not open yet.</summary>
     private static int AllowanceLeft(Collectable c) => c.Allowance != null && ProgressOf(c).Done > 0 ? c.Allowance() : -1;
 
-    /// <summary>Owned first, then, for duties, unlocked before locked.</summary>
-    private static int OwnedRank(Collectable c) => c.Owned ? 2 : c.DutyUnlocked ? 1 : 0;
+    /// <summary>Owned first; for duties, completed, then cleared, then unlocked before locked.</summary>
+    private static int OwnedRank(Collectable c) => DutyCompleted(c) ? 3 : c.Owned ? 2 : c.DutyUnlocked ? 1 : 0;
 
     private void ResetFilters()
     {
@@ -1074,7 +1134,7 @@ public sealed class MainWindow : Window
     /// A line of the sidebar: the overview (no group, no kind), a group (no kind), a collection of
     /// a group, or a section of a collection.
     /// </summary>
-    private readonly record struct SidebarLine(CollectionGroup? Group, CollectionKind? Kind, string Label, string Count, float Fraction, bool Dimmed, CollectionSection? Section = null);
+    private readonly record struct SidebarLine(CollectionGroup? Group, CollectionKind? Kind, string Label, string Count, float Fraction, bool Dimmed, CollectionSection? Section = null, (float Fraction, Vector4 Color)[]? Parts = null);
 
     private string SidebarCount(int owned, int total, int visible) => show switch
     {
@@ -1104,12 +1164,12 @@ public sealed class MainWindow : Window
             foreach (var kind in members)
             {
                 var slice = slices[kind];
-                entries.Add(new(group, kind, Loc.Collection(kind), SidebarCount(slice.Owned, slice.Total, slice.Visible.Count), Fraction(slice.Owned, slice.Total), slice.Visible.Count == 0));
+                entries.Add(new(group, kind, Loc.Collection(kind), SidebarCount(slice.Owned, slice.Total, slice.Visible.Count), Fraction(slice.Owned, slice.Total), slice.Visible.Count == 0, Parts: slice.DutyParts));
 
                 foreach (var section in sectionsByKind.GetValueOrDefault(kind) ?? [])
                 {
                     var part = sectionSlices[section];
-                    entries.Add(new(group, kind, section.Name, SidebarCount(part.Owned, part.Total, part.Visible.Count), Fraction(part.Owned, part.Total), part.Visible.Count == 0, section));
+                    entries.Add(new(group, kind, section.Name, SidebarCount(part.Owned, part.Total, part.Visible.Count), Fraction(part.Owned, part.Total), part.Visible.Count == 0, section, part.DutyParts));
                 }
             }
         }
@@ -1168,7 +1228,7 @@ public sealed class MainWindow : Window
                     continue;
 
                 ImGui.Indent(SidebarIndent);
-                if (SidebarEntry(0, entry.Label, entry.Count, $"{kind}.{section.Id}", entry.Fraction, selectedSection == section, entry.Dimmed))
+                if (SidebarEntry(0, entry.Label, entry.Count, $"{kind}.{section.Id}", entry.Fraction, selectedSection == section, entry.Dimmed, entry.Parts))
                     Select(kind, section);
                 ImGui.Unindent(SidebarIndent);
                 continue;
@@ -1189,7 +1249,7 @@ public sealed class MainWindow : Window
             }
 
             ImGui.Indent(SidebarIndent);
-            if (SidebarEntry(KindIcon(kind), entry.Label, entry.Count, kind.ToString(), entry.Fraction, whole, entry.Dimmed))
+            if (SidebarEntry(KindIcon(kind), entry.Label, entry.Count, kind.ToString(), entry.Fraction, whole, entry.Dimmed, entry.Parts))
             {
                 if (hasSections && whole)
                     sectionsFolded = !sectionsFolded;
@@ -1255,7 +1315,7 @@ public sealed class MainWindow : Window
         return clicked;
     }
 
-    private static bool SidebarEntry(uint icon, string label, string count, string id, float fraction, bool active, bool dimmed)
+    private static bool SidebarEntry(uint icon, string label, string count, string id, float fraction, bool active, bool dimmed, (float Fraction, Vector4 Color)[]? parts = null)
     {
         var pad = SidebarPad;
         var barHeight = SidebarBarHeight;
@@ -1292,7 +1352,11 @@ public sealed class MainWindow : Window
         draw.AddText(new Vector2(MathF.Round(right - countSize.X), textY), Theme.U32(Theme.TextMuted), count);
 
         var barMin = new Vector2(left, pos.Y + size.Y - pad - barHeight);
-        Theme.DrawBar(draw, barMin, new Vector2(right, barMin.Y + barHeight), fraction);
+        // The duties have the bar of their header: a part for each of their states.
+        if (parts != null)
+            Theme.DrawStackedBar(draw, barMin, new Vector2(right, barMin.Y + barHeight), parts);
+        else
+            Theme.DrawBar(draw, barMin, new Vector2(right, barMin.Y + barHeight), fraction);
 
         if (dimmed)
             ImGui.PopStyleVar();
@@ -1443,13 +1507,19 @@ public sealed class MainWindow : Window
         using (Theme.PushBigFont())
             ImGui.TextUnformatted(section == null ? Loc.Collection(kind) : $"{Loc.Collection(kind)} - {section.Name}");
 
-        var collected = Loc.CollectedCount(slice.Owned, slice.Total);
+        // The duties have three counts, each within the next: completed, cleared, unlocked. Their badges are
+        // the legend of the bar under the header, which has a part in the color of each.
+        var duties = kind == CollectionKind.Duties;
+        var collected = duties ? Loc.DutiesCompletedCount(slice.Completed, slice.Total) : Loc.CollectedCount(slice.Owned, slice.Total);
         var badgeHeight = Theme.BadgeSize(collected).Y;
         ImGui.SameLine();
         Place(badgeHeight);
-        Theme.Badge(collected, Theme.ProgressColor(fraction));
-        if (kind == CollectionKind.Duties)
+        Theme.Badge(collected, duties ? Theme.Accent : Theme.ProgressColor(fraction));
+        if (duties)
         {
+            ImGui.SameLine();
+            Place(badgeHeight);
+            Theme.Badge(Loc.DutiesClearedCount(slice.Owned, slice.Total), Theme.Good);
             ImGui.SameLine();
             Place(badgeHeight);
             Theme.Badge(Loc.DutiesUnlockedCount(slice.Unlocked, slice.Total), Theme.Secondary);
@@ -1501,7 +1571,10 @@ public sealed class MainWindow : Window
             SetView(CollectionView.Table);
 
         ImGui.SetCursorPosY(nextY);
-        Theme.ProgressBar(fraction, ImGui.GetContentRegionAvail().X, 4 * Scale);
+        if (slice.DutyParts is { } parts)
+            Theme.StackedBar(ImGui.GetContentRegionAvail().X, 4 * Scale, parts);
+        else
+            Theme.ProgressBar(fraction, ImGui.GetContentRegionAvail().X, 4 * Scale);
 
         if (shown == 0)
         {
@@ -1597,7 +1670,8 @@ public sealed class MainWindow : Window
         var customDeliveries = kind == CollectionKind.CustomDeliveries;
 
         // A source that is the same on every row of the collection, whatever the filters, is not worth a column.
-        var hasSource = kindsWithSources.Contains(kind);
+        // Neither is the one of a duty: its kind is already the icon of its row.
+        var hasSource = !duties && kindsWithSources.Contains(kind);
 
         // What is left before the next reset: the quests of the day for a society, the deliveries of the week for a client.
         var hasAllowance = alliedSocieties || customDeliveries;
@@ -1613,7 +1687,7 @@ public sealed class MainWindow : Window
 
         // The hunting log always has its Location column, as its last one. The others have it before Where.
         var hasLocation = !huntingLog && kindsWithPlaces.Contains(kind);
-        var columns = 5 + (alliedSocieties ? 1 : 0) + (hasAllowance ? 1 : 0) + (hasSource ? 1 : 0) + (cards ? 2 : 0) + (duties ? 1 : 0) + (huntingLog ? 1 : 0) + (hasTradeable ? 1 : 0) + (hasProgress ? 1 : 0) + (hasCurrency ? 1 : 0) + (hasLocation ? 1 : 0) + (hasVendors ? 1 : 0);
+        var columns = 5 + (alliedSocieties ? 1 : 0) + (hasAllowance ? 1 : 0) + (hasSource ? 1 : 0) + (cards ? 2 : 0) + (duties ? 2 : 0) + (huntingLog ? 1 : 0) + (hasTradeable ? 1 : 0) + (hasProgress ? 1 : 0) + (hasCurrency ? 1 : 0) + (hasLocation ? 1 : 0) + (hasVendors ? 1 : 0);
 
         // One table per collection: they do not have the same columns.
         // When the window is too narrow for the columns, the table scrolls sideways rather than squeeze
@@ -1648,6 +1722,10 @@ public sealed class MainWindow : Window
         // How far the entry is comes right before whether it is done.
         if (hasProgress)
             ImGui.TableSetupColumn($"{Loc.Progress}###progress", ImGuiTableColumnFlags.WidthFixed, 0f, (uint)SortKey.Progress);
+
+        // The level a duty is entered at, right before its state.
+        if (duties)
+            ImGui.TableSetupColumn($"{Loc.ColumnLevel}###level", ImGuiTableColumnFlags.WidthFixed, 0f, (uint)SortKey.Level);
 
         // Whether the entry is owned: a check, or for a duty its state, which also tells unlocked from locked.
         // What is earned little by little is completed rather than owned. A place of the fishing log
@@ -1782,6 +1860,14 @@ public sealed class MainWindow : Window
                     Fade(false);
                     Tooltip(item);
                     Fade(repeated);
+
+                    // The icon of a duty is a button: a click opens the Duty Finder on it.
+                    if (duties && HasDutyFinder(item, true))
+                    {
+                        ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+                        if (ImGui.IsItemClicked())
+                            OpenDutyFinder(item);
+                    }
                 }
 
                 ImGui.TableNextColumn();
@@ -1845,18 +1931,24 @@ public sealed class MainWindow : Window
                     }
                 }
 
+                if (duties)
+                {
+                    ImGui.TableNextColumn();
+                    CentredOnIcon(textOffset);
+                    ImGui.TextUnformatted(item.Level.ToString());
+                }
+
                 ImGui.TableNextColumn();
                 if (duties)
                 {
-                    // The state of the duty, then what it holds: "owned / total".
+                    // The state of the duty, then how much of what it holds is owned, as a bar.
                     CentredOnIcon(badgeOffset);
                     DutyStateBadge(item);
                     ImGui.TableNextColumn();
-                    CentredOnIcon(textOffset);
                     if (item.DutyLoot.Count > 0)
                     {
-                        var lootOwned = item.DutyLoot.Count(c => c.Owned);
-                        ImGui.TextColored(lootOwned == item.DutyLoot.Count ? Theme.Good : Theme.TextMuted, $"{lootOwned} / {item.DutyLoot.Count}");
+                        CentredOnIcon(textOffset);
+                        DrawProgress(item.DutyLoot.Count(c => c.Owned), item.DutyLoot.Count, fill: true);
                     }
                 }
                 else if (item.Owned)
@@ -1970,6 +2062,13 @@ public sealed class MainWindow : Window
                     continue;
                 }
 
+                if (item.SourceQuestOptionEntries.Count > 1)
+                {
+                    // The quests any one of which does, one per line, stand for the text of the source.
+                    DrawSourceQuestsBox(item, Math.Max(1f, ImGui.GetContentRegionAvail().X), content);
+                    continue;
+                }
+
                 // The places have their own column: only the text of the source is left here.
                 CentredOnIcon(textOffset);
                 DrawSourceText(item, interactive: true);
@@ -2024,11 +2123,17 @@ public sealed class MainWindow : Window
             ImGui.SetTooltip(Loc.Source(source));
     }
 
-    /// <summary>Locked, unlocked or completed: the three states of a duty.</summary>
+    /// <summary>A duty cleared whose loot is all owned: nothing is left to do in it. One that holds none is completed once cleared.</summary>
+    private static bool DutyCompleted(Collectable duty)
+        => duty.Owned && duty.DutyLoot.All(c => c.Owned);
+
+    /// <summary>Locked, unlocked, cleared, or completed (cleared with all its loot owned): the four states of a duty.</summary>
     private static void DutyStateBadge(Collectable duty)
     {
-        if (duty.Owned)
-            Theme.Badge(Loc.DutyCompleted, Theme.Good);
+        if (DutyCompleted(duty))
+            Theme.Badge(Loc.DutyCompleted, Theme.Accent);
+        else if (duty.Owned)
+            Theme.Badge(Loc.DutyCleared, Theme.Good);
         else if (duty.DutyUnlocked)
             Theme.Badge(Loc.DutyUnlocked, Theme.Secondary);
         else
@@ -2068,7 +2173,7 @@ public sealed class MainWindow : Window
 
     /// <summary>Whether the source is a button: a duty the Duty Finder opens on, or a recipe the crafting log opens on.</summary>
     private static bool HasSourceButton(Collectable item, bool interactive)
-        => HasDutyFinder(item, interactive) || HasRecipe(item, interactive);
+        => (item.Kind != CollectionKind.Duties && HasDutyFinder(item, interactive)) || HasRecipe(item, interactive);
 
     /// <summary>
     /// The text of a source, on one line: its detail, and its price when it has one. Where it can
@@ -2135,6 +2240,60 @@ public sealed class MainWindow : Window
             if (spare > 0)
                 ImGui.SetCursorPosY(MathF.Round(spare / 2));
             DrawSourceItems(item, interactive: true);
+        }
+
+        ImGui.EndChild();
+        ImGui.PopStyleVar();
+    }
+
+    /// <summary>
+    /// The quests any one of which does (the quests that unlock a duty), in a cell: one per line, in a
+    /// box as tall as the row and as wide as the column, which scrolls on its own when they are more
+    /// than it holds. The ones the character has completed come first, then the ones in the journal:
+    /// what shows without scrolling says whether the source is done. Each is drawn as a quest Where
+    /// names is: its icon, then its name, colored and clickable.
+    /// </summary>
+    private static void DrawSourceQuestsBox(Collectable item, float width, float height)
+    {
+        var gap = LineGap;
+        var options = item.SourceQuestOptions
+            .Select((option, i) => (option.Detail, Quest: item.SourceQuestOptionEntries[i]))
+            // The quests a character can only complete one of are one entry of the quests collection: one line.
+            .GroupBy(o => (object?)o.Quest ?? o.Detail).Select(g => g.First())
+            .OrderByDescending(o => o.Quest is { Owned: true })
+            .ThenByDescending(o => o.Quest != null && QuestInProgress(o.Quest))
+            .ToList();
+
+        ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, new Vector2(ImGui.GetStyle().ItemSpacing.X, gap));
+        if (ImGui.BeginChild($"##quests{item.Kind}{item.Id}", new Vector2(width, height)))
+        {
+            var spare = height - (options.Count * ImGui.GetTextLineHeight()) - ((options.Count - 1) * gap);
+            if (spare > 0)
+                ImGui.SetCursorPosY(MathF.Round(spare / 2));
+
+            foreach (var (detail, quest) in options)
+            {
+                if (quest == null)
+                {
+                    ImGui.TextColored(Theme.TextMuted, Truncated(detail, ImGui.GetContentRegionAvail().X));
+                    continue;
+                }
+
+                var hovered = false;
+                if (quest.IconId != 0)
+                {
+                    Icon(quest.IconId, CurrencyIconSize, Vector4.One);
+                    hovered |= ImGui.IsItemHovered();
+                    ImGui.SameLine(0, DetailGap);
+                }
+
+                hovered |= QuestName(quest, detail, interactive: true);
+                if (hovered)
+                {
+                    Tooltip(quest);
+                    QuestContextMenuOnRightClick(quest);
+                }
+            }
         }
 
         ImGui.EndChild();
@@ -2902,11 +3061,20 @@ public sealed class MainWindow : Window
     private static void DrawProgress(Collectable item, bool fill = false)
     {
         var (done, label) = ProgressOf(item);
+        DrawProgress(done, item.ProgressGoal, label, fill);
+    }
+
+    /// <summary>The same bar for a count that is not the progress of an entry: the loot of a duty owned, "2/5".</summary>
+    private static void DrawProgress(int done, int goal, bool fill = false)
+        => DrawProgress(done, goal, $"{done}/{goal}", fill);
+
+    private static void DrawProgress(int done, int goal, string label, bool fill)
+    {
         var needed = ProgressWidth(label);
         var width = fill ? Math.Max(needed, ImGui.GetContentRegionAvail().X) : needed;
         var height = Theme.LabelledBarHeight;
         var pos = ImGui.GetCursorScreenPos();
-        Theme.DrawBar(ImGui.GetWindowDrawList(), pos, pos + new Vector2(width, height), Fraction(done, item.ProgressGoal), label);
+        Theme.DrawBar(ImGui.GetWindowDrawList(), pos, pos + new Vector2(width, height), Fraction(done, goal), label);
         ImGui.Dummy(new Vector2(needed, height));
     }
 
@@ -3018,6 +3186,15 @@ public sealed class MainWindow : Window
         }
 
         var spacing = ImGui.GetStyle().ItemSpacing.X;
+
+        // The level a duty is entered at, which the table has a column for.
+        if (item.Level > 0)
+        {
+            var level = Loc.QuestLevel(item.Level);
+            Flow(ImGui.CalcTextSize(level).X, spacing);
+            ImGui.TextColored(Theme.TextMuted, level);
+        }
+
         if (item.Progress != null)
         {
             Flow(ProgressWidth(item), spacing);
