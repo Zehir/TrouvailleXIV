@@ -38,6 +38,31 @@ public static partial class Loc
         $"{unlocked}/{total} freigeschaltet",
         $"{unlocked}/{total} 解放済み");
 
+    // Choices of the pill that narrows the lists to a state, when the duties are the collection shown.
+
+    public static string ShowDutiesAll => T("All", "Toutes", "Alle", "すべて");
+
+    public static string ShowDutiesCompleted => T("Completed", "Complétées", "Komplett", "コンプリート");
+
+    /// <summary>Cleared, completed or not.</summary>
+    public static string ShowDutiesCleared => T("Cleared", "Conquises", "Abgeschlossen", "攻略済み");
+
+    /// <summary>Those that can be entered and are not cleared.</summary>
+    public static string ShowDutiesUnlocked => T("Unlocked", "Débloquées", "Freigeschaltet", "解放済み");
+
+    /// <summary>Those that cannot be entered yet.</summary>
+    public static string ShowDutiesLocked => T("Locked", "Verrouillées", "Gesperrt", "未解放");
+
+    // Counts of the sidebar under each of those choices.
+
+    public static string CountDutiesCompleted(int count) => T($"{count} completed", $"{count} complétées", $"{count} komplett", $"コンプリート {count}");
+
+    public static string CountDutiesCleared(int count) => T($"{count} cleared", $"{count} conquises", $"{count} abgeschlossen", $"攻略済み {count}");
+
+    public static string CountDutiesUnlocked(int count) => T($"{count} unlocked", $"{count} débloquées", $"{count} freigeschaltet", $"解放済み {count}");
+
+    public static string CountDutiesLocked(int count) => T($"{count} locked", $"{count} verrouillées", $"{count} gesperrt", $"未解放 {count}");
+
     // Table columns.
 
     public static string ColumnLevel => T("Level", "Niveau", "Stufe", "レベル");
