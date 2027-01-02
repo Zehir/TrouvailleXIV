@@ -28,6 +28,12 @@ public sealed class MainWindow : Window
 {
     private enum Show { All, Owned, Missing }
 
+    /// <summary>
+    /// What Show becomes for the duties, in their words: Cleared is Owned and holds Completed,
+    /// Missing is not cleared and holds Unlocked.
+    /// </summary>
+    private enum DutyShow { All, Completed, Cleared, Unlocked, Missing }
+
     private enum Trade { Any, Tradeable, Untradeable }
 
     private enum SortKey { Name, Owned, CardType, CardStars, LogEntry, Patch, Source, Tradeable, Where, DutyLoot, Contents, Location, Progress, Currency, Vendor, Rank, Allowance, Level, Id }
@@ -180,6 +186,9 @@ public sealed class MainWindow : Window
     private string search = string.Empty;
     private Show show = Show.All;
 
+    /// <summary>What the duties are narrowed to. Each of the two is set with the other: see <see cref="SetShow"/>.</summary>
+    private DutyShow dutyShow = DutyShow.All;
+
     /// <summary>The zones kept, by name, as <see cref="Collectable.Zones"/> names them. Empty: all of them.</summary>
     private readonly HashSet<string> zones = new(StringComparer.OrdinalIgnoreCase);
 
@@ -241,6 +250,7 @@ public sealed class MainWindow : Window
     private float IconScale => Math.Max(Scale, gameUiScale);
 
     private string[]? showLabels;
+    private string[]? dutyShowLabels;
 
     private int ExcludeCount => (excludePremium ? 1 : 0) + (excludeTimeLimited ? 1 : 0) + (excludeUnknown ? 1 : 0);
 
@@ -484,6 +494,48 @@ public sealed class MainWindow : Window
         return true;
     }
 
+    /// <summary>Whether the entry is of the state the lists are narrowed to: one of the two for most, one of the four for a duty.</summary>
+    private bool Showing(Collectable c)
+    {
+        if (c.Kind != CollectionKind.Duties)
+            return show == Show.All || c.Owned == (show == Show.Owned);
+
+        return dutyShow switch
+        {
+            DutyShow.Completed => DutyCompleted(c),
+            DutyShow.Cleared => c.Owned,
+            DutyShow.Unlocked => !c.Owned && c.DutyUnlocked,
+            DutyShow.Missing => !c.Owned,
+            _ => true,
+        };
+    }
+
+    /// <summary>Narrows every collection to a state, the duties to the one that stands for it.</summary>
+    private void SetShow(Show value)
+    {
+        show = value;
+        dutyShow = value switch
+        {
+            Show.Owned => DutyShow.Cleared,
+            Show.Missing => DutyShow.Missing,
+            _ => DutyShow.All,
+        };
+        dirty = true;
+    }
+
+    /// <summary>Narrows the duties to a state, the other collections to the one that holds it.</summary>
+    private void SetDutyShow(DutyShow value)
+    {
+        dutyShow = value;
+        show = value switch
+        {
+            DutyShow.Completed or DutyShow.Cleared => Show.Owned,
+            DutyShow.Unlocked or DutyShow.Missing => Show.Missing,
+            _ => Show.All,
+        };
+        dirty = true;
+    }
+
     private void Recompute(CollectableCatalog catalog)
     {
         dirty = false;
@@ -503,13 +555,13 @@ public sealed class MainWindow : Window
             // with a row for each that does, and is counted once.
             var rows = catalog.SourcesOf(kind).Where(InScope).ToList();
             if (show != Show.All)
-                rows = rows.Where(c => c.Owned == (show == Show.Owned)).ToList();
+                rows = rows.Where(Showing).ToList();
             var scope = catalog.Of(kind).Where(c => c.Sources.Any(InScope)).ToList();
             var slice = new Slice
             {
                 Total = scope.Count,
                 Owned = scope.Count(c => c.Owned),
-                Visible = show == Show.All ? scope : scope.Where(c => c.Owned == (show == Show.Owned)).ToList(),
+                Visible = show == Show.All ? scope : scope.Where(Showing).ToList(),
             };
             if (kind == CollectionKind.Duties)
                 slice.CountDuties(scope);
@@ -592,6 +644,7 @@ public sealed class MainWindow : Window
     {
         search = string.Empty;
         show = Show.All;
+        dutyShow = DutyShow.All;
         here = false;
         zones.Clear();
         sources.Clear();
@@ -617,12 +670,20 @@ public sealed class MainWindow : Window
         // Second line: the filters, as pills lit once they filter something. Each one is as wide
         // as its text, and goes to the next line when the window is too narrow for it. Their entries
         // carry a mark: round where one is picked, square where several are.
-        showLabels ??= Enum.GetValues<Show>().Select(ShowLabel).ToArray();
-        var showIndex = (int)show;
-        if (Theme.Segmented("##show", ref showIndex, showLabels))
+        // On the duties, the choices are their states, in their words.
+        if (selected == CollectionKind.Duties)
         {
-            show = (Show)showIndex;
-            dirty = true;
+            dutyShowLabels ??= Enum.GetValues<DutyShow>().Select(DutyShowLabel).ToArray();
+            var dutyShowIndex = (int)dutyShow;
+            if (Theme.Segmented("##dutyShow", ref dutyShowIndex, dutyShowLabels))
+                SetDutyShow((DutyShow)dutyShowIndex);
+        }
+        else
+        {
+            showLabels ??= Enum.GetValues<Show>().Select(ShowLabel).ToArray();
+            var showIndex = (int)show;
+            if (Theme.Segmented("##show", ref showIndex, showLabels))
+                SetShow((Show)showIndex);
         }
 
         // The zones come right after it, since the two go together: what is missing, here.
@@ -1111,6 +1172,15 @@ public sealed class MainWindow : Window
         _ => Loc.ShowAll,
     };
 
+    private static string DutyShowLabel(DutyShow option) => option switch
+    {
+        DutyShow.Completed => Loc.ShowDutiesCompleted,
+        DutyShow.Cleared => Loc.ShowDutiesCleared,
+        DutyShow.Unlocked => Loc.ShowDutiesUnlocked,
+        DutyShow.Missing => Loc.ShowDutiesMissing,
+        _ => Loc.ShowDutiesAll,
+    };
+
     private static string PatchLabel(decimal? patch) => patch?.ToString("0.0#", System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty;
 
     /// <summary>The Patch cell: "6.4", "3.x" when only the expansion is known, empty when nothing is.</summary>
@@ -1144,6 +1214,16 @@ public sealed class MainWindow : Window
         _ => $"{owned}/{total}",
     };
 
+    /// <summary>The count of a line of the duties, in the words of the state they are narrowed to.</summary>
+    private string SidebarDutyCount(Slice slice) => dutyShow switch
+    {
+        DutyShow.Completed => Loc.CountDutiesCompleted(slice.Visible.Count),
+        DutyShow.Cleared => Loc.CountDutiesCleared(slice.Visible.Count),
+        DutyShow.Unlocked => Loc.CountDutiesUnlocked(slice.Visible.Count),
+        DutyShow.Missing => Loc.CountDutiesMissing(slice.Visible.Count),
+        _ => $"{slice.Owned}/{slice.Total}",
+    };
+
     /// <summary>
     /// The sidebar's lines: the overview, then each group followed by its collections, each
     /// followed by its sections. The collections of a folded group and the sections of a
@@ -1165,12 +1245,12 @@ public sealed class MainWindow : Window
             foreach (var kind in members)
             {
                 var slice = slices[kind];
-                entries.Add(new(group, kind, Loc.Collection(kind), SidebarCount(slice.Owned, slice.Total, slice.Visible.Count), Fraction(slice.Owned, slice.Total), slice.Visible.Count == 0, Parts: slice.DutyParts));
+                entries.Add(new(group, kind, Loc.Collection(kind), kind == CollectionKind.Duties ? SidebarDutyCount(slice) : SidebarCount(slice.Owned, slice.Total, slice.Visible.Count), Fraction(slice.Owned, slice.Total), slice.Visible.Count == 0, Parts: slice.DutyParts));
 
                 foreach (var section in sectionsByKind.GetValueOrDefault(kind) ?? [])
                 {
                     var part = sectionSlices[section];
-                    entries.Add(new(group, kind, section.Name, SidebarCount(part.Owned, part.Total, part.Visible.Count), Fraction(part.Owned, part.Total), part.Visible.Count == 0, section, part.DutyParts));
+                    entries.Add(new(group, kind, section.Name, kind == CollectionKind.Duties ? SidebarDutyCount(part) : SidebarCount(part.Owned, part.Total, part.Visible.Count), Fraction(part.Owned, part.Total), part.Visible.Count == 0, section, part.DutyParts));
                 }
             }
         }
@@ -3123,6 +3203,10 @@ public sealed class MainWindow : Window
             Plugin.ChatGui.Print(SeString.CreateItemLink(item.ItemId, false));
 
         AllaganToolsMenuItem(item.ItemId);
+
+        // GatherBuddy has no window on an item: what it offers is to go and gather it.
+        if (GatherBuddy.CanGather(item) && GatherBuddy.Available && ImGui.MenuItem(Loc.GatherWithGatherBuddy))
+            GatherBuddy.Gather(item);
 
         // The quest of the row: the entry itself in the quests collection, else the quest its source names.
         if ((item.QuestId != 0 ? item : item.SourceQuest) is { QuestId: not 0 } linked)
