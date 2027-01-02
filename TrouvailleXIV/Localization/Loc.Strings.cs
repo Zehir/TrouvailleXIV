@@ -68,6 +68,10 @@ public static partial class Loc
     /// <summary>GatherBuddy marks the node on the map, teleports near it and puts the gear on.</summary>
     public static string GatherWithGatherBuddy => T("Gather with GatherBuddy", "Récolter avec GatherBuddy", "Mit GatherBuddy sammeln", "GatherBuddyで採集");
 
+    /// <summary>The badge of the header that opens the window of GatherBuddy: its name, as the plugin writes it.</summary>
+    public static string GatherBuddyName => "GatherBuddy";
+    public static string OpenGatherBuddy => T("Open GatherBuddy", "Ouvrir GatherBuddy", "GatherBuddy öffnen", "GatherBuddyを開く");
+
     /// <summary>Column header: when the item can be gathered, by GatherBuddy.</summary>
     public static string ColumnAvailability => T("Availability", "Disponibilité", "Verfügbarkeit", "出現時間");
 

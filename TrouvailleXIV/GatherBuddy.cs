@@ -25,6 +25,21 @@ internal static class GatherBuddy
     /// <summary>The name Dalamud knows the plugin by.</summary>
     private const string InternalName = "GatherBuddy";
 
+    /// <summary>The name ImGui knows the window of the plugin by: the part of its title that does not change with its version.</summary>
+    private const string WindowName = "###GatherBuddyMain";
+
+    /// <summary>The name the plugin gives the tab bar of its window, and those of its tabs: they are not translated.</summary>
+    private const string TabBarName = "ConfigTabs###GatherBuddyConfigTabs";
+    private const string FishTab = "Fish";
+    private const string GatherablesTab = "Gatherables";
+    private const string LocationsTab = "Locations";
+
+    /// <summary>How long a tab is still wanted after the window was asked for: the time for the plugin to draw it.</summary>
+    private static readonly TimeSpan TabWantedFor = TimeSpan.FromSeconds(2);
+
+    private static string? tabWanted;
+    private static long tabWantedAt;
+
     /// <summary>How many items are asked of the plugin in one frame, at most: a whole collection is not asked at once.</summary>
     private const int AskedPerFrame = 100;
 
@@ -107,6 +122,10 @@ internal static class GatherBuddy
     /// <summary>Goes up each time the plugin says something else of an item: what is sorted on the windows is sorted again.</summary>
     public static int Revision { get; private set; }
 
+    /// <summary>Whether the plugin has a tab on what the collection holds: its header then opens the window of the plugin there.</summary>
+    public static bool HasTab(CollectionKind kind)
+        => kind is CollectionKind.FishGuide or CollectionKind.GatheringLog or CollectionKind.FishingLog;
+
     /// <summary>
     /// Whether the entry is an item to gather: one of the gathering log, or a fish of the guide.
     /// Those of the fishing log are holes and grounds, which GatherBuddy does not take.
@@ -125,6 +144,71 @@ internal static class GatherBuddy
     /// </summary>
     public static bool Gather(Collectable entry)
         => Plugin.CommandManager.ProcessCommand($"{(entry.Kind == CollectionKind.FishGuide ? "/gatherfish" : "/gather")} {entry.Name}");
+
+    /// <summary>
+    /// Opens the window of the plugin, or brings it to the front when it is open already. Its
+    /// command alone would close an open window: ImGui is asked first whether the window is
+    /// drawn, under the name the plugin gives it. False when the plugin did not take the command.
+    /// </summary>
+    /// <remarks>
+    /// The window opens on the tab of the plugin that lists what the collection holds: its fish
+    /// for the fish guide, its gatherables for the gathering log, its locations, which are the
+    /// fishing holes and the nodes, for the fishing log. The tab is picked by
+    /// <see cref="SelectWantedTab"/>, at once or in a later frame, once the window is drawn.
+    /// </remarks>
+    public static unsafe bool Open(CollectionKind kind)
+    {
+        var tab = kind switch
+        {
+            CollectionKind.FishGuide => FishTab,
+            CollectionKind.FishingLog => LocationsTab,
+            _ => GatherablesTab,
+        };
+        (tabWanted, tabWantedAt) = (tab, Stopwatch.GetTimestamp());
+
+        var window = ImGuiP.FindWindowByName(WindowName);
+        if (window.Handle == null || !(window.Active || window.WasActive))
+            return Plugin.CommandManager.ProcessCommand("/gatherbuddy");
+
+        ImGui.SetWindowCollapsed(WindowName, false);
+        ImGui.SetWindowFocus(WindowName);
+        SelectWantedTab();
+        return true;
+    }
+
+    /// <summary>
+    /// Picks the tab <see cref="Open"/> asked for, once the window of the plugin is drawn: called
+    /// every frame, it does nothing while no tab is wanted. The plugin has no command and no IPC
+    /// that picks a tab: the tab bar is found in ImGui, under the ids the plugin gives it, and
+    /// told which tab to select next. Given up after a moment, when the window never came or
+    /// its tab bar is not the one expected: the window then stays on the tab it had.
+    /// </summary>
+    public static unsafe void SelectWantedTab()
+    {
+        if (tabWanted is not { } tab)
+            return;
+
+        if (Stopwatch.GetElapsedTime(tabWantedAt) > TabWantedFor)
+        {
+            tabWanted = null;
+            return;
+        }
+
+        var window = ImGuiP.FindWindowByName(WindowName);
+        if (window.Handle == null || !window.Active && !window.WasActive)
+            return;
+
+        // The bar is named in the window. The plugin pushes the name of a tab as an id before
+        // the tab itself, inside the bar: the id of the tab is its name, twice over.
+        var barId = ImGuiP.ImHashStr(TabBarName, window.ID);
+        var bars = ImGui.GetCurrentContext().TabBars;
+        var index = bars.Map.GetInt(barId, -1);
+        if (index < 0 || index >= bars.Buf.Size)
+            return;
+
+        bars.Buf.Data[index].NextSelectedTabId = ImGuiP.ImHashStr(tab, ImGuiP.ImHashStr(tab, barId));
+        tabWanted = null;
+    }
 
     /// <summary>
     /// When the item can be gathered next, as the plugin last said, without asking it anything:

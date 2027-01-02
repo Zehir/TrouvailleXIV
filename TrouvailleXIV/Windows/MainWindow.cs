@@ -1694,6 +1694,20 @@ public sealed class MainWindow : Window
             Theme.Badge(Loc.CountShown(shown), Theme.Secondary);
         }
 
+        // The window of GatherBuddy, while it is loaded, from the collections it has a tab on.
+        if (GatherBuddy.HasTab(kind) && GatherBuddy.Available)
+        {
+            ImGui.SameLine();
+            Place(badgeHeight);
+            if (Theme.BadgeButton("##openGatherBuddy", Loc.GatherBuddyName, Theme.Accent))
+                GatherBuddy.Open(kind);
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip(Loc.OpenGatherBuddy);
+
+            // The tab is picked once the window is drawn, which may be a frame or two after the click.
+            GatherBuddy.SelectWantedTab();
+        }
+
         // Right-aligned on the title's line, or on a line of their own when the title leaves no room.
         var buttons = (frame * 2) + style.ItemSpacing.X;
         var buttonsY = startY + MathF.Round((rowHeight - frame) / 2);

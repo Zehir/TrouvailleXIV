@@ -524,6 +524,23 @@ public static class Theme
         ImGui.Dummy(size);
     }
 
+    /// <summary>A badge to click, which lights up under the mouse. True when clicked.</summary>
+    public static bool BadgeButton(string id, string label, Vector4 color)
+    {
+        var size = BadgeSize(label);
+        var pos = ImGui.GetCursorScreenPos();
+        var clicked = ImGui.InvisibleButton(id, size);
+        var hovered = ImGui.IsItemHovered();
+        if (hovered)
+            ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+
+        var draw = ImGui.GetWindowDrawList();
+        draw.AddRectFilled(pos, pos + size, U32(color, hovered ? 0.3f : 0.16f), size.Y / 2);
+        draw.AddRect(pos, pos + size, U32(color, hovered ? 0.8f : 0.55f), size.Y / 2);
+        draw.AddText(Snap(pos + Px(8, 1)), U32(Lighten(color, hovered ? 0.3f : 0.15f)), label);
+        return clicked;
+    }
+
     /// <summary>A figure on a card: small caption, big value, a line of detail. The accent colors its top edge.</summary>
     public static void StatCard(string caption, string value, string detail, Vector4 accent, float width)
     {
