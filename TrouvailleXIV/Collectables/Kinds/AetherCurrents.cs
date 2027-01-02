@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.Globalization;
 using System.Linq;
 using Lumina.Excel.Sheets;
 using TrouvailleXIV.Localization;
@@ -10,9 +9,6 @@ public sealed partial class CollectableCatalog
 {
     // The main menu icon of the Aether Currents window: the currents have no icon of their own.
     private const uint AetherCurrentIcon = 64;
-
-    // Level.Type of the rows that place an event object.
-    private const byte EObjLevel = 45;
 
     // The row ids of AetherCurrent are event handler ids: this type, then the number of the current.
     private const uint AetherCurrentHandlerType = 0x2B;
@@ -68,7 +64,7 @@ public sealed partial class CollectableCatalog
                 current.SourceType = SourceType.Other;
                 current.SourceDetail = Loc.AetherCurrentInField;
                 current.ExpansionWithoutPatch = expansion;
-                current.Places = [spots.TryGetValue(row.RowId, out var level) ? PlaceOf(level, string.Empty, aetherytes, territory) : ZoneOf(territory, aetherytes)];
+                current.Places = [(spots.TryGetValue(row.RowId, out var level) ? LevelPlace(level, string.Empty, aetherytes) : null) ?? ZoneOf(territory, aetherytes)];
             }
 
             number = 0;
@@ -89,7 +85,7 @@ public sealed partial class CollectableCatalog
                 if (quest is { IssuerLocation.RowId: not 0 } q && q.IssuerLocation.ValueNullable is { } start)
                 {
                     var giver = residents.GetRowOrDefault(q.IssuerStart.RowId) is { } resident ? NpcName(resident.Singular.ExtractText(), resident.Pronoun) : string.Empty;
-                    current.Places = [PlaceOf(start, giver, aetherytes, territory)];
+                    current.Places = [LevelPlace(start, giver, aetherytes) ?? ZoneOf(territory, aetherytes)];
                 }
                 else
                 {
@@ -97,67 +93,5 @@ public sealed partial class CollectableCatalog
                 }
             }
         }
-    }
-
-    /// <summary>
-    /// The place of a Level row: its zone, its map coordinates after the name of what stands
-    /// there, if any, and the closest aetheryte. The zone alone when the row cannot be put on a map.
-    /// </summary>
-    private static Place PlaceOf(Level level, string name, AetheryteFinder aetherytes, TerritoryType fallback)
-    {
-        if (level.Territory.ValueNullable is not { } territory || (level.Map.ValueNullable ?? territory.Map.ValueNullable) is not { SizeFactor: not 0 } map)
-            return ZoneOf(fallback, aetherytes);
-
-        return PlaceAt(territory, map, level.X, level.Z, name, aetherytes);
-    }
-
-    /// <summary>
-    /// The place of a point of the world: its zone, its map coordinates after the name of what
-    /// stands there, if any, and the closest aetheryte.
-    /// </summary>
-    /// <param name="worldX">The X axis of the world.</param>
-    /// <param name="worldZ">The Z axis of the world, which is the vertical axis of a map.</param>
-    private static Place PlaceAt(TerritoryType territory, Map map, float worldX, float worldZ, string name, AetheryteFinder aetherytes)
-        => PlaceOnMap(territory, map, MapCoordinate(worldX, map.OffsetX, map.SizeFactor), MapCoordinate(worldZ, map.OffsetY, map.SizeFactor), name, aetherytes);
-
-    /// <summary>
-    /// The place of a point of a map, given as the coordinates the map shows: its zone, those
-    /// coordinates after the name of what stands there, if any, and the closest aetheryte.
-    /// </summary>
-    private static Place PlaceOnMap(TerritoryType territory, Map map, double x, double y, string name, AetheryteFinder aetherytes)
-    {
-        var zone = territory.PlaceName.ValueNullable?.Name.ExtractText() ?? string.Empty;
-        if (zone.Length == 0)
-            zone = map.PlaceName.ValueNullable?.Name.ExtractText() ?? string.Empty;
-
-        var coordinates = string.Create(CultureInfo.InvariantCulture, $"({x:0.0}, {y:0.0})");
-        var detail = name.Length == 0 ? coordinates : $"{name} {coordinates}";
-        if (zone.Length == 0)
-            (zone, detail) = (detail, string.Empty);
-
-        var aetheryte = aetherytes.Nearest(territory, map, x, y);
-        return new Place(zone, detail, aetheryte?.RowId ?? 0, aetheryte?.PlaceName.ValueNullable?.Name.ExtractText() ?? string.Empty)
-        {
-            Spot = new MapSpot(territory.RowId, map.RowId, (float)x, (float)y),
-        };
-    }
-
-    private AetheryteFinder? zoneAetherytes;
-
-    /// <summary>
-    /// A zone (TerritoryType row) as a place, with the aetheryte it is reached from: where a coffer
-    /// of a field operation is found. Null when the zone has no name.
-    /// </summary>
-    internal Place? ZonePlace(uint territoryId)
-        => data.GetExcelSheet<TerritoryType>().GetRowOrDefault(territoryId) is { } territory
-            && ZoneOf(territory, zoneAetherytes ??= new AetheryteFinder(data)) is { Name.Length: > 0 } place ? place : null;
-
-    /// <summary>A zone as a place, with the aetheryte it is reached from: what is known of a current the sheets do not place.</summary>
-    private static Place ZoneOf(TerritoryType territory, AetheryteFinder aetherytes)
-    {
-        var aetheryte = territory.Map.ValueNullable is { } map ? aetherytes.Nearest(territory, map, 0, 0) : null;
-        return new Place(
-            territory.PlaceName.ValueNullable?.Name.ExtractText() ?? string.Empty, string.Empty,
-            aetheryte?.RowId ?? 0, aetheryte?.PlaceName.ValueNullable?.Name.ExtractText() ?? string.Empty);
     }
 }

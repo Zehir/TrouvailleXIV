@@ -144,16 +144,10 @@ public sealed partial class CollectableCatalog
             if (npcs.Count == 0)
                 return;
 
-            var residents = data.GetExcelSheet<ENpcResident>();
             foreach (var level in data.GetExcelSheet<Level>())
             {
-                if (level.Type != ENpcLevel || !npcs.TryGetValue(level.Object.RowId, out var deepDungeon) || deepDungeons.ContainsKey(deepDungeon))
-                    continue;
-                if (level.Territory.ValueNullable is not { } territory || (level.Map.ValueNullable ?? territory.Map.ValueNullable) is not { SizeFactor: not 0 } map)
-                    continue;
-
-                var name = residents.GetRowOrDefault(level.Object.RowId) is { } resident ? catalog.NpcName(resident.Singular.ExtractText(), resident.Pronoun) : string.Empty;
-                deepDungeons[deepDungeon] = PlaceAt(territory, map, level.X, level.Z, name, aetherytes);
+                if (npcs.TryGetValue(level.Object.RowId, out var deepDungeon) && !deepDungeons.ContainsKey(deepDungeon) && catalog.NpcPlace(level, aetherytes) is { } place)
+                    deepDungeons[deepDungeon] = place;
             }
         }
     }

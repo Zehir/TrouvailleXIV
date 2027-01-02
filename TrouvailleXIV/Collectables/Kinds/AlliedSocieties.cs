@@ -185,43 +185,6 @@ public sealed partial class CollectableCatalog
         var amount = count.ToString("N0", CultureInfo.InvariantCulture);
         return new Price(amount, currency, icon, $"{amount} {currency}", item);
     }
-
-    /// <summary>
-    /// The place of an NPC the sheets give as a Level row: its zone, then its name and its map
-    /// coordinates, with the closest aetheryte. Null when the row is not an NPC on a known map.
-    /// </summary>
-    private Place? NpcPlace(Level level, AetheryteFinder aetherytes)
-        => level.Type == ENpcLevel
-            ? LevelPlace(level, data.GetExcelSheet<ENpcResident>().GetRowOrDefault(level.Object.RowId) is { } resident ? NpcName(resident.Singular.ExtractText(), resident.Pronoun) : string.Empty, aetherytes)
-            : null;
-
-    /// <summary>
-    /// The place of what the sheets give as a Level row, an NPC or an object, under the name given:
-    /// its zone, then its name and its map coordinates, with the closest aetheryte. Null when the
-    /// row is not on a known map.
-    /// </summary>
-    private static Place? LevelPlace(Level level, string name, AetheryteFinder aetherytes)
-    {
-        if (level.Territory.ValueNullable is not { } territory || (level.Map.ValueNullable ?? territory.Map.ValueNullable) is not { SizeFactor: not 0 } map)
-            return null;
-
-        // The vertical axis of a map is the Z axis of the world.
-        var (x, y) = (MapCoordinate(level.X, map.OffsetX, map.SizeFactor), MapCoordinate(level.Z, map.OffsetY, map.SizeFactor));
-        var zone = territory.PlaceName.ValueNullable?.Name.ExtractText() ?? string.Empty;
-        if (zone.Length == 0)
-            zone = map.PlaceName.ValueNullable?.Name.ExtractText() ?? string.Empty;
-
-        var coordinates = string.Create(CultureInfo.InvariantCulture, $"({x:0.0}, {y:0.0})");
-        var detail = name.Length == 0 ? coordinates : $"{name} {coordinates}";
-        if (zone.Length == 0)
-            (zone, detail) = (detail, string.Empty);
-
-        var aetheryte = aetherytes.Nearest(territory, map, x, y);
-        return new Place(zone, detail, aetheryte?.RowId ?? 0, aetheryte?.PlaceName.ValueNullable?.Name.ExtractText() ?? string.Empty)
-        {
-            Spot = new MapSpot(territory.RowId, map.RowId, (float)x, (float)y),
-        };
-    }
 }
 
 /// <summary>

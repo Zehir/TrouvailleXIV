@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.Linq;
 using Lumina.Excel.Sheets;
 using LuminaSupplemental.Excel.Model;
@@ -61,25 +60,12 @@ public sealed partial class CollectableCatalog
                 if (!spots.TryGetValue(npcId, out var spot))
                     continue;
 
-                var zone = spot.Territory.PlaceName.ValueNullable?.Name.ExtractText() ?? string.Empty;
-                if (zone.Length == 0)
-                    zone = spot.Map.PlaceName.ValueNullable?.Name.ExtractText() ?? string.Empty;
-
                 var name = residents.GetRowOrDefault(npcId) is { } resident ? catalog.NpcName(resident.Singular.ExtractText(), resident.Pronoun) : string.Empty;
-                var coordinates = string.Create(CultureInfo.InvariantCulture, $"({spot.X:0.0}, {spot.Y:0.0})");
-                var detail = name.Length == 0 ? coordinates : $"{name} {coordinates}";
-                if (zone.Length == 0)
-                    (zone, detail) = (detail, string.Empty);
+                var place = PlaceOnMap(spot.Territory, spot.Map, spot.X, spot.Y, name, aetherytes);
 
                 // The same NPC often has several rows, one per state of the place it stands in.
-                if (places.Any(p => p.Name == zone && p.Detail.StartsWith(name, StringComparison.Ordinal)))
-                    continue;
-
-                var aetheryte = aetherytes.Nearest(spot.Territory, spot.Map, spot.X, spot.Y);
-                places.Add(new Place(zone, detail, aetheryte?.RowId ?? 0, aetheryte?.PlaceName.ValueNullable?.Name.ExtractText() ?? string.Empty)
-                {
-                    Spot = new MapSpot(spot.Territory.RowId, spot.Map.RowId, (float)spot.X, (float)spot.Y),
-                });
+                if (!places.Any(p => p.Name == place.Name && p.Detail.StartsWith(name, StringComparison.Ordinal)))
+                    places.Add(place);
             }
 
             return placesByShop[shopId] = places;
@@ -194,7 +180,7 @@ public sealed partial class CollectableCatalog
             {
                 if (level.Type != ENpcLevel || !wanted.Contains(level.Object.RowId) || spots.ContainsKey(level.Object.RowId))
                     continue;
-                if (level.Territory.ValueNullable is not { } territory || (level.Map.ValueNullable ?? territory.Map.ValueNullable) is not { SizeFactor: not 0 } map)
+                if (!LevelMap(level, out var territory, out var map))
                     continue;
 
                 // The vertical axis of a map is the Z axis of the world.
