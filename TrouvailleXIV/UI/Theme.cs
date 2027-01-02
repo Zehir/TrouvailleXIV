@@ -616,18 +616,41 @@ public static class Theme
     }
 
     /// <summary>The same bar, drawn between two corners.</summary>
-    public static void DrawStackedBar(ImDrawListPtr draw, Vector2 min, Vector2 max, (float Fraction, Vector4 Color)[] parts)
+    public static void DrawStackedBar(ImDrawListPtr draw, Vector2 min, Vector2 max, (float Fraction, Vector4 Color)[] parts, string? label = null)
     {
         var width = max.X - min.X;
         var rounding = Math.Min((max.Y - min.Y) / 2, Px(4));
         draw.AddRectFilled(min, max, U32(Track), rounding);
 
         // The widest first: each narrower one is drawn over it.
+        var filled = 0f;
         for (var i = parts.Length - 1; i >= 0; i--)
         {
             var fraction = Math.Clamp(parts[i].Fraction, 0f, 1f);
+            filled = Math.Max(filled, fraction);
             if (fraction > 0)
                 draw.AddRectFilled(min, new Vector2(min.X + (width * fraction), max.Y), U32(parts[i].Color), rounding);
+        }
+
+        if (string.IsNullOrEmpty(label))
+            return;
+
+        // Dark over the colored parts, light over the track.
+        var size = ImGui.CalcTextSize(label);
+        var at = new Vector2(MathF.Round((min.X + max.X - size.X) / 2), MathF.Round((min.Y + max.Y - size.Y) / 2));
+        var split = min.X + (width * filled);
+        if (filled > 0)
+        {
+            draw.PushClipRect(min, new Vector2(split, max.Y), true);
+            draw.AddText(at, U32(Background), label);
+            draw.PopClipRect();
+        }
+
+        if (filled < 1)
+        {
+            draw.PushClipRect(new Vector2(split, min.Y), max, true);
+            draw.AddText(at, U32(Text), label);
+            draw.PopClipRect();
         }
     }
 

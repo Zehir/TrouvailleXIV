@@ -1473,7 +1473,13 @@ public sealed class MainWindow : Window
         draw.AddText(new Vector2(MathF.Round(right - ImGui.CalcTextSize(percent).X), y), Theme.U32(complete ? Theme.AccentBright : Theme.Text), percent);
 
         y += MathF.Round(line + gap);
-        Theme.DrawBar(draw, new Vector2(left, y), new Vector2(right, y + barHeight), fraction, $"{slice.Owned} / {slice.Total}");
+        var barMin = new Vector2(left, y);
+        var barMax = new Vector2(right, y + barHeight);
+        var counts = $"{slice.Owned} / {slice.Total}";
+        if (slice.DutyParts is { } parts)
+            Theme.DrawStackedBar(draw, barMin, barMax, parts, counts);
+        else
+            Theme.DrawBar(draw, barMin, barMax, fraction, counts);
 
         y += MathF.Round(barHeight + gap);
         var status = complete ? Loc.Complete : show == Show.Owned ? Loc.CountOwned(slice.Owned) : Loc.CountMissing(slice.Total - slice.Owned);
