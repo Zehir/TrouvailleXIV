@@ -487,6 +487,20 @@ public sealed class MainWindow : Window
         return false;
     }
 
+    /// <summary>
+    /// Whether the search finds the entry: in its name, in a place of the source (Location: the
+    /// zone, the NPC), or in a line of what it lists, what a quest asks for (Prerequisites) and
+    /// what a quest gives or a coffer holds (Rewards, Contents). The places are of the source:
+    /// of an entry with several, the rows of those found are kept alone, as for the Zone filter.
+    /// </summary>
+    private bool MatchesSearch(Collectable c)
+    {
+        bool Found(string text) => text.Contains(search, StringComparison.OrdinalIgnoreCase);
+        var entry = c.Entry;
+        return Found(c.Name) || c.Places.Any(place => Found(place.Name) || Found(place.Detail))
+            || entry.Prerequisites.Any(link => Found(link.Name)) || entry.Contents.Any(held => Found(held.Name));
+    }
+
     private bool InScope(Collectable c)
     {
         if ((here || zones.Count > 0) && !InZones(c))
@@ -497,7 +511,7 @@ public sealed class MainWindow : Window
             return false;
         if (excludeUnknown && c.SourceType == SourceType.Unknown)
             return false;
-        if (search.Length > 0 && !c.Name.Contains(search, StringComparison.OrdinalIgnoreCase))
+        if (search.Length > 0 && !MatchesSearch(c))
             return false;
         if (sources.Count > 0 && !sources.Contains(c.SourceType))
             return false;
@@ -2097,6 +2111,9 @@ public sealed class MainWindow : Window
 
         // The hunting log always has its Location column, as its last one. The others have it before Where.
         var hasLocation = !huntingLog && kindsWithPlaces.Contains(kind);
+
+        // The quests have it before their three lists: where to go to take the quest comes first.
+        var locationFirst = quests && hasLocation;
         var columns = 5 + (alliedSocieties ? 1 : 0) + (hasAllowance ? 1 : 0) + (hasSource ? 1 : 0) + (cards ? 2 : 0) + (hasTypes ? 1 : 0) + (duties ? 2 : 0) + (coffers ? 2 : 0) + (quests ? 3 : 0) + (huntingLog ? 1 : 0) + (rolls ? 1 : 0) + (hasAvailability ? 1 : 0) + (hasTradeable ? 1 : 0) + (hasProgress ? 1 : 0) + (hasCurrency ? 1 : 0) + (hasLocation ? 1 : 0) + (hasVendors ? 1 : 0);
 
         // One table per collection: they do not have the same columns.
@@ -2115,9 +2132,9 @@ public sealed class MainWindow : Window
         }
 
         // A whole collection with a Type column has one column more than its sections: a table of its own.
-        // The quests have a name of their own too: the widths saved while their three lists were built,
-        // one of them off the screen wide, would keep Opens, Location and Where out of sight.
-        if (!ImGui.BeginTable($"##items{kind}{(hasTypes ? "Types" : string.Empty)}{(quests ? "Lists" : string.Empty)}", columns, flags, Vector2.Zero, innerWidth))
+        // The quests have a name of their own too: the widths are saved by the rank of the column, and
+        // those saved before Location came first are of other columns.
+        if (!ImGui.BeginTable($"##items{kind}{(hasTypes ? "Types" : string.Empty)}{(quests ? "LocationFirst" : string.Empty)}", columns, flags, Vector2.Zero, innerWidth))
             return;
 
         var iconSize = 28 * IconScale;
@@ -2154,7 +2171,9 @@ public sealed class MainWindow : Window
             ImGui.TableSetupColumn($"{Loc.ColumnDutyLoot}###dutyLoot", ImGuiTableColumnFlags.WidthFixed, 0f, (uint)SortKey.DutyLoot);
         }
 
-        // What a quest asks for, gives and opens, in that order: the second is the column of what a coffer holds, under another header.
+        // Where a quest is taken, then what it asks for, gives and opens, in that order: the third is the column of what a coffer holds, under another header.
+        if (locationFirst)
+            ImGui.TableSetupColumn($"{Loc.ColumnLocation}###location", ImGuiTableColumnFlags.WidthFixed, 0f, (uint)SortKey.Location);
         if (quests)
             ImGui.TableSetupColumn($"{Loc.ColumnPrerequisites}###prerequisites", ImGuiTableColumnFlags.WidthFixed, Theme.Px(QuestLinksWidth), (uint)SortKey.Prerequisites);
         if (coffers || quests)
@@ -2190,7 +2209,7 @@ public sealed class MainWindow : Window
         }
         else
         {
-            if (hasLocation)
+            if (hasLocation && !locationFirst)
                 ImGui.TableSetupColumn($"{Loc.ColumnLocation}###location", ImGuiTableColumnFlags.WidthFixed, 0f, (uint)SortKey.Location);
             if (hasCurrency)
                 ImGui.TableSetupColumn($"{Loc.ColumnCurrency}###currency", ImGuiTableColumnFlags.WidthFixed, 0f, (uint)SortKey.Currency);
@@ -2440,6 +2459,13 @@ public sealed class MainWindow : Window
                     Fade(repeated);
                 }
 
+                if (locationFirst)
+                {
+                    Fade(false);
+                    ImGui.TableNextColumn();
+                    PlaceBlock.DrawCell(item.Places, $"place{item.Kind}{item.Id}", content);
+                }
+
                 if (quests)
                 {
                     // What the quest asks for, gives and opens: three lists, each a box that scrolls on its own. An empty one is an empty cell.
@@ -2575,7 +2601,7 @@ public sealed class MainWindow : Window
                     continue;
                 }
 
-                if (hasLocation)
+                if (hasLocation && !locationFirst)
                 {
                     ImGui.TableNextColumn();
                     PlaceBlock.DrawCell(item.Places, $"place{item.Kind}{item.Id}", content);

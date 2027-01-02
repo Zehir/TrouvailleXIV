@@ -65,6 +65,10 @@ public sealed partial class CollectableCatalog
             .ThenBy(r => r.RowId)
             .ToList();
 
+        // The icon most genres of the journal share, the one of a plain sidequest, says less than the marker of the quest.
+        var plainIcon = data.GetExcelSheet<JournalGenre>().Where(g => g.Icon > 0).GroupBy(g => g.Icon)
+            .OrderByDescending(g => g.Count()).Select(g => g.Key).FirstOrDefault();
+
         var variants = QuestVariants(kept);
         var details = new QuestDetails(this);
         var places = new QuestPlaces(this);
@@ -80,7 +84,7 @@ public sealed partial class CollectableCatalog
 
             var name = group == null ? names[row.RowId] : SharedQuestName(group.Select(q => names[q.RowId]).Distinct().ToList());
             var genre = row.JournalGenre.RowId == 0 ? null : row.JournalGenre.ValueNullable;
-            var icon = genre is { Icon: > 0 } filed ? (uint)filed.Icon : QuestMarkerIcon(row);
+            var icon = genre is { Icon: > 0 } filed && filed.Icon != plainIcon && !row.IsRepeatable ? (uint)filed.Icon : QuestMarkerIcon(row);
             var quest = group == null
                 ? Add(CollectionKind.Quests, QuestEntryId(rank + 1, row), name, icon, u => u.IsQuestCompleted(row))
                 : Add(CollectionKind.Quests, QuestEntryId(rank + 1, row), name, icon, u => AnyQuestCompleted(u, group));
@@ -343,11 +347,17 @@ public sealed partial class CollectableCatalog
     }
 
     /// <summary>
-    /// The icon of a quest the journal does not file: the marker over the head of the NPC that
-    /// gives it. The sheet holds the first picture of the marker, which is blank when it has several.
+    /// The icon of a quest whose genre has none of its own (the journal does not file it, or files
+    /// it under a genre with the icon of a plain sidequest), and of a quest that can be done again:
+    /// the marker over the head of the NPC that gives it, which tells a quest that unlocks a
+    /// feature (blue) and one that can be done again (two arrows) from the others. The sheet holds
+    /// the first picture of the marker, which is blank when it has several: the one of a quest to
+    /// take comes next, then the one of a quest to take again.
     /// </summary>
     private static uint QuestMarkerIcon(Quest quest)
-        => quest.EventIconType.ValueNullable is { NpcIconAvailable: not 0 } marker ? marker.NpcIconAvailable + (marker.IconRange > 1 ? 1u : 0u) : 0;
+        => quest.EventIconType.ValueNullable is { NpcIconAvailable: not 0 } marker
+            ? marker.NpcIconAvailable + (marker.IconRange <= 1 ? 0u : quest.IsRepeatable && marker.IconRange > 2 ? 2u : 1u)
+            : 0;
 
     /// <summary>
     /// The first line of the journal of a quest: what it asks for when it is accepted. The texts
