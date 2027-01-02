@@ -37,7 +37,7 @@ public sealed class MainWindow : Window
 
     private enum Trade { Any, Tradeable, Untradeable }
 
-    private enum SortKey { Name, Owned, CardType, CardStars, LogEntry, Patch, Source, Tradeable, Where, DutyLoot, Contents, Location, Progress, Currency, Vendor, Rank, Allowance, Level, Duration, Availability, Id }
+    private enum SortKey { Name, Owned, CardType, CardStars, LogEntry, Patch, Source, Tradeable, Where, DutyLoot, Contents, Prerequisites, Opens, Location, Progress, Currency, Vendor, Rank, Allowance, Level, Duration, Availability, Id }
 
     /// <summary>What the lists show for one collection, under the current search and filters.</summary>
     private sealed class Slice
@@ -184,8 +184,6 @@ public sealed class MainWindow : Window
     /// <summary>The section of the selected collection the lists are narrowed to, null for the whole collection.</summary>
     private CollectionSection? selectedSection;
 
-    /// <summary>Whether the sections of the selected collection are folded away in the sidebar.</summary>
-    private bool sectionsFolded;
     private CollectionView view;
     private SortKey sortKey = SortKey.Id;
     private bool sortAscending = true;
@@ -696,6 +694,8 @@ public sealed class MainWindow : Window
             SortKey.Availability => (a, b) => AvailabilityRank(a, now).CompareTo(AvailabilityRank(b, now)),
             SortKey.DutyLoot => (a, b) => a.DutyLoot.Count.CompareTo(b.DutyLoot.Count),
             SortKey.Contents => (a, b) => a.Contents.Count.CompareTo(b.Contents.Count),
+            SortKey.Prerequisites => (a, b) => a.Prerequisites.Count.CompareTo(b.Prerequisites.Count),
+            SortKey.Opens => (a, b) => a.Opens.Count.CompareTo(b.Opens.Count),
             SortKey.Location => (a, b) => Loc.Comparer.Compare(PlaceSortText(a.Places), PlaceSortText(b.Places)),
             SortKey.Progress => (a, b) => ProgressFraction(a).CompareTo(ProgressFraction(b)),
             SortKey.Currency => (a, b) => a.CurrencyHeld.CompareTo(b.CurrencyHeld),
@@ -1297,7 +1297,7 @@ public sealed class MainWindow : Window
     private static float SidebarLineHeight => ImGui.GetTextLineHeight() + (3 * Scale) + SidebarBarHeight + (SidebarPad * 2);
 
     /// <summary>What a child of a group is pushed to the right by.</summary>
-    private static float SidebarIndent => 12 * Scale;
+    private static float SidebarIndent => 20 * Scale;
 
     /// <summary>How far the sections of a collection stand to the right of it.</summary>
     private static float SidebarSectionIndent => 12 * Scale;
@@ -1404,11 +1404,12 @@ public sealed class MainWindow : Window
             if (collapsed)
                 continue;
 
-            // The sections of a collection show under it once it is selected, a step to the right of
-            // it: their icon, for those that have one, then their name.
+            // The sections of a collection show under it while it is unfolded, a step to the right of
+            // it: their icon, for those that have one, then their name. Several collections can be
+            // unfolded at once, selected or not.
             if (entry.Section is { } section)
             {
-                if (selected != kind || sectionsFolded)
+                if (!configuration.UnfoldedCollections.Contains(kind))
                     continue;
 
                 ImGui.Indent(SidebarIndent + SidebarSectionIndent);
@@ -1418,30 +1419,26 @@ public sealed class MainWindow : Window
                 continue;
             }
 
-            // A collection with sections has a chevron in the margin its indent leaves: it opens
-            // when selected, and a click on it once it is the one on screen folds it again.
+            // A collection with sections has a chevron in the margin its indent leaves, inside its
+            // line, as a group has: the line starts at the margin. A click on the chevron folds or
+            // unfolds its sections and selects nothing: another collection can stay on screen. A
+            // click on the rest of the line opens the collection, its sections unfolded, then folds
+            // or unfolds them once it is the one on screen.
             var hasSections = sectionsByKind.ContainsKey(kind);
             var whole = selected == kind && selectedSection == null;
-            if (hasSections)
+            FontAwesomeIcon? chevron = !hasSections ? null : configuration.UnfoldedCollections.Contains(kind) ? FontAwesomeIcon.ChevronDown : FontAwesomeIcon.ChevronRight;
+            if (!hasSections)
+                ImGui.Indent(SidebarIndent);
+            if (SidebarEntry(KindIcon(kind), entry.Label, entry.Count, kind.ToString(), entry.Fraction, whole, entry.Dimmed, entry.Parts, chevron))
             {
-                var chevron = selected == kind && !sectionsFolded ? FontAwesomeIcon.ChevronDown : FontAwesomeIcon.ChevronRight;
-                var margin = ImGui.GetCursorScreenPos();
-                var at = new Vector2(
-                    MathF.Round(margin.X + ((SidebarIndent - Theme.IconWidth(chevron)) / 2)),
-                    MathF.Round(margin.Y + ((SidebarLineHeight - ImGui.GetTextLineHeight()) / 2)));
-                Theme.DrawIcon(ImGui.GetWindowDrawList(), at, chevron, Theme.TextFaint);
-            }
-
-            ImGui.Indent(SidebarIndent);
-            if (SidebarEntry(KindIcon(kind), entry.Label, entry.Count, kind.ToString(), entry.Fraction, whole, entry.Dimmed, entry.Parts))
-            {
-                if (hasSections && whole)
-                    sectionsFolded = !sectionsFolded;
+                if (hasSections && (whole || ImGui.GetMousePos().X < ImGui.GetItemRectMin().X + SidebarIndent))
+                    ToggleSections(kind);
                 else
                     Select(kind);
             }
 
-            ImGui.Unindent(SidebarIndent);
+            if (!hasSections)
+                ImGui.Unindent(SidebarIndent);
         }
 
         ImGui.PopStyleVar();
@@ -1451,12 +1448,23 @@ public sealed class MainWindow : Window
     {
         selected = kind;
         selectedSection = section;
-        sectionsFolded = false;
         dirty = true;
+
+        // A collection with sections opens with them unfolded.
+        if (kind is { } opened && sectionsByKind.ContainsKey(opened) && configuration.UnfoldedCollections.Add(opened))
+            configuration.Save();
 
         // A collection opened from the overview shows in the sidebar too.
         if (kind is { } k && configuration.CollapsedGroups.Remove(CollectionGroups.Of(k)))
             configuration.Save();
+    }
+
+    /// <summary>Folds or unfolds the sections of a collection in the sidebar. The state is kept from a session to the next.</summary>
+    private static void ToggleSections(CollectionKind kind)
+    {
+        if (!configuration.UnfoldedCollections.Remove(kind))
+            configuration.UnfoldedCollections.Add(kind);
+        configuration.Save();
     }
 
     private static void ToggleGroup(CollectionGroup group)
@@ -1499,14 +1507,17 @@ public sealed class MainWindow : Window
         return clicked;
     }
 
-    private static bool SidebarEntry(uint icon, string label, string count, string id, float fraction, bool active, bool dimmed, (float Fraction, Vector4 Color)[]? parts = null)
+    private static bool SidebarEntry(uint icon, string label, string count, string id, float fraction, bool active, bool dimmed, (float Fraction, Vector4 Color)[]? parts = null, FontAwesomeIcon? chevron = null)
     {
         var pad = SidebarPad;
         var barHeight = SidebarBarHeight;
         var size = new Vector2(ImGui.GetContentRegionAvail().X, SidebarLineHeight);
         var pos = ImGui.GetCursorScreenPos();
         var iconSize = size.Y - (pad * 2);
-        var left = pos.X + (pad * 2) + iconSize;
+
+        // A line with a chevron starts a step to the left of the others: the chevron takes the room their indent leaves.
+        var lead = chevron != null ? SidebarIndent : 0f;
+        var left = pos.X + lead + (pad * 2) + iconSize;
         var right = pos.X + size.X - pad;
 
         if (dimmed)
@@ -1518,17 +1529,26 @@ public sealed class MainWindow : Window
         var draw = ImGui.GetWindowDrawList();
         if (active)
         {
-            // The selected line: a tinted background and a bar of the accent color on its left edge.
+            // The selected line: a tinted background and a bar of the accent color on its left edge,
+            // after the chevron when it has one: the bars of the collections line up.
             draw.AddRectFilled(pos, pos + size, Theme.U32(Theme.Secondary, 0.14f), Theme.Px(6));
-            draw.AddRectFilled(new Vector2(pos.X, pos.Y + pad), new Vector2(pos.X + Theme.Px(3), pos.Y + size.Y - pad), Theme.U32(Theme.Accent), Theme.Px(2));
+            draw.AddRectFilled(new Vector2(pos.X + lead, pos.Y + pad), new Vector2(pos.X + lead + Theme.Px(3), pos.Y + size.Y - pad), Theme.U32(Theme.Accent), Theme.Px(2));
         }
         else if (hovered)
         {
             draw.AddRectFilled(pos, pos + size, Theme.U32(Theme.SurfaceHover, 0.7f), Theme.Px(6));
         }
 
+        if (chevron is { } glyph)
+        {
+            var at = new Vector2(
+                MathF.Round(pos.X + ((lead - Theme.IconWidth(glyph)) / 2)),
+                MathF.Round(pos.Y + ((size.Y - ImGui.GetTextLineHeight()) / 2)));
+            Theme.DrawIcon(draw, at, glyph, active ? Theme.Accent : hovered ? Theme.Text : Theme.TextFaint);
+        }
+
         if (GameIcon(icon) is { } texture)
-            draw.AddImage(texture, new Vector2(pos.X + pad, pos.Y + pad), new Vector2(pos.X + pad + iconSize, pos.Y + pad + iconSize), Vector2.Zero, Vector2.One, Theme.U32(Vector4.One));
+            draw.AddImage(texture, new Vector2(pos.X + lead + pad, pos.Y + pad), new Vector2(pos.X + lead + pad + iconSize, pos.Y + pad + iconSize), Vector2.Zero, Vector2.One, Theme.U32(Vector4.One));
 
         var textY = MathF.Round(pos.Y + pad - Scale);
         var countSize = ImGui.CalcTextSize(count);
@@ -2041,6 +2061,9 @@ public sealed class MainWindow : Window
 
         // The coffers count the collectables they hold as the duties do, then list everything they hold.
         var coffers = kind == CollectionKind.Coffers;
+
+        // The quests list what each asks for, gives and opens, the second in the column the coffers list what they hold in.
+        var quests = kind == CollectionKind.Quests;
         // The sizing policy is named: the default one changes with ScrollX, which would reset the widths.
         var flags = ImGuiTableFlags.Sortable | ImGuiTableFlags.RowBg | ImGuiTableFlags.ScrollY | ImGuiTableFlags.BordersInnerH | ImGuiTableFlags.Resizable | ImGuiTableFlags.SizingFixedFit;
         var huntingLog = kind == CollectionKind.HuntingLog;
@@ -2074,7 +2097,7 @@ public sealed class MainWindow : Window
 
         // The hunting log always has its Location column, as its last one. The others have it before Where.
         var hasLocation = !huntingLog && kindsWithPlaces.Contains(kind);
-        var columns = 5 + (alliedSocieties ? 1 : 0) + (hasAllowance ? 1 : 0) + (hasSource ? 1 : 0) + (cards ? 2 : 0) + (hasTypes ? 1 : 0) + (duties ? 2 : 0) + (coffers ? 2 : 0) + (huntingLog ? 1 : 0) + (rolls ? 1 : 0) + (hasAvailability ? 1 : 0) + (hasTradeable ? 1 : 0) + (hasProgress ? 1 : 0) + (hasCurrency ? 1 : 0) + (hasLocation ? 1 : 0) + (hasVendors ? 1 : 0);
+        var columns = 5 + (alliedSocieties ? 1 : 0) + (hasAllowance ? 1 : 0) + (hasSource ? 1 : 0) + (cards ? 2 : 0) + (hasTypes ? 1 : 0) + (duties ? 2 : 0) + (coffers ? 2 : 0) + (quests ? 3 : 0) + (huntingLog ? 1 : 0) + (rolls ? 1 : 0) + (hasAvailability ? 1 : 0) + (hasTradeable ? 1 : 0) + (hasProgress ? 1 : 0) + (hasCurrency ? 1 : 0) + (hasLocation ? 1 : 0) + (hasVendors ? 1 : 0);
 
         // One table per collection: they do not have the same columns.
         // When the window is too narrow for the columns, the table scrolls sideways rather than squeeze
@@ -2129,8 +2152,13 @@ public sealed class MainWindow : Window
             ImGui.TableSetupColumn($"{Loc.ColumnDutyLoot}###dutyLoot", ImGuiTableColumnFlags.WidthFixed, 0f, (uint)SortKey.DutyLoot);
         }
 
-        if (coffers)
-            ImGui.TableSetupColumn($"{Loc.ColumnContents}###contents", ImGuiTableColumnFlags.WidthFixed, Theme.Px(ContentsWidth), (uint)SortKey.Contents);
+        // What a quest asks for, gives and opens, in that order: the second is the column of what a coffer holds, under another header.
+        if (quests)
+            ImGui.TableSetupColumn($"{Loc.ColumnPrerequisites}###prerequisites", ImGuiTableColumnFlags.WidthFixed, Theme.Px(QuestLinksWidth), (uint)SortKey.Prerequisites);
+        if (coffers || quests)
+            ImGui.TableSetupColumn($"{(quests ? Loc.ColumnRewards : Loc.ColumnContents)}###contents", ImGuiTableColumnFlags.WidthFixed, Theme.Px(quests ? RewardsWidth : ContentsWidth), (uint)SortKey.Contents);
+        if (quests)
+            ImGui.TableSetupColumn($"{Loc.ColumnOpens}###opens", ImGuiTableColumnFlags.WidthFixed, Theme.Px(QuestLinksWidth), (uint)SortKey.Opens);
 
         if (cards || hasTypes)
             ImGui.TableSetupColumn($"{Loc.ColumnCardType}###cardType", ImGuiTableColumnFlags.WidthFixed, 0f, (uint)SortKey.CardType);
@@ -2407,6 +2435,22 @@ public sealed class MainWindow : Window
                     Fade(false);
                     ImGui.TableNextColumn();
                     DrawContentsBox(item, Math.Max(1f, ImGui.GetContentRegionAvail().X), content);
+                    Fade(repeated);
+                }
+
+                if (quests)
+                {
+                    // What the quest asks for, gives and opens: three lists, each a box that scrolls on its own. An empty one is an empty cell.
+                    Fade(false);
+                    ImGui.TableNextColumn();
+                    if (entry.Prerequisites.Count > 0)
+                        DrawQuestLinksBox("prerequisites", entry, entry.Prerequisites, entry.AnyPrerequisite, Math.Max(1f, ImGui.GetContentRegionAvail().X), content);
+                    ImGui.TableNextColumn();
+                    if (entry.Contents.Count > 0)
+                        DrawContentsBox(entry, Math.Max(1f, ImGui.GetContentRegionAvail().X), content);
+                    ImGui.TableNextColumn();
+                    if (entry.Opens.Count > 0)
+                        DrawQuestLinksBox("opens", entry, entry.Opens, any: false, Math.Max(1f, ImGui.GetContentRegionAvail().X), content);
                     Fade(repeated);
                 }
 
@@ -2765,67 +2809,223 @@ public sealed class MainWindow : Window
     // The width the Contents column starts with, and how many of its lines a row of the coffers shows at once.
     private const float ContentsWidth = 340;
     private const int ContentsLines = 5;
+    // The widths the columns of the quests start with, and how many lines a row of the quests shows at once.
+    private const float RewardsWidth = 260;
+    private const float QuestLinksWidth = 220;
+    private const int QuestLines = 3;
+
+    // How many lines of each list of a quest its tooltip shows: the rest is counted.
+    private const int TooltipQuestLines = 8;
 
     /// <summary>
-    /// What a coffer holds, in a cell: one item per line, in a box as tall as the row and as wide
-    /// as the column, which scrolls on its own when the items are more than it shows. Fewer lines
-    /// than the row is tall are centred in it. A line is how often the coffer gives the item, its
-    /// icon, its name, then, for an item that unlocks an entry of a collection, whether that entry
-    /// is owned. Hovering the icon or the name opens the tooltip of the entry, or of the item when
-    /// it unlocks none; a right click opens the menu of the item, as on a currency.
+    /// What a coffer holds, or what a quest gives, in a cell: one item per line, in a box as tall
+    /// as the row and as wide as the column, which scrolls on its own when the items are more than
+    /// it shows. Fewer lines than the row is tall are centred in it. See <see cref="DrawContentsLine"/>.
     /// </summary>
-    private static void DrawContentsBox(Collectable coffer, float width, float height)
+    private static void DrawContentsBox(Collectable holder, float width, float height)
     {
         // A little room between the lines: the icons, as tall as the text, would touch.
         var gap = LineGap;
         ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, new Vector2(ImGui.GetStyle().ItemSpacing.X, gap));
-        if (ImGui.BeginChild($"##contents{coffer.Kind}{coffer.Id}", new Vector2(width, height)))
+        if (ImGui.BeginChild($"##contents{holder.Kind}{holder.Id}", new Vector2(width, height)))
         {
-            var count = coffer.Contents.Count;
+            var count = holder.Contents.Count;
             var spare = height - (count * ImGui.GetTextLineHeight()) - ((count - 1) * gap);
             if (spare > 0)
                 ImGui.SetCursorPosY(MathF.Round(spare / 2));
 
-            // The odds are written in a column of their own, right-aligned, so the icons line up.
-            var oddsWidth = ImGui.CalcTextSize(Odds(99.99f)).X;
-            var markWidth = ImGui.GetTextLineHeight() + DetailGap;
-            foreach (var held in coffer.Contents)
-            {
-                var odds = Odds(held.Probability);
-                var left = ImGui.GetCursorPosX();
-                ImGui.SetCursorPosX(left + oddsWidth - ImGui.CalcTextSize(odds).X);
-                ImGui.TextColored(Theme.TextMuted, odds);
-                ImGui.SameLine(left + oddsWidth + (DetailGap * 2));
-
-                Icon(held.IconId, CurrencyIconSize, Vector4.One);
-                var hovered = ImGui.IsItemHovered();
-                ImGui.SameLine(0, DetailGap);
-
-                // A plain item is written fainter than one a collection has an entry for.
-                var room = ImGui.GetContentRegionAvail().X - (held.Entry != null ? markWidth : 0f);
-                ImGui.TextColored(held.Entry != null ? Theme.Text : Theme.TextMuted, Truncated(held.Name, room));
-                hovered |= ImGui.IsItemHovered();
-                if (held.Entry is { } entry)
-                {
-                    ImGui.SameLine(0, DetailGap);
-                    Theme.Icon(entry.Owned ? FontAwesomeIcon.Check : FontAwesomeIcon.Times, entry.Owned ? Theme.Good : Theme.Bad);
-                }
-
-                if (!hovered)
-                    continue;
-
-                if (held.Entry != null)
-                    Tooltip(held.Entry);
-                else if (!ItemTooltip(held.ItemId))
-                    ImGui.SetTooltip(held.Name);
-
-                // A right click opens the menu of the item in place of the one of the row, as on a currency.
-                if (ImGui.IsMouseReleased(ImGuiMouseButton.Right))
-                    currencyRightClicked = (held.Name, held.ItemId);
-            }
+            var leadWidth = ContentsLeadWidth(holder);
+            foreach (var held in holder.Contents)
+                DrawContentsLine(holder, held, leadWidth, interactive: true);
         }
 
         ImGui.EndChild();
+        ImGui.PopStyleVar();
+    }
+
+    /// <summary>What is written before the icon of a line: how often a coffer gives the item, how many a quest gives when more than one.</summary>
+    private static string ContentsLead(Collectable holder, CofferItem held)
+        => holder.Kind == CollectionKind.Coffers ? Odds(held.Probability)
+            : held.Count > 1 ? held.Count.ToString("N0", System.Globalization.CultureInfo.InvariantCulture) : string.Empty;
+
+    /// <summary>
+    /// The room the leads of the lines take, so the icons line up: that of the widest odds for a
+    /// coffer, whatever it holds; that of the largest amount for a quest, none when it gives one of each.
+    /// </summary>
+    private static float ContentsLeadWidth(Collectable holder)
+        => holder.Kind == CollectionKind.Coffers ? ImGui.CalcTextSize(Odds(99.99f)).X
+            : holder.Contents.Max(held => ImGui.CalcTextSize(ContentsLead(holder, held)).X);
+
+    /// <summary>
+    /// A line of what a coffer holds or a quest gives: its lead, right-aligned in a column of its
+    /// own (see <see cref="ContentsLead"/>), its icon, its name, "choice" after a reward to choose,
+    /// then, for what unlocks an entry of a collection, whether that entry is owned. Where it can
+    /// be hovered, the icon or the name opens the tooltip of the entry, or of the item when it
+    /// unlocks none, a right click opens the menu of the item, as on a currency, and a name too
+    /// long for the room left is cut.
+    /// </summary>
+    private static void DrawContentsLine(Collectable holder, CofferItem held, float leadWidth, bool interactive)
+    {
+        if (leadWidth > 0)
+        {
+            var lead = ContentsLead(holder, held);
+            var left = ImGui.GetCursorPosX();
+            ImGui.SetCursorPosX(left + leadWidth - ImGui.CalcTextSize(lead).X);
+            ImGui.TextColored(Theme.TextMuted, lead);
+            ImGui.SameLine(left + leadWidth + (DetailGap * 2));
+        }
+
+        var hovered = false;
+        if (held.IconId != 0)
+        {
+            Icon(held.IconId, CurrencyIconSize, Vector4.One);
+            hovered = ImGui.IsItemHovered();
+            ImGui.SameLine(0, DetailGap);
+        }
+
+        // A plain item is written fainter than one a collection has an entry for.
+        var tail = held.Optional ? Loc.QuestRewardChoice : string.Empty;
+        var room = ImGui.GetContentRegionAvail().X - (held.Entry != null ? ImGui.GetTextLineHeight() + DetailGap : 0f)
+            - (tail.Length > 0 ? ImGui.CalcTextSize(tail).X + DetailGap : 0f);
+        ImGui.TextColored(held.Entry != null ? Theme.Text : Theme.TextMuted, interactive ? Truncated(held.Name, room) : held.Name);
+        hovered |= ImGui.IsItemHovered();
+        if (tail.Length > 0)
+        {
+            ImGui.SameLine(0, DetailGap);
+            ImGui.TextColored(Theme.TextFaint, tail);
+        }
+
+        if (held.Entry is { } entry)
+        {
+            ImGui.SameLine(0, DetailGap);
+            Theme.Icon(entry.Owned ? FontAwesomeIcon.Check : FontAwesomeIcon.Times, entry.Owned ? Theme.Good : Theme.Bad);
+        }
+
+        if (!interactive || !hovered)
+            return;
+
+        if (held.Entry != null)
+            Tooltip(held.Entry);
+        else if (!ItemTooltip(held.ItemId))
+            ImGui.SetTooltip(held.Name);
+
+        // A right click opens the menu of the item in place of the one of the row, as on a currency.
+        if (ImGui.IsMouseReleased(ImGuiMouseButton.Right))
+            currencyRightClicked = (held.Name, held.ItemId);
+    }
+
+    /// <summary>
+    /// What a quest asks for, or the quests it opens, in a cell: one per line, in a box as tall as
+    /// the row and as wide as the column, which scrolls on its own when they are more than it
+    /// holds. Fewer lines than the row is tall are centred in it. "One of:" comes first when any
+    /// one of the quests asked for does.
+    /// </summary>
+    private static void DrawQuestLinksBox(string id, Collectable quest, IReadOnlyList<QuestLink> links, bool any, float width, float height)
+    {
+        var gap = LineGap;
+        ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, new Vector2(ImGui.GetStyle().ItemSpacing.X, gap));
+        if (ImGui.BeginChild($"##{id}{quest.Id}", new Vector2(width, height)))
+        {
+            var count = links.Count + (any ? 1 : 0);
+            var spare = height - (count * ImGui.GetTextLineHeight()) - ((count - 1) * gap);
+            if (spare > 0)
+                ImGui.SetCursorPosY(MathF.Round(spare / 2));
+
+            if (any)
+                ImGui.TextColored(Theme.TextFaint, Loc.QuestAnyOf);
+            foreach (var link in links)
+                DrawQuestLink(link, interactive: true);
+        }
+
+        ImGui.EndChild();
+        ImGui.PopStyleVar();
+    }
+
+    /// <summary>
+    /// A line of what a quest asks for or opens. A quest is drawn as any quest name is, after the
+    /// icon of its kind: colored by its state, and where it can be clicked a link to the journal.
+    /// A duty is drawn as the duty to clear before another is: colored by its state, a link to
+    /// the Duty Finder. Anything else is plain text. Hovering a line opens the tooltip of its entry.
+    /// </summary>
+    private static void DrawQuestLink(QuestLink link, bool interactive)
+    {
+        if (link.Entry is { Kind: CollectionKind.Duties } duty)
+        {
+            DrawDutyDetail(duty, link.Name, interactive);
+            return;
+        }
+
+        var hovered = false;
+        if (link.IconId != 0)
+        {
+            Icon(link.IconId, CurrencyIconSize, Vector4.One);
+            hovered = ImGui.IsItemHovered();
+            ImGui.SameLine(0, DetailGap);
+        }
+
+        if (link.Entry is { QuestId: not 0 } quest)
+        {
+            hovered |= QuestName(quest, link.Name, interactive);
+            if (interactive && hovered)
+            {
+                Tooltip(quest);
+                QuestContextMenuOnRightClick(quest);
+            }
+
+            return;
+        }
+
+        ImGui.TextColored(Theme.TextMuted, interactive ? Truncated(link.Name, ImGui.GetContentRegionAvail().X) : link.Name);
+        hovered |= ImGui.IsItemHovered();
+        if (interactive && hovered && link.Entry != null)
+            Tooltip(link.Entry);
+    }
+
+    /// <summary>
+    /// In the tooltip of a quest: what it asks for, what it gives and the quests it opens, each
+    /// under its heading, the ones the table has a column for. A long list is cut short, and says
+    /// how many lines are left.
+    /// </summary>
+    private static void TooltipQuestLinks(Collectable quest)
+    {
+        void Heading(string text)
+        {
+            ImGui.Separator();
+            ImGui.TextColored(Theme.TextMuted, text);
+        }
+
+        void More(int count)
+        {
+            if (count > TooltipQuestLines)
+                ImGui.TextColored(Theme.TextFaint, Loc.QuestMore(count - TooltipQuestLines));
+        }
+
+        ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, new Vector2(ImGui.GetStyle().ItemSpacing.X, LineGap));
+        if (quest.Prerequisites.Count > 0)
+        {
+            Heading(quest.AnyPrerequisite ? $"{Loc.ColumnPrerequisites} - {Loc.QuestAnyOf}" : Loc.ColumnPrerequisites);
+            foreach (var link in quest.Prerequisites.Take(TooltipQuestLines))
+                DrawQuestLink(link, interactive: false);
+            More(quest.Prerequisites.Count);
+        }
+
+        if (quest.Contents.Count > 0)
+        {
+            Heading(Loc.ColumnRewards);
+            var leadWidth = ContentsLeadWidth(quest);
+            foreach (var held in quest.Contents.Take(TooltipQuestLines))
+                DrawContentsLine(quest, held, leadWidth, interactive: false);
+            More(quest.Contents.Count);
+        }
+
+        if (quest.Opens.Count > 0)
+        {
+            Heading(Loc.ColumnOpens);
+            foreach (var link in quest.Opens.Take(TooltipQuestLines))
+                DrawQuestLink(link, interactive: false);
+            More(quest.Opens.Count);
+        }
+
         ImGui.PopStyleVar();
     }
 
@@ -3212,6 +3412,7 @@ public sealed class MainWindow : Window
     /// </summary>
     private float SourceDetailHeight(CollectionKind kind)
         => kind == CollectionKind.Coffers ? (ImGui.GetTextLineHeight() * ContentsLines) + (LineGap * (ContentsLines - 1))
+            : kind == CollectionKind.Quests ? (ImGui.GetTextLineHeight() * QuestLines) + (LineGap * (QuestLines - 1))
             : kindsWithPlaces.Contains(kind) ? (ImGui.GetTextLineHeight() * 2) + LineGap : ImGui.GetTextLineHeight();
 
     /// <summary>The icon of a currency: as high as the line of text it sits in.</summary>
@@ -3857,6 +4058,10 @@ public sealed class MainWindow : Window
 
         if (item.DutyLoot.Count > 0)
             DutyLootList(item.DutyLoot);
+
+        // What a quest asks for, gives and opens: the grid has this tooltip alone to show them.
+        if (item.Kind == CollectionKind.Quests)
+            TooltipQuestLinks(item.Entry);
 
         if (item.ImageId != 0)
             TooltipImage(item.ImageId);

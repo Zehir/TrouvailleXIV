@@ -91,6 +91,7 @@ public sealed partial class CollectableCatalog
             quest.Section = QuestSection(genre, journalSections);
             foreach (var member in group ?? [row])
                 questEntries[member.RowId] = quest;
+            questRows.Add((quest, group ?? [row]));
 
             Describe(quest, () => QuestSummary(row));
             quest.QuestId = (group?[0] ?? row).RowId;
@@ -118,6 +119,189 @@ public sealed partial class CollectableCatalog
                     .OrderByDescending(g => g.Count()).Select(g => g.Key).FirstOrDefault();
         }
     }
+
+    // The entries of the quests collection with the Quest rows each stands for, in the order of the journal.
+    private readonly List<(Collectable Entry, Quest[] Rows)> questRows = [];
+
+    // Quest.PreviousQuestJoin when any one of the quests before does, not all of them.
+    private const byte AnyPreviousQuest = 2;
+
+    /// <summary>
+    /// What each quest asks for, gives and opens, once every kind is loaded and every source is
+    /// found: the three need the entries of the other collections, and the ones a quest is the source of.
+    ///
+    /// Asked for (<see cref="Collectable.Prerequisites"/>): the quests to complete before it
+    /// (PreviousQuest), the duties to clear (InstanceContent), the grand company to be of and the
+    /// rank to have with an allied society. The class and the level are in Where. A quest nobody
+    /// gives any more, which the collection does not hold, is left out. The variants of a quest
+    /// ask for the variants of another, which are one entry; when they ask for different entries,
+    /// each is listed and any one does.
+    ///
+    /// Opened (<see cref="Collectable.Opens"/>): the quests that ask for this one.
+    ///
+    /// Given (<see cref="Collectable.Contents"/>): the gil, the currencies, the items, the ones
+    /// to choose one of, then what the quest unlocks: the entries of the other collections whose
+    /// source names the quest, and the actions the sheet lists. Of the variants of a quest, those
+    /// of the first. Left out: the experience, and the items that depend on the class of the character.
+    /// </summary>
+    private void LinkQuests()
+    {
+        var instanceDuties = new Dictionary<uint, Collectable>();
+        var duties = Of(CollectionKind.Duties).ToDictionary(duty => duty.Id);
+        var instanceNames = new Dictionary<uint, string>();
+        foreach (var row in data.GetExcelSheet<ContentFinderCondition>())
+        {
+            if (row.ContentLinkType != InstanceContentLink || row.Content.RowId == 0)
+                continue;
+
+            if (duties.TryGetValue(row.RowId, out var duty))
+                instanceDuties.TryAdd(row.Content.RowId, duty);
+            else if (row.Name.ExtractText() is { Length: > 0 } name)
+                instanceNames.TryAdd(row.Content.RowId, Loc.Capitalized(name));
+        }
+
+        var societies = Of(CollectionKind.AlliedSocieties).ToDictionary(society => society.Id);
+        var opened = new Dictionary<Collectable, List<Collectable>>();
+        foreach (var (entry, rows) in questRows)
+        {
+            // The quests before it, by variant: the variants of a quest most often ask for the same entries.
+            var before = rows.Select(row => row.PreviousQuest
+                .Select(previous => previous.RowId == 0 ? null : QuestEntry(previous.RowId))
+                .OfType<Collectable>().Where(quest => quest != entry).Distinct().ToList()).ToList();
+            var quests = before.SelectMany(list => list).Distinct().ToList();
+            var same = before.All(list => list.Count == quests.Count);
+            entry.AnyPrerequisite = quests.Count > 1 && (!same || rows[0].PreviousQuestJoin == AnyPreviousQuest);
+
+            var links = quests.Select(quest => new QuestLink(quest.Name, quest.IconId, quest)).ToList();
+            foreach (var quest in quests)
+            {
+                if (!opened.TryGetValue(quest, out var list))
+                    opened[quest] = list = [];
+                list.Add(entry);
+            }
+
+            var first = rows[0];
+            foreach (var instance in first.InstanceContent)
+            {
+                if (instance.RowId == 0)
+                    continue;
+
+                if (instanceDuties.TryGetValue(instance.RowId, out var duty))
+                    links.Add(new QuestLink(duty.Name, duty.IconId, duty));
+                else if (instanceNames.TryGetValue(instance.RowId, out var name))
+                    links.Add(new QuestLink(name, 0, null));
+            }
+
+            // One company when every variant is of the same: the variants of a quest are often one per company.
+            if (rows.Select(row => row.GrandCompany.RowId).Distinct().ToList() is [not 0] && first.GrandCompany.ValueNullable is { } company
+                && company.Name.ExtractText() is { Length: > 0 } companyName)
+                links.Add(new QuestLink(Loc.Capitalized(companyName), 0, null));
+
+            if (first.BeastReputationRank.RowId != 0 && first.BeastReputationRank.ValueNullable is { } rank
+                && societies.TryGetValue(first.BeastTribe.RowId, out var society))
+                links.Add(new QuestLink($"{society.Name} - {rank.Name.ExtractText()}", society.IconId, society));
+
+            entry.Prerequisites = links;
+        }
+
+        // The quests come in the order of the journal, so do the ones each opens.
+        foreach (var (quest, list) in opened)
+            quest.Opens = list.Select(next => new QuestLink(next.Name, next.IconId, next)).ToList();
+
+        // The entries of the other collections a quest is the source of, by quest.
+        var unlocked = new Dictionary<Collectable, List<Collectable>>();
+        foreach (var c in AllSources)
+        {
+            if (c.Kind == CollectionKind.Quests)
+                continue;
+
+            foreach (var id in c.SourceQuestOptions.Count > 0 ? c.SourceQuestOptions.Select(option => option.QuestId) : [c.SourceQuestId])
+            {
+                if (id == 0 || QuestEntry(id) is not { } quest)
+                    continue;
+
+                if (!unlocked.TryGetValue(quest, out var list))
+                    unlocked[quest] = list = [];
+                if (!list.Contains(c.Entry))
+                    list.Add(c.Entry);
+            }
+        }
+
+        var items = data.GetExcelSheet<Item>();
+        var byItem = All.Where(c => c.ItemId != 0).ToLookup(c => c.ItemId);
+        var tomestones = data.GetExcelSheet<TomestonesItem>().Where(row => row.Tomestones.RowId != 0 && row.Item.RowId != 0)
+            .GroupBy(row => row.Tomestones.RowId).ToDictionary(found => found.Key, found => found.First().Item.RowId);
+        var emotes = Of(CollectionKind.Emotes).ToDictionary(emote => emote.Id);
+        foreach (var (entry, rows) in questRows)
+        {
+            var row = rows[0];
+            var given = new List<CofferItem>();
+            var entries = new HashSet<Collectable>();
+
+            void Give(uint itemId, uint count, bool optional = false)
+            {
+                if (itemId == 0 || count == 0 || items.GetRowOrDefault(itemId) is not { } item || item.Name.ExtractText() is not { Length: > 0 } name)
+                    return;
+
+                var unlocks = byItem[itemId].FirstOrDefault();
+                if (unlocks != null)
+                    entries.Add(unlocks);
+                given.Add(new CofferItem(itemId, item.Icon, Loc.Capitalized(name), 0, unlocks, count, optional));
+            }
+
+            void Unlock(Collectable? found)
+            {
+                if (found != null && entries.Add(found))
+                    given.Add(new CofferItem(0, found.IconId, found.Name, 0, found));
+            }
+
+            void Learn(string name, int icon)
+            {
+                if (name.Length > 0)
+                    given.Add(new CofferItem(0, (uint)Math.Max(0, icon), Loc.Capitalized(name), 0, null));
+            }
+
+            Give(GilItem, row.GilReward);
+            Give(row.CurrencyReward.RowId, row.CurrencyRewardCount);
+            if (tomestones.TryGetValue(row.TomestoneReward, out var tomestone))
+                Give(tomestone, row.TomestoneCountReward);
+
+            // The rewards are items only for some quests: the others name rows of other sheets, by the class of the character.
+            for (var i = 0; i < row.Reward.Count; i++)
+            {
+                if (row.Reward[i].Is<Item>())
+                    Give(row.Reward[i].RowId, i < row.ItemCountReward.Count ? row.ItemCountReward[i] : 1u);
+            }
+
+            for (var i = 0; i < row.ItemCatalyst.Count; i++)
+                Give(row.ItemCatalyst[i].RowId, i < row.ItemCountCatalyst.Count ? row.ItemCountCatalyst[i] : 1u);
+
+            for (var i = 0; i < row.OptionalItemReward.Count; i++)
+                Give(row.OptionalItemReward[i].RowId, i < row.OptionalItemCountReward.Count ? row.OptionalItemCountReward[i] : 1u, optional: true);
+
+            if (row.InstanceContentUnlock.RowId != 0)
+                Unlock(instanceDuties.GetValueOrDefault(row.InstanceContentUnlock.RowId));
+            if (row.EmoteReward.RowId != 0)
+                Unlock(emotes.GetValueOrDefault(row.EmoteReward.RowId));
+            foreach (var found in unlocked.GetValueOrDefault(entry) ?? [])
+                Unlock(found);
+
+            if (row.ActionReward.RowId != 0 && row.ActionReward.ValueNullable is { } action)
+                Learn(action.Name.ExtractText(), action.Icon);
+            foreach (var general in row.GeneralActionReward)
+            {
+                if (general.RowId != 0 && general.ValueNullable is { } generalAction)
+                    Learn(generalAction.Name.ExtractText(), generalAction.Icon);
+            }
+
+            if (row.OtherReward.RowId != 0 && row.OtherReward.ValueNullable is { } other)
+                Learn(other.Name.ExtractText(), (int)other.Icon);
+
+            entry.Contents = given;
+        }
+    }
+
+    private const uint GilItem = 1;
 
     /// <summary>What stands for the section of the quests the journal does not file.</summary>
     private const uint UnfiledQuestSection = uint.MaxValue;

@@ -167,6 +167,9 @@ public sealed partial class CollectableCatalog
                 c.SourceQuestOptionEntries = c.SourceQuestOptions.Select(option => catalog.QuestEntry(option.QuestId)).ToList();
         }
 
+        // What each quest asks for, gives and opens: the entries whose source is a quest are known now.
+        catalog.LinkQuests();
+
         // The duty of each entry, when the Duty Finder has it: a drop can come from a duty it does not list.
         var finderDuties = data.GetExcelSheet<ContentFinderCondition>();
         foreach (var c in catalog.AllSources)

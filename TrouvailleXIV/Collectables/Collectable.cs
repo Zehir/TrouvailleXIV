@@ -504,17 +504,48 @@ public sealed class Collectable
     /// </summary>
     public IReadOnlyList<Collectable> DutyLoot { get; set; } = [];
 
-    /// <summary>Coffers only: every item the coffer gives one of when opened, the likeliest first. Empty for the others.</summary>
+    /// <summary>
+    /// For a coffer, every item it gives one of when opened, the likeliest first. For a quest, what
+    /// completing it gives: the gil and the currencies, the items, then what it unlocks. Empty for the others.
+    /// </summary>
     public IReadOnlyList<CofferItem> Contents { get; set; } = [];
+
+    // Quests only.
+
+    /// <summary>
+    /// What the quest asks for before it can be taken: the quests to complete, the duties to
+    /// clear, the grand company to be of, the rank to have with an allied society. Empty when it asks for nothing.
+    /// </summary>
+    public IReadOnlyList<QuestLink> Prerequisites { get; set; } = [];
+
+    /// <summary>Any one of the quests of <see cref="Prerequisites"/> does, not all of them.</summary>
+    public bool AnyPrerequisite { get; set; }
+
+    /// <summary>The quests that ask for this one, in the order of the journal. Empty when none does.</summary>
+    public IReadOnlyList<QuestLink> Opens { get; set; } = [];
 }
 
-/// <summary>An item a coffer holds, collectable or not.</summary>
-/// <param name="ItemId">The row of the Item sheet.</param>
+/// <summary>
+/// A line of what a coffer holds, or of what a quest gives: an item, collectable or not, or for a
+/// quest something it unlocks that is not an item (a duty, an action).
+/// </summary>
+/// <param name="ItemId">The row of the Item sheet, 0 for what is not an item.</param>
 /// <param name="IconId">The icon of the item.</param>
 /// <param name="Name">The name of the item.</param>
 /// <param name="Probability">How often the coffer gives it, out of 100, as the data set counted it. 0 when it is not known.</param>
-/// <param name="Entry">The entry of a collection the item unlocks, null for a plain item.</param>
-public sealed record CofferItem(uint ItemId, uint IconId, string Name, float Probability, Collectable? Entry);
+/// <param name="Entry">The entry of a collection the item unlocks, or the entry the quest unlocks, null for a plain item.</param>
+/// <param name="Count">How many the quest gives, 0 when that says nothing (a coffer, an unlock).</param>
+/// <param name="Optional">The quest gives it only if it is the one chosen among the optional rewards.</param>
+public sealed record CofferItem(uint ItemId, uint IconId, string Name, float Probability, Collectable? Entry, uint Count = 0, bool Optional = false);
+
+/// <summary>
+/// A line of what a quest asks for, or of the quests it opens: a quest, a duty, or a condition
+/// that is neither.
+/// </summary>
+/// <param name="Name">What the line reads: the name of the quest or of the duty, "Amalj'aa - Friendly".</param>
+/// <param name="IconId">The icon before the name, 0 when there is none.</param>
+/// <param name="Entry">The entry of a collection the line stands for, null for a plain condition.</param>
+public sealed record QuestLink(string Name, uint IconId, Collectable? Entry);
 
 /// <summary>
 /// A place something is found at, already in the interface language: the zone, then the place

@@ -25,5 +25,8 @@ public class Configuration : IPluginConfiguration
     /// <summary>The groups of collections folded in the sidebar of the main window.</summary>
     public HashSet<CollectionGroup> CollapsedGroups { get; set; } = [];
 
+    /// <summary>The collections whose sections are unfolded in the sidebar of the main window: several can be at once.</summary>
+    public HashSet<CollectionKind> UnfoldedCollections { get; set; } = [];
+
     public void Save() => Plugin.PluginInterface.SavePluginConfig(this);
 }
