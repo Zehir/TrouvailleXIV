@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.Linq;
 using Dalamud.Game;
 using Dalamud.Plugin.Services;
@@ -612,32 +611,15 @@ public sealed partial class CollectableCatalog
 
         private Place? Locate(Quest quest)
         {
-            if (quest.IssuerLocation.ValueNullable is not { } level || level.Territory.ValueNullable is not { } territory)
+            if (quest.IssuerLocation.ValueNullable is not { } level)
                 return null;
-            if ((level.Map.ValueNullable ?? territory.Map.ValueNullable) is not { SizeFactor: not 0 } map)
-                return null;
-
-            // The vertical axis of a map is the Z axis of the world.
-            var (x, y) = (MapCoordinate(level.X, map.OffsetX, map.SizeFactor), MapCoordinate(level.Z, map.OffsetY, map.SizeFactor));
-            var zone = territory.PlaceName.ValueNullable?.Name.ExtractText() ?? string.Empty;
-            if (zone.Length == 0)
-                zone = map.PlaceName.ValueNullable?.Name.ExtractText() ?? string.Empty;
 
             // A few quests are given by an object, a notice or a letter, instead of an NPC.
             var issuer = quest.IssuerStart.RowId;
             var name = residents.GetRowOrDefault(issuer) is { } resident ? catalog.NpcName(resident.Singular.ExtractText(), resident.Pronoun)
                 : objects.GetRowOrDefault(issuer) is { } thing ? catalog.NpcName(thing.Singular.ExtractText(), thing.Pronoun)
                 : string.Empty;
-            var coordinates = string.Create(CultureInfo.InvariantCulture, $"({x:0.0}, {y:0.0})");
-            var detail = name.Length == 0 ? coordinates : $"{name} {coordinates}";
-            if (zone.Length == 0)
-                (zone, detail) = (detail, string.Empty);
-
-            var aetheryte = aetherytes.Nearest(territory, map, x, y);
-            return new Place(zone, detail, aetheryte?.RowId ?? 0, aetheryte?.PlaceName.ValueNullable?.Name.ExtractText() ?? string.Empty)
-            {
-                Spot = new MapSpot(territory.RowId, map.RowId, (float)x, (float)y),
-            };
+            return LevelPlace(level, name, aetherytes);
         }
     }
 }

@@ -18,9 +18,6 @@ public sealed partial class CollectableCatalog
     // TripleTriadResident.Order of the rows the game leaves out of its list (unused rows, second copies of an opponent).
     private const ushort UnlistedTripleTriadNpc = ushort.MaxValue;
 
-    // Level.Type of the rows that place an NPC.
-    private const byte ENpcLevel = 8;
-
     // Words English leaves in lower case inside a name ("Jonas of the Three Spades").
     private static readonly HashSet<string> EnglishSmallWords = new(StringComparer.Ordinal) { "a", "an", "and", "of", "the" };
 
@@ -171,14 +168,6 @@ public sealed partial class CollectableCatalog
         // The vertical axis of a map is the Z axis of the world.
         var coordinates = string.Create(CultureInfo.InvariantCulture, $"({MapCoordinate(level.X, m.OffsetX, m.SizeFactor):0.0}, {MapCoordinate(level.Z, m.OffsetY, m.SizeFactor):0.0})");
         return zone.Length == 0 ? coordinates : $"{zone} {coordinates}";
-    }
-
-    /// <summary>A world position turned into the coordinate the map shows, cut to one decimal like the game does.</summary>
-    private static double MapCoordinate(float world, short offset, ushort sizeFactor)
-    {
-        var scale = sizeFactor / 100.0;
-        var coordinate = (41.0 / scale * (((world + offset) * scale + 1024.0) / 2048.0)) + 1.0;
-        return Math.Floor(coordinate * 10.0) / 10.0;
     }
 }
 
