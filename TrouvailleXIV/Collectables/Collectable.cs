@@ -39,6 +39,7 @@ public enum CollectionKind
     AlliedSocieties,
     CustomDeliveries,
     Coffers,
+    Achievements,
 }
 
 /// <summary>
@@ -74,7 +75,8 @@ public static class CollectionGroups
 
 /// <summary>
 /// A part of a collection the game itself sets apart, under a name of its own: a section of the
-/// journal for the quests. The sidebar lists the sections of a collection under it.
+/// journal for the quests, a tab of the Achievements window for the achievements. The sidebar
+/// lists the sections of a collection under it.
 /// </summary>
 /// <param name="id">What tells the sections of a collection apart: for the quests, the JournalSection row.</param>
 /// <param name="iconId">The game icon of the section, 0 when it has none.</param>
@@ -357,6 +359,12 @@ public sealed class Collectable
     /// <summary>Can no longer be obtained by any means.</summary>
     public bool Unobtainable { get; set; }
 
+    /// <summary>
+    /// Came with the first version of the game, 1.0, and went with it: an achievement of the Legacy
+    /// tab. What the 1.0 exclusion leaves out.
+    /// </summary>
+    public bool Legacy { get; set; }
+
     /// <summary>The patch the unlocking item was added in, when known.</summary>
     public decimal? Patch { get; set; }
 
@@ -369,9 +377,22 @@ public sealed class Collectable
     /// </summary>
     public int ExpansionWithoutPatch { get; set; }
 
-    // Triple Triad cards only.
+    /// <summary>
+    /// What the Type column reads, for the collections whose type is a text of their own: the type
+    /// of a Triple Triad card, the category of an achievement ("Dungeons"). Empty for the others.
+    /// </summary>
     public string CardType { get; init; } = string.Empty;
+
+    // Triple Triad cards only.
     public int CardStars { get; init; }
+
+    // Achievements only.
+
+    /// <summary>The Achievement row of an entry of the achievements collection: what the Achievements window of the game opens on. 0 for the others.</summary>
+    public uint AchievementId { get; set; }
+
+    /// <summary>The achievement points the achievement is worth, 0 for the others and for one worth none.</summary>
+    public int Points { get; set; }
 
     /// <summary>
     /// For what is earned little by little (the kills of the hunting log): how far the character
@@ -506,7 +527,8 @@ public sealed class Collectable
 
     /// <summary>
     /// For a coffer, every item it gives one of when opened, the likeliest first. For a quest, what
-    /// completing it gives: the gil and the currencies, the items, then what it unlocks. Empty for the others.
+    /// completing it gives: the gil and the currencies, the items, then what it unlocks. For an
+    /// achievement, what earning it gives: its title, then its item. Empty for the others.
     /// </summary>
     public IReadOnlyList<CofferItem> Contents { get; set; } = [];
 
@@ -526,8 +548,9 @@ public sealed class Collectable
 }
 
 /// <summary>
-/// A line of what a coffer holds, or of what a quest gives: an item, collectable or not, or for a
-/// quest something it unlocks that is not an item (a duty, an action).
+/// A line of what a coffer holds, or of what a quest or an achievement gives: an item,
+/// collectable or not, or something that is not an item (a duty or an action a quest unlocks,
+/// the title of an achievement).
 /// </summary>
 /// <param name="ItemId">The row of the Item sheet, 0 for what is not an item.</param>
 /// <param name="IconId">The icon of the item.</param>

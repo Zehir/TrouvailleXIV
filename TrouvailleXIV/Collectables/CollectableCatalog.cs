@@ -465,6 +465,7 @@ public sealed partial class CollectableCatalog
         Section(log, "allied societies", LoadAlliedSocieties);
         Section(log, "custom deliveries", LoadCustomDeliveries);
         Section(log, "coffers", LoadCoffers);
+        Section(log, "achievements", LoadAchievements);
 
         unlockItems.Clear();
         unlockItems.TrimExcess();

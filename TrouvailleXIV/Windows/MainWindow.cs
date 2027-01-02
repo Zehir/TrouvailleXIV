@@ -37,7 +37,7 @@ public sealed class MainWindow : Window
 
     private enum Trade { Any, Tradeable, Untradeable }
 
-    private enum SortKey { Name, Owned, CardType, CardStars, LogEntry, Patch, Source, Tradeable, Where, DutyLoot, Contents, Prerequisites, Opens, Location, Progress, Currency, Vendor, Rank, Allowance, Level, Duration, Availability, Id }
+    private enum SortKey { Name, Owned, CardType, CardStars, LogEntry, Patch, Source, Tradeable, Where, DutyLoot, Contents, Prerequisites, Opens, Location, Progress, Currency, Vendor, Rank, Allowance, Level, Points, Duration, Availability, Id }
 
     /// <summary>What the lists show for one collection, under the current search and filters.</summary>
     private sealed class Slice
@@ -57,6 +57,17 @@ public sealed class MainWindow : Window
         /// one before: completed, cleared, unlocked.
         /// </summary>
         public (float Fraction, Vector4 Color)[]? DutyParts;
+
+        /// <summary>Achievements only: the achievement points of the total, and those of them that are earned.</summary>
+        public int Points;
+        public int PointsEarned;
+
+        /// <summary>Counts the achievement points of the slice.</summary>
+        public void CountPoints(List<Collectable> scope)
+        {
+            Points = scope.Sum(c => c.Points);
+            PointsEarned = scope.Where(c => c.Owned).Sum(c => c.Points);
+        }
 
         /// <summary>Counts the states of the duties of the slice, and makes the parts of their bar.</summary>
         public void CountDuties(List<Collectable> scope)
@@ -130,6 +141,7 @@ public sealed class MainWindow : Window
         [CollectionKind.AetherCurrents] = 64,
         [CollectionKind.Quests] = 5, // Journal
         [CollectionKind.VariantDungeonRecords] = 91, // V&C Dungeon Finder
+        [CollectionKind.Achievements] = 6,
     };
 
     // Static, as the pieces shared by the views are: there is one window.
@@ -232,6 +244,7 @@ public sealed class MainWindow : Window
     private int cardStars;
     private bool excludePremium;
     private bool excludeTimeLimited;
+    private bool excludeLegacy;
     private bool excludeUnknown;
 
     public MainWindow(Plugin plugin) : base("TrouvailleXIV##Main")
@@ -267,7 +280,7 @@ public sealed class MainWindow : Window
     private string[]? showLabels;
     private string[]? dutyShowLabels;
 
-    private int ExcludeCount => (excludePremium ? 1 : 0) + (excludeTimeLimited ? 1 : 0) + (excludeUnknown ? 1 : 0);
+    private int ExcludeCount => (excludePremium ? 1 : 0) + (excludeTimeLimited ? 1 : 0) + (excludeLegacy ? 1 : 0) + (excludeUnknown ? 1 : 0);
 
     private bool HasActiveFilters
         => search.Length > 0 || show != Show.All || here || zones.Count > 0 || sources.Count > 0 || currencies.Count > 0 || expansions.Count > 0 || trade != Trade.Any || cardType != null || typesKept.Values.Any(t => t.Count > 0) || cardStars != 0 || ExcludeCount > 0;
@@ -509,6 +522,8 @@ public sealed class MainWindow : Window
             return false;
         if (excludeTimeLimited && c.TimeLimited)
             return false;
+        if (excludeLegacy && c.Legacy)
+            return false;
         if (excludeUnknown && c.SourceType == SourceType.Unknown)
             return false;
         if (search.Length > 0 && !MatchesSearch(c))
@@ -617,6 +632,8 @@ public sealed class MainWindow : Window
             };
             if (kind == CollectionKind.Duties)
                 slice.CountDuties(scope);
+            if (kind == CollectionKind.Achievements)
+                slice.CountPoints(wholeScope);
             slice.SetRows(wholeRows);
             slices[kind] = slice;
 
@@ -637,6 +654,8 @@ public sealed class MainWindow : Window
                 };
                 if (kind == CollectionKind.Duties)
                     sectionSlice.CountDuties(part);
+                if (kind == CollectionKind.Achievements)
+                    sectionSlice.CountPoints(part);
                 sectionSlice.SetRows(rows.Where(c => c.InSection(section)).ToList());
                 sectionSlices[section] = sectionSlice;
             }
@@ -692,8 +711,8 @@ public sealed class MainWindow : Window
             SortKey.Id => (a, b) => a.Id.CompareTo(b.Id),
             SortKey.Owned => (a, b) => OwnedRank(b).CompareTo(OwnedRank(a)),
             // The types that are sections in the order of the sections, an entry of two after those
-            // of its first alone; the types of the cards by name.
-            SortKey.CardType => (a, b) => a.Section != null || b.Section != null
+            // of its first alone; the types that are a text, those of the cards and the categories of the achievements, by name.
+            SortKey.CardType => (a, b) => a.CardType.Length == 0 && b.CardType.Length == 0
                 ? ((a.Section?.Id ?? 0), a.OtherSections.Count).CompareTo(((b.Section?.Id ?? 0), b.OtherSections.Count))
                 : Loc.Comparer.Compare(a.CardType, b.CardType),
             SortKey.CardStars => (a, b) => a.CardStars.CompareTo(b.CardStars),
@@ -704,6 +723,7 @@ public sealed class MainWindow : Window
             // The quests of an allied society stand in Where for its text: the fewer left, the sooner.
             SortKey.Where => (a, b) => QuestsLeft(a) != QuestsLeft(b) ? QuestsLeft(a).CompareTo(QuestsLeft(b)) : Loc.Comparer.Compare(a.SourceText, b.SourceText),
             SortKey.Level => (a, b) => a.Level.CompareTo(b.Level),
+            SortKey.Points => (a, b) => a.Points.CompareTo(b.Points),
             SortKey.Duration => (a, b) => a.Duration.CompareTo(b.Duration),
             SortKey.Availability => (a, b) => AvailabilityRank(a, now).CompareTo(AvailabilityRank(b, now)),
             SortKey.DutyLoot => (a, b) => a.DutyLoot.Count.CompareTo(b.DutyLoot.Count),
@@ -750,6 +770,7 @@ public sealed class MainWindow : Window
         cardStars = 0;
         excludePremium = false;
         excludeTimeLimited = false;
+        excludeLegacy = false;
         excludeUnknown = false;
         dirty = true;
     }
@@ -894,6 +915,7 @@ public sealed class MainWindow : Window
         {
             ExcludeOption(Loc.ExcludePremium, ref excludePremium);
             ExcludeOption(Loc.ExcludeTimeLimited, ref excludeTimeLimited);
+            ExcludeOption(Loc.ExcludeLegacy, ref excludeLegacy);
             ExcludeOption(Loc.ExcludeUnknownSource, ref excludeUnknown);
             ImGui.EndCombo();
         }
@@ -1738,7 +1760,28 @@ public sealed class MainWindow : Window
         var badgeHeight = Theme.BadgeSize(collected).Y;
         ImGui.SameLine();
         Place(badgeHeight);
-        Theme.Badge(collected, duties ? Theme.Accent : Theme.ProgressColor(fraction));
+
+        // The game client holds the achievements earned only once its own window has been opened: until
+        // then the count would be wrong, and a button that opens that window stands for it.
+        var achievements = kind == CollectionKind.Achievements;
+        if (achievements && Plugin.ClientState.IsLoggedIn && !AchievementWindow.Loaded)
+        {
+            if (Theme.BadgeButton("##openAchievements", Loc.AchievementsNotLoaded, Theme.Warn))
+                AchievementWindow.Open();
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip(Loc.AchievementsNotLoadedHint);
+        }
+        else
+        {
+            Theme.Badge(collected, duties ? Theme.Accent : Theme.ProgressColor(fraction));
+            if (achievements)
+            {
+                // The achievement points earned, as the window of the game counts them.
+                ImGui.SameLine();
+                Place(badgeHeight);
+                Theme.Badge(Loc.AchievementPointsCount(slice.PointsEarned, slice.Points), Theme.Secondary);
+            }
+        }
 
         // The rolls have a player right after their count: what is playing, and the button that plays or stops it.
         if (kind == CollectionKind.OrchestrionRolls)
@@ -2078,6 +2121,9 @@ public sealed class MainWindow : Window
 
         // The quests list what each asks for, gives and opens, the second in the column the coffers list what they hold in.
         var quests = kind == CollectionKind.Quests;
+
+        // The achievements have their points, what each gives, in the column the quests list their rewards in, and their category as their type.
+        var achievements = kind == CollectionKind.Achievements;
         // The sizing policy is named: the default one changes with ScrollX, which would reset the widths.
         var flags = ImGuiTableFlags.Sortable | ImGuiTableFlags.RowBg | ImGuiTableFlags.ScrollY | ImGuiTableFlags.BordersInnerH | ImGuiTableFlags.Resizable | ImGuiTableFlags.SizingFixedFit;
         var huntingLog = kind == CollectionKind.HuntingLog;
@@ -2114,7 +2160,7 @@ public sealed class MainWindow : Window
 
         // The quests have it before their three lists: where to go to take the quest comes first.
         var locationFirst = quests && hasLocation;
-        var columns = 5 + (alliedSocieties ? 1 : 0) + (hasAllowance ? 1 : 0) + (hasSource ? 1 : 0) + (cards ? 2 : 0) + (hasTypes ? 1 : 0) + (duties ? 2 : 0) + (coffers ? 2 : 0) + (quests ? 3 : 0) + (huntingLog ? 1 : 0) + (rolls ? 1 : 0) + (hasAvailability ? 1 : 0) + (hasTradeable ? 1 : 0) + (hasProgress ? 1 : 0) + (hasCurrency ? 1 : 0) + (hasLocation ? 1 : 0) + (hasVendors ? 1 : 0);
+        var columns = 5 + (alliedSocieties ? 1 : 0) + (hasAllowance ? 1 : 0) + (hasSource ? 1 : 0) + (cards ? 2 : 0) + (hasTypes ? 1 : 0) + (duties ? 2 : 0) + (coffers ? 2 : 0) + (quests ? 3 : 0) + (achievements ? 3 : 0) + (huntingLog ? 1 : 0) + (rolls ? 1 : 0) + (hasAvailability ? 1 : 0) + (hasTradeable ? 1 : 0) + (hasProgress ? 1 : 0) + (hasCurrency ? 1 : 0) + (hasLocation ? 1 : 0) + (hasVendors ? 1 : 0);
 
         // One table per collection: they do not have the same columns.
         // When the window is too narrow for the columns, the table scrolls sideways rather than squeeze
@@ -2157,11 +2203,16 @@ public sealed class MainWindow : Window
         if (duties)
             ImGui.TableSetupColumn($"{Loc.ColumnLevel}###level", ImGuiTableColumnFlags.WidthFixed, 0f, (uint)SortKey.Level);
 
+        // The points an achievement is worth, right before whether it is earned.
+        if (achievements)
+            ImGui.TableSetupColumn($"{Loc.ColumnPoints}###points", ImGuiTableColumnFlags.WidthFixed, 0f, (uint)SortKey.Points);
+
         // Whether the entry is owned: a check, or for a duty its state, which also tells unlocked from locked.
         // What is earned little by little is completed rather than owned. A place of the fishing log
         // is not: the log records it at its first catch, whatever its progress says of its fish.
         // A coffer is not owned either: it is completed once all it holds for the collections is owned.
-        ImGui.TableSetupColumn($"{(duties ? Loc.ColumnDutyState : coffers || (hasProgress && kind != CollectionKind.FishingLog) ? Loc.Completed : Loc.Owned)}###owned", ImGuiTableColumnFlags.WidthFixed, 0f, (uint)SortKey.Owned);
+        // Neither is an achievement.
+        ImGui.TableSetupColumn($"{(duties ? Loc.ColumnDutyState : coffers || achievements || (hasProgress && kind != CollectionKind.FishingLog) ? Loc.Completed : Loc.Owned)}###owned", ImGuiTableColumnFlags.WidthFixed, 0f, (uint)SortKey.Owned);
         // What the entry still allows before the next reset, right after whether its ranks are done.
         if (hasAllowance)
             ImGui.TableSetupColumn($"{Loc.ColumnQuota}###allowance", ImGuiTableColumnFlags.WidthFixed, 0f, (uint)SortKey.Allowance);
@@ -2176,12 +2227,12 @@ public sealed class MainWindow : Window
             ImGui.TableSetupColumn($"{Loc.ColumnLocation}###location", ImGuiTableColumnFlags.WidthFixed, 0f, (uint)SortKey.Location);
         if (quests)
             ImGui.TableSetupColumn($"{Loc.ColumnPrerequisites}###prerequisites", ImGuiTableColumnFlags.WidthFixed, Theme.Px(QuestLinksWidth), (uint)SortKey.Prerequisites);
-        if (coffers || quests)
-            ImGui.TableSetupColumn($"{(quests ? Loc.ColumnRewards : Loc.ColumnContents)}###contents", ImGuiTableColumnFlags.WidthFixed, Theme.Px(quests ? RewardsWidth : ContentsWidth), (uint)SortKey.Contents);
+        if (coffers || quests || achievements)
+            ImGui.TableSetupColumn($"{(coffers ? Loc.ColumnContents : Loc.ColumnRewards)}###contents", ImGuiTableColumnFlags.WidthFixed, Theme.Px(coffers ? ContentsWidth : RewardsWidth), (uint)SortKey.Contents);
         if (quests)
             ImGui.TableSetupColumn($"{Loc.ColumnOpens}###opens", ImGuiTableColumnFlags.WidthFixed, Theme.Px(QuestLinksWidth), (uint)SortKey.Opens);
 
-        if (cards || hasTypes)
+        if (cards || hasTypes || achievements)
             ImGui.TableSetupColumn($"{Loc.ColumnCardType}###cardType", ImGuiTableColumnFlags.WidthFixed, 0f, (uint)SortKey.CardType);
         if (cards)
             ImGui.TableSetupColumn($"{Loc.ColumnRarity}###rarity", ImGuiTableColumnFlags.WidthFixed, 0f, (uint)SortKey.CardStars);
@@ -2423,6 +2474,16 @@ public sealed class MainWindow : Window
                     ImGui.TextUnformatted(item.Level.ToString());
                 }
 
+                if (achievements)
+                {
+                    ImGui.TableNextColumn();
+                    if (item.Points > 0)
+                    {
+                        CentredOnIcon(textOffset);
+                        ImGui.TextUnformatted(item.Points.ToString());
+                    }
+                }
+
                 ImGui.TableNextColumn();
                 if (duties)
                 {
@@ -2480,6 +2541,19 @@ public sealed class MainWindow : Window
                     if (entry.Opens.Count > 0)
                         DrawQuestLinksBox("opens", entry, entry.Opens, any: false, Math.Max(1f, ImGui.GetContentRegionAvail().X), content);
                     Fade(repeated);
+                }
+
+                if (achievements)
+                {
+                    // What the achievement gives, its title and its item: an empty cell for most.
+                    ImGui.TableNextColumn();
+                    if (entry.Contents.Count > 0)
+                        DrawContentsBox(entry, Math.Max(1f, ImGui.GetContentRegionAvail().X), content);
+
+                    // Its category, as the Achievements window of the game names it.
+                    ImGui.TableNextColumn();
+                    CentredOnIcon(textOffset);
+                    ImGui.TextUnformatted(item.CardType);
                 }
 
                 if (hasAllowance)
@@ -2655,6 +2729,13 @@ public sealed class MainWindow : Window
                     continue;
                 }
 
+                if (achievements)
+                {
+                    // What the achievement asks for is a sentence: it takes the lines the row has.
+                    DrawWrappedDetail(item, Math.Max(1f, ImGui.GetContentRegionAvail().X), content);
+                    continue;
+                }
+
                 // The places have their own column: only the text of the source is left here.
                 CentredOnIcon(textOffset);
                 DrawSourceText(item, interactive: true);
@@ -2807,6 +2888,34 @@ public sealed class MainWindow : Window
     }
 
     /// <summary>
+    /// The text of a source that is a sentence, what an achievement asks for, in a cell: wrapped
+    /// on as many lines as the row holds, centred in it, and cut past them. The tooltip of the
+    /// entry has it whole.
+    /// </summary>
+    private static void DrawWrappedDetail(Collectable item, float width, float height)
+    {
+        var size = ImGui.CalcTextSize(item.SourceDetail, false, width);
+        if (size.Y <= height)
+        {
+            CentredOnIcon(MathF.Round((height - size.Y) / 2));
+            ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + width);
+            ImGui.TextColored(Theme.TextMuted, item.SourceDetail);
+            ImGui.PopTextWrapPos();
+            return;
+        }
+
+        // A box as tall as the row cuts what goes past it: the rows are all as tall as each other.
+        if (ImGui.BeginChild($"##detail{item.Kind}{item.Id}", new Vector2(width, height), false, ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse))
+        {
+            ImGui.PushTextWrapPos(width);
+            ImGui.TextColored(Theme.TextMuted, item.SourceDetail);
+            ImGui.PopTextWrapPos();
+        }
+
+        ImGui.EndChild();
+    }
+
+    /// <summary>
     /// The room between two lines of a cell that lists things one under the other: the treasure
     /// maps, the destinations of a voyage, the retainer ventures, the quests of a society.
     /// </summary>
@@ -2841,6 +2950,9 @@ public sealed class MainWindow : Window
     private const float RewardsWidth = 260;
     private const float QuestLinksWidth = 220;
     private const int QuestLines = 3;
+
+    // How many lines a row of the achievements shows at once: its title and its item, what it asks for on two lines.
+    private const int AchievementLines = 2;
 
     // How many lines of each list of a quest its tooltip shows: the rest is counted.
     private const int TooltipQuestLines = 8;
@@ -3441,6 +3553,7 @@ public sealed class MainWindow : Window
     private float SourceDetailHeight(CollectionKind kind)
         => kind == CollectionKind.Coffers ? (ImGui.GetTextLineHeight() * ContentsLines) + (LineGap * (ContentsLines - 1))
             : kind == CollectionKind.Quests ? (ImGui.GetTextLineHeight() * QuestLines) + (LineGap * (QuestLines - 1))
+            : kind == CollectionKind.Achievements ? (ImGui.GetTextLineHeight() * AchievementLines) + (LineGap * (AchievementLines - 1))
             : kindsWithPlaces.Contains(kind) ? (ImGui.GetTextLineHeight() * 2) + LineGap : ImGui.GetTextLineHeight();
 
     /// <summary>The icon of a currency: as high as the line of text it sits in.</summary>
@@ -3854,6 +3967,9 @@ public sealed class MainWindow : Window
                 QuestJournal.Link(linked.QuestId, linked.Name);
         }
 
+        if (item.AchievementId != 0 && ImGui.MenuItem(Loc.OpenInAchievements))
+            AchievementWindow.Open(item.AchievementId);
+
         PlaceMenuItems(item);
         ImGui.EndPopup();
     }
@@ -4031,6 +4147,8 @@ public sealed class MainWindow : Window
             DutyStateBadge(item);
         else if (item.QuestId != 0)
             QuestStateBadge(item);
+        else if (item.Kind == CollectionKind.Achievements)
+            Theme.Badge(item.Owned ? Loc.Completed : Loc.NotCompleted, item.Owned ? Theme.Good : Theme.Bad);
         else
             Theme.Badge(item.Owned ? Loc.Owned : Loc.NotOwned, item.Owned ? Theme.Good : Theme.Bad);
 
@@ -4048,6 +4166,12 @@ public sealed class MainWindow : Window
             Attribute(patch, Theme.Secondary);
         if (item.CardStars > 0)
             Attribute($"{item.CardType}, {Loc.Stars(item.CardStars)}", Theme.TextMuted);
+        if (item.Kind == CollectionKind.Achievements)
+        {
+            Attribute(item.CardType, Theme.TextMuted);
+            if (item.Points > 0)
+                Attribute(Loc.AchievementPoints(item.Points), Theme.TextMuted);
+        }
         if (item.LogEntry.Length > 0)
             Attribute(item.LogEntry, Theme.TextMuted);
         if (item.Duration > 0)
@@ -4087,8 +4211,8 @@ public sealed class MainWindow : Window
         if (item.DutyLoot.Count > 0)
             DutyLootList(item.DutyLoot);
 
-        // What a quest asks for, gives and opens: the grid has this tooltip alone to show them.
-        if (item.Kind == CollectionKind.Quests)
+        // What a quest asks for, gives and opens, and what an achievement gives: the grid has this tooltip alone to show them.
+        if (item.Kind is CollectionKind.Quests or CollectionKind.Achievements)
             TooltipQuestLinks(item.Entry);
 
         if (item.ImageId != 0)

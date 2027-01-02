@@ -231,6 +231,9 @@ public static partial class Loc
 
     public static string ExcludeTimeLimited => T("Time Limited", "Durée limitée", "Zeitlich begrenzt", "期間限定");
 
+    /// <summary>What came with the first version of the game and went with it: the Legacy achievements.</summary>
+    public static string ExcludeLegacy => "1.0";
+
     public static string ExcludeUnknownSource => T("Unknown source", "Source inconnue", "Unbekannte Quelle", "入手方法不明");
 
     public static string LogInHint => T(
@@ -371,6 +374,7 @@ public static partial class Loc
         CollectionKind.AlliedSocieties => T("Allied Societies", "Peuples alliés", "Freundesvölker", "友好部族"),
         CollectionKind.CustomDeliveries => T("Custom Deliveries", "Commandes spéciales", "Wunschlieferungen", "お得意様取引"),
         CollectionKind.Coffers => T("Coffers", "Boîtes surprise", "Truhen", "宝箱"),
+        CollectionKind.Achievements => T("Achievements", "Hauts faits", "Errungenschaften", "アチーブメント"),
         _ => kind.ToString(),
     };
 
