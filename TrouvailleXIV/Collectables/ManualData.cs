@@ -56,12 +56,19 @@ internal static class ManualData
     };
 
     /// <summary>
-    /// The duty (ContentFinderCondition row) to clear before a duty opens, for the duties no quest
-    /// unlocks and the sheets tie to no other: the ultimate raids, each of which
-    /// opens once the last savage raid of the tier before it is cleared; the extreme and unreal
-    /// trials that are not fought where their normal trial is. The other extreme trials are paired
-    /// with their normal trial by the place they share, in <c>LoadDuties</c>.
+    /// The record of a variant dungeon (VVDNotebookContents row) to obtain before a quest (Quest
+    /// row) is offered: the quest that ends the story of each variant dungeon asks for the last
+    /// record of its dungeon, the one of its last route. The sheets only give the
+    /// quest that unlocks the dungeon as the one before: the quest looks open and is not.
     /// </summary>
+    public static readonly Dictionary<uint, uint> QuestRecords = new()
+    {
+        [70185] = 12, // For Coin, Country, and Comrades: In Parchment We Trust, the Sil'dihn Subterrane
+        [70270] = 24, // Of Price and Ruin: The Ogiseru's Fate, Mount Rokkon
+        [70326] = 36, // A Fish a Day: Wellspring of Golden Memories, Aloalo Island
+        [70978] = 49, // Starting a New Chapter: The Eye of the Beholder, the Merchant's Tale
+    };
+
     /// <summary>
     /// For a section of the journal (JournalSection row) whose quests have the icon of any
     /// sidequest, the kind of content (ContentType row) whose icon stands for the section.
@@ -74,6 +81,13 @@ internal static class ManualData
         [7] = 11, // Other Quests: Grand Company
     };
 
+    /// <summary>
+    /// The duty (ContentFinderCondition row) to clear before a duty opens, for the duties no quest
+    /// unlocks and the sheets tie to no other: the ultimate raids, each of which
+    /// opens once the last savage raid of the tier before it is cleared; the extreme and unreal
+    /// trials that are not fought where their normal trial is. The other extreme trials are paired
+    /// with their normal trial by the place they share, in <c>LoadDuties</c>.
+    /// </summary>
     public static readonly Dictionary<uint, uint> DutyUnlockDuties = new()
     {
         [280] = 259, // The Unending Coil of Bahamut (Ultimate): Deltascape V4.0 (Savage)

@@ -136,7 +136,8 @@ public sealed partial class CollectableCatalog
     ///
     /// Asked for (<see cref="Collectable.Prerequisites"/>): the quests to complete before it
     /// (PreviousQuest), the duties to clear (InstanceContent), the grand company to be of and the
-    /// rank to have with an allied society. The class and the level are in Where. A quest nobody
+    /// rank to have with an allied society, then the record of a variant dungeon to obtain, which
+    /// the sheets do not hold (<see cref="ManualData.QuestRecords"/>). The class and the level are in Where. A quest nobody
     /// gives any more, which the collection does not hold, is left out. The variants of a quest
     /// ask for the variants of another, which are one entry; when they ask for different entries,
     /// each is listed and any one does.
@@ -165,6 +166,7 @@ public sealed partial class CollectableCatalog
         }
 
         var societies = Of(CollectionKind.AlliedSocieties).ToDictionary(society => society.Id);
+        var records = Of(CollectionKind.VariantDungeonRecords).ToDictionary(record => record.Id);
         var opened = new Dictionary<Collectable, List<Collectable>>();
         foreach (var (entry, rows) in questRows)
         {
@@ -204,6 +206,13 @@ public sealed partial class CollectableCatalog
             if (first.BeastReputationRank.RowId != 0 && first.BeastReputationRank.ValueNullable is { } rank
                 && societies.TryGetValue(first.BeastTribe.RowId, out var society))
                 links.Add(new QuestLink($"{society.Name} - {rank.Name.ExtractText()}", society.IconId, society));
+
+            // The record of a variant dungeon, named by its dungeon and its number: its own name says nothing of where it is.
+            foreach (var row in rows)
+            {
+                if (ManualData.QuestRecords.TryGetValue(row.RowId, out var recordId) && records.TryGetValue(recordId, out var record))
+                    links.Add(new QuestLink(record.SourceDetail.Length > 0 ? record.SourceDetail : record.Name, record.IconId, record));
+            }
 
             entry.Prerequisites = links;
         }
