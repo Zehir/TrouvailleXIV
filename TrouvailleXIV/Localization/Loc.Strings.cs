@@ -183,6 +183,24 @@ public static partial class Loc
 
     public static string Reset => T("Reset", "Réinitialiser", "Zurücksetzen", "リセット");
 
+    /// <summary>The list of the presets: the collection shown, the search and the filters, each kept under a name.</summary>
+    public static string Presets => T("Presets", "Préréglages", "Voreinstellungen", "プリセット");
+
+    public static string PresetsHint => T(
+        "Keeps the collection shown, the search and the filters under a name.",
+        "Garde la collection affichée, la recherche et les filtres sous un nom.",
+        "Merkt sich die angezeigte Sammlung, die Suche und die Filter unter einem Namen.",
+        "表示中のコレクション、検索、フィルターに名前を付けて保存します。");
+
+    public static string PresetNameHint => T("Name of the preset", "Nom du préréglage", "Name der Voreinstellung", "プリセット名");
+
+    public static string PresetSave => T("Save", "Enregistrer", "Speichern", "保存");
+
+    /// <summary>The same button when a preset already has that name.</summary>
+    public static string PresetReplace => T("Replace", "Remplacer", "Ersetzen", "上書き");
+
+    public static string PresetDelete => T("Ctrl + click: delete this preset", "Ctrl + clic : supprimer ce préréglage", "Strg + Klick: diese Voreinstellung löschen", "Ctrl+クリック：このプリセットを削除");
+
     public static string AllSources => T("All Sources", "Toutes les sources", "Alle Quellen", "すべての入手方法");
 
     public static string AllExpansions => T("All Expansions", "Toutes les extensions", "Alle Erweiterungen", "すべての拡張パッケージ");

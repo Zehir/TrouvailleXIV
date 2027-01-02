@@ -425,7 +425,16 @@ public sealed class MainWindow : Window
             selectedSection = sections.Count < 2 || configuration.SelectedSection is not { } id ? null : sections.FirstOrDefault(section => section.Id == id);
         }
 
-        var saved = configuration.Filters;
+        ApplyFilters(configuration.Filters, catalog);
+        filtersSaved = System.Text.Json.JsonSerializer.Serialize(CurrentFilters());
+    }
+
+    /// <summary>
+    /// Sets the filters the configuration kept, over filters that are all clear. What the catalog
+    /// no longer has is let go: a card type, a section, a collection.
+    /// </summary>
+    private void ApplyFilters(SavedFilters saved, CollectableCatalog catalog)
+    {
         show = Enum.IsDefined((Show)saved.Show) ? (Show)saved.Show : Show.All;
         dutyShow = Enum.IsDefined((DutyShow)saved.DutyShow) ? (DutyShow)saved.DutyShow : DutyShow.All;
         here = saved.Here;
@@ -447,7 +456,6 @@ public sealed class MainWindow : Window
         excludeTimeLimited = saved.ExcludeTimeLimited;
         excludeLegacy = saved.ExcludeLegacy;
         excludeUnknown = saved.ExcludeUnknown;
-        filtersSaved = System.Text.Json.JsonSerializer.Serialize(CurrentFilters());
     }
 
     /// <summary>The filters as they are set, in the form the configuration keeps them in, each list in order.</summary>
@@ -485,6 +493,141 @@ public sealed class MainWindow : Window
         filtersSaved = text;
         configuration.Filters = current;
         configuration.Save();
+    }
+
+    // ---------------------------------------------------------------- presets
+
+    /// <summary>The preset the window is on, when what it shows is exactly what one of them holds. Read again with the lists.</summary>
+    private Preset? currentPreset;
+
+    /// <summary>The name written in the list of the presets, to save one under.</summary>
+    private string presetName = string.Empty;
+
+    private Preset? MatchingPreset()
+        => configuration.Presets.FirstOrDefault(preset => preset.Selected == selected && preset.SelectedSection == selectedSection?.Id && preset.Search == search
+            && System.Text.Json.JsonSerializer.Serialize(preset.Filters) == filtersSaved);
+
+    /// <summary>
+    /// Keeps what the window shows under a name: the collection and the section selected, the
+    /// search and the filters. A preset that already has that name, whatever the case, is replaced.
+    /// </summary>
+    private void SavePreset(string name)
+    {
+        var preset = new Preset
+        {
+            Name = name,
+            Selected = selected,
+            SelectedSection = selectedSection?.Id,
+            Search = search,
+            Filters = CurrentFilters(),
+        };
+        var at = configuration.Presets.FindIndex(other => string.Equals(other.Name, name, StringComparison.CurrentCultureIgnoreCase));
+        if (at >= 0)
+            configuration.Presets[at] = preset;
+        else
+            configuration.Presets.Add(preset);
+
+        configuration.Save();
+        dirty = true;
+    }
+
+    /// <summary>
+    /// Sets what a preset holds: its collection, selected as the sidebar does, then its search
+    /// and its filters in place of the ones set. A collection or a section the catalog no longer
+    /// has is let go, as when a session is restored.
+    /// </summary>
+    private void ApplyPreset(Preset preset, CollectableCatalog catalog)
+    {
+        CollectionKind? kind = preset.Selected is { } kept && (kept == CollectionKind.All || catalog.KindsPresent.Contains(kept)) ? kept : null;
+        CollectionSection? section = null;
+        if (kind is { } shown && preset.SelectedSection is { } id)
+        {
+            var sections = catalog.SectionsOf(shown);
+            section = sections.Count < 2 ? null : sections.FirstOrDefault(s => s.Id == id);
+        }
+
+        Select(kind, section);
+        ResetFilters();
+        search = preset.Search ?? string.Empty;
+        ApplyFilters(preset.Filters ?? new SavedFilters(), catalog);
+    }
+
+    /// <summary>
+    /// The presets, as a pill at the end of the line of the search, lit and named after the
+    /// preset the window is on. Its list has the presets, each with a button that deletes it on a Ctrl + click,
+    /// then a field and a button to keep what the window shows under a name.
+    /// </summary>
+    private void DrawPresets(CollectableCatalog catalog)
+    {
+        if (!Theme.BeginFilterCombo("##presets", currentPreset?.Name ?? Loc.Presets, currentPreset != null))
+            return;
+
+        // Opened on a preset, the field has its name: saving replaces it.
+        if (ImGui.IsWindowAppearing())
+            presetName = currentPreset?.Name ?? string.Empty;
+
+        ImGui.PushFont(UiBuilder.IconFont);
+        var trash = FontAwesomeIcon.TrashAlt.ToIconString();
+        var trashSize = ImGui.CalcTextSize(trash);
+        ImGui.PopFont();
+
+        var style = ImGui.GetStyle();
+        var draw = ImGui.GetWindowDrawList();
+        Preset? picked = null;
+        Preset? deleted = null;
+        for (var i = 0; i < configuration.Presets.Count; i++)
+        {
+            var preset = configuration.Presets[i];
+            ImGui.PushID(i);
+            var width = Math.Max(ImGui.CalcTextSize(preset.Name).X, ImGui.GetContentRegionAvail().X - trashSize.X - style.ItemSpacing.X);
+            if (ImGui.Selectable(preset.Name, preset == currentPreset, ImGuiSelectableFlags.None, new Vector2(width, 0)))
+                picked = preset;
+
+            ImGui.SameLine();
+            var pos = ImGui.GetCursorScreenPos();
+            // Deleting cannot be undone: it takes Ctrl with the click.
+            var ctrl = ImGui.GetIO().KeyCtrl;
+            if (ImGui.InvisibleButton("##delete", new Vector2(trashSize.X, ImGui.GetTextLineHeight())) && ctrl)
+                deleted = preset;
+            var hovered = ImGui.IsItemHovered();
+            ImGui.PushFont(UiBuilder.IconFont);
+            draw.AddText(pos, Theme.U32(hovered && ctrl ? Theme.Warn : hovered ? Theme.Text : Theme.TextFaint), trash);
+            ImGui.PopFont();
+            if (hovered)
+                ImGui.SetTooltip(Loc.PresetDelete);
+            ImGui.PopID();
+        }
+
+        if (configuration.Presets.Count == 0)
+            ImGui.TextColored(Theme.TextFaint, Loc.PresetsHint);
+
+        ImGui.Separator();
+        var name = presetName.Trim();
+        var label = configuration.Presets.Any(preset => string.Equals(preset.Name, name, StringComparison.CurrentCultureIgnoreCase)) ? Loc.PresetReplace : Loc.PresetSave;
+        ImGui.SetNextItemWidth(Theme.Px(200));
+        var entered = ImGui.InputTextWithHint("##presetName", Loc.PresetNameHint, ref presetName, 60, ImGuiInputTextFlags.EnterReturnsTrue);
+        ImGui.SameLine();
+        ImGui.BeginDisabled(name.Length == 0);
+        var saved = Theme.GhostButton($"{label}###savePreset");
+        ImGui.EndDisabled();
+        if ((entered || saved) && name.Length > 0)
+        {
+            SavePreset(name);
+            ImGui.CloseCurrentPopup();
+        }
+
+        if (picked != null)
+        {
+            ApplyPreset(picked, catalog);
+        }
+        else if (deleted != null)
+        {
+            configuration.Presets.Remove(deleted);
+            configuration.Save();
+            dirty = true;
+        }
+
+        ImGui.EndCombo();
     }
 
     // ---------------------------------------------------------------- data
@@ -727,6 +870,7 @@ public sealed class MainWindow : Window
     {
         dirty = false;
         SaveFilters();
+        currentPreset = MatchingPreset();
 
         // A kind with no entry at all has no slice: nothing in the window shows it.
         kinds = catalog.KindsPresent;
@@ -931,9 +1075,13 @@ public sealed class MainWindow : Window
 
     private void DrawTopBar(CollectableCatalog catalog)
     {
-        ImGui.SetNextItemWidth(Math.Max(120 * Scale, ImGui.GetContentRegionAvail().X));
+        // The presets close the line of the search: they hold it, with the collection and the filters.
+        var presetsWidth = Theme.FilterComboWidth(currentPreset?.Name ?? Loc.Presets) + ImGui.GetStyle().ItemSpacing.X;
+        ImGui.SetNextItemWidth(Math.Max(120 * Scale, ImGui.GetContentRegionAvail().X - presetsWidth));
         if (ImGui.InputTextWithHint("##search", Loc.SearchHint, ref search, 100))
             dirty = true;
+        ImGui.SameLine();
+        DrawPresets(catalog);
 
         // Second line: the filters, as pills lit once they filter something. Each one is as wide
         // as its text, and goes to the next line when the window is too narrow for it. Their entries

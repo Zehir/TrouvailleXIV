@@ -57,6 +57,26 @@ public class SavedFilters
     public bool ExcludeUnknown { get; set; }
 }
 
+/// <summary>
+/// A preset: what the window shows, kept under a name to be set again from the list of the top
+/// bar. The collection and the section selected, the search and the filters.
+/// </summary>
+[Serializable]
+public class Preset
+{
+    public string Name { get; set; } = string.Empty;
+
+    /// <summary>The collection selected, null for the overview.</summary>
+    public CollectionKind? Selected { get; set; }
+
+    /// <summary>The section of <see cref="Selected"/> the lists are narrowed to, by its id, null for the whole collection.</summary>
+    public uint? SelectedSection { get; set; }
+
+    public string Search { get; set; } = string.Empty;
+
+    public SavedFilters Filters { get; set; } = new();
+}
+
 [Serializable]
 public class Configuration : IPluginConfiguration
 {
@@ -76,6 +96,9 @@ public class Configuration : IPluginConfiguration
 
     /// <summary>The filters last set in the main window, set again when the plugin loads.</summary>
     public SavedFilters Filters { get; set; } = new();
+
+    /// <summary>The presets saved from the top bar of the main window, in the order they were first saved in.</summary>
+    public List<Preset> Presets { get; set; } = [];
 
     /// <summary>How the currency of a price is shown. The icon alone gives the name when hovered.</summary>
     public CurrencyDisplay CurrencyDisplay { get; set; } = CurrencyDisplay.Both;
