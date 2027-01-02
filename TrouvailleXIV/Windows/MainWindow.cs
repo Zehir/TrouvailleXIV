@@ -222,6 +222,15 @@ public sealed class MainWindow : Window
     /// <summary>The expansions kept, numbered as <see cref="Collectable.Expansion"/>. Empty: all of them.</summary>
     private readonly HashSet<int> expansions = [];
     private string? cardType;
+
+    /// <summary>
+    /// The collections whose sections are the types of their entries: how a fish is caught, which
+    /// class gathers an item. The whole collection has a Type column and a Type filter.
+    /// </summary>
+    private static readonly CollectionKind[] TypedKinds = [CollectionKind.FishGuide, CollectionKind.GatheringLog];
+
+    /// <summary>The sections each of those collections, shown whole, is narrowed to by its Type filter. Empty: all of them.</summary>
+    private readonly Dictionary<CollectionKind, HashSet<CollectionSection>> typesKept = TypedKinds.ToDictionary(k => k, _ => new HashSet<CollectionSection>());
     private int cardStars;
     private bool excludePremium;
     private bool excludeTimeLimited;
@@ -263,7 +272,7 @@ public sealed class MainWindow : Window
     private int ExcludeCount => (excludePremium ? 1 : 0) + (excludeTimeLimited ? 1 : 0) + (excludeUnknown ? 1 : 0);
 
     private bool HasActiveFilters
-        => search.Length > 0 || show != Show.All || here || zones.Count > 0 || sources.Count > 0 || currencies.Count > 0 || expansions.Count > 0 || trade != Trade.Any || cardType != null || cardStars != 0 || ExcludeCount > 0;
+        => search.Length > 0 || show != Show.All || here || zones.Count > 0 || sources.Count > 0 || currencies.Count > 0 || expansions.Count > 0 || trade != Trade.Any || cardType != null || typesKept.Values.Any(t => t.Count > 0) || cardStars != 0 || ExcludeCount > 0;
 
     public override void PreDraw() => themeScope = Theme.Push();
 
@@ -575,15 +584,28 @@ public sealed class MainWindow : Window
             if (show != Show.All)
                 rows = rows.Where(Showing).ToList();
             var scope = catalog.Of(kind).Where(c => c.Sources.Any(InScope)).ToList();
+            var visible = show == Show.All ? scope : scope.Where(Showing).ToList();
+
+            // The Type filter narrows the whole collection to some of its sections: the sections
+            // themselves, in the sidebar, keep what they hold.
+            var (wholeRows, wholeScope, wholeVisible) = (rows, scope, visible);
+            if (typesKept.TryGetValue(kind, out var types) && types.Count > 0)
+            {
+                bool Kept(Collectable c) => c.AllSections.Any(types.Contains);
+                wholeRows = rows.Where(Kept).ToList();
+                wholeScope = scope.Where(Kept).ToList();
+                wholeVisible = visible.Where(Kept).ToList();
+            }
+
             var slice = new Slice
             {
-                Total = scope.Count,
-                Owned = scope.Count(c => c.Owned),
-                Visible = show == Show.All ? scope : scope.Where(Showing).ToList(),
+                Total = wholeScope.Count,
+                Owned = wholeScope.Count(c => c.Owned),
+                Visible = wholeVisible,
             };
             if (kind == CollectionKind.Duties)
                 slice.CountDuties(scope);
-            slice.SetRows(rows);
+            slice.SetRows(wholeRows);
             slices[kind] = slice;
 
             // A single section says no more than the collection does.
@@ -594,16 +616,16 @@ public sealed class MainWindow : Window
             sectionsByKind[kind] = sections;
             foreach (var section in sections)
             {
-                var part = scope.Where(c => c.Section == section).ToList();
+                var part = scope.Where(c => c.InSection(section)).ToList();
                 var sectionSlice = new Slice
                 {
                     Total = part.Count,
                     Owned = part.Count(c => c.Owned),
-                    Visible = slice.Visible.Where(c => c.Section == section).ToList(),
+                    Visible = visible.Where(c => c.InSection(section)).ToList(),
                 };
                 if (kind == CollectionKind.Duties)
                     sectionSlice.CountDuties(part);
-                sectionSlice.SetRows(rows.Where(c => c.Section == section).ToList());
+                sectionSlice.SetRows(rows.Where(c => c.InSection(section)).ToList());
                 sectionSlices[section] = sectionSlice;
             }
         }
@@ -657,7 +679,11 @@ public sealed class MainWindow : Window
         {
             SortKey.Id => (a, b) => a.Id.CompareTo(b.Id),
             SortKey.Owned => (a, b) => OwnedRank(b).CompareTo(OwnedRank(a)),
-            SortKey.CardType => (a, b) => Loc.Comparer.Compare(a.CardType, b.CardType),
+            // The types that are sections in the order of the sections, an entry of two after those
+            // of its first alone; the types of the cards by name.
+            SortKey.CardType => (a, b) => a.Section != null || b.Section != null
+                ? ((a.Section?.Id ?? 0), a.OtherSections.Count).CompareTo(((b.Section?.Id ?? 0), b.OtherSections.Count))
+                : Loc.Comparer.Compare(a.CardType, b.CardType),
             SortKey.CardStars => (a, b) => a.CardStars.CompareTo(b.CardStars),
             SortKey.LogEntry => (a, b) => a.Id.CompareTo(b.Id), // ids follow the logs, then their entries
             SortKey.Patch => (a, b) => (a.Patch ?? a.ExpansionWithoutPatch).CompareTo(b.Patch ?? b.ExpansionWithoutPatch),
@@ -705,6 +731,8 @@ public sealed class MainWindow : Window
         expansions.Clear();
         trade = Trade.Any;
         cardType = null;
+        foreach (var types in typesKept.Values)
+            types.Clear();
         cardStars = 0;
         excludePremium = false;
         excludeTimeLimited = false;
@@ -823,6 +851,25 @@ public sealed class MainWindow : Window
                     }
                 }
 
+                ImGui.EndCombo();
+            }
+        }
+
+        // The type of a fish or of a gathered item is its section: the filter is for the whole
+        // collection, a section has one type alone. It takes several, as the Expansion filter does,
+        // each with the icon of its section.
+        if (selected is { } typed && selectedSection == null && typesKept.TryGetValue(typed, out var sectionTypes) && sectionsByKind.TryGetValue(typed, out var typeSections))
+        {
+            var typeText = sectionTypes.Count switch
+            {
+                0 => Loc.AllCardTypes,
+                1 => sectionTypes.First().Name,
+                _ => Loc.TypeCount(sectionTypes.Count),
+            };
+            NextFilter(Theme.FilterComboWidth(typeText));
+            if (Theme.BeginFilterCombo("##sectionType", typeText, sectionTypes.Count > 0))
+            {
+                DrawFilterOptions(sectionTypes, typeSections, Loc.AllCardTypes, type => type.Name, type => type.IconId);
                 ImGui.EndCombo();
             }
         }
@@ -1252,6 +1299,9 @@ public sealed class MainWindow : Window
     /// <summary>What a child of a group is pushed to the right by.</summary>
     private static float SidebarIndent => 12 * Scale;
 
+    /// <summary>How far the sections of a collection stand to the right of it.</summary>
+    private static float SidebarSectionIndent => 12 * Scale;
+
     private static float SidebarGroupHeight => ImGui.GetTextLineHeight() + (SidebarPad * 2);
 
     /// <summary>
@@ -1319,7 +1369,7 @@ public sealed class MainWindow : Window
         foreach (var entry in entries)
         {
             var text = ImGui.CalcTextSize(entry.Label).X + ImGui.CalcTextSize(entry.Count).X + (14 * Scale);
-            var lead = entry.Kind != null ? SidebarIndent + icon : entry.Group != null ? ImGui.GetFontSize() : icon;
+            var lead = entry.Section != null ? SidebarIndent + SidebarSectionIndent + icon : entry.Kind != null ? SidebarIndent + icon : entry.Group != null ? ImGui.GetFontSize() : icon;
             line = Math.Max(line, (SidebarPad * 3) + lead + text);
         }
 
@@ -1354,17 +1404,17 @@ public sealed class MainWindow : Window
             if (collapsed)
                 continue;
 
-            // The sections of a collection show under it once it is selected, without an icon:
-            // their names line up with the name of the collection.
+            // The sections of a collection show under it once it is selected, a step to the right of
+            // it: their icon, for those that have one, then their name.
             if (entry.Section is { } section)
             {
                 if (selected != kind || sectionsFolded)
                     continue;
 
-                ImGui.Indent(SidebarIndent);
-                if (SidebarEntry(0, entry.Label, entry.Count, $"{kind}.{section.Id}", entry.Fraction, selectedSection == section, entry.Dimmed, entry.Parts))
+                ImGui.Indent(SidebarIndent + SidebarSectionIndent);
+                if (SidebarEntry(section.IconId, entry.Label, entry.Count, $"{kind}.{section.Id}", entry.Fraction, selectedSection == section, entry.Dimmed, entry.Parts))
                     Select(kind, section);
-                ImGui.Unindent(SidebarIndent);
+                ImGui.Unindent(SidebarIndent + SidebarSectionIndent);
                 continue;
             }
 
@@ -1641,7 +1691,7 @@ public sealed class MainWindow : Window
         void Place(float height) => ImGui.SetCursorPosY(startY + MathF.Round((rowHeight - height) / 2));
 
         Place(titleHeight);
-        Icon(KindIcon(kind), titleHeight, Vector4.One);
+        Icon(section is { IconId: not 0 } ? section.IconId : KindIcon(kind), titleHeight, Vector4.One);
         ImGui.SameLine();
         Place(titleHeight);
         using (Theme.PushBigFont())
@@ -1985,6 +2035,10 @@ public sealed class MainWindow : Window
         var cards = kind == CollectionKind.TripleTriadCards;
         var duties = kind == CollectionKind.Duties;
 
+        // The type of a fish or of a gathered item is the section it is filed under: a column for
+        // the whole collection only, as every row of a section would say the same.
+        var hasTypes = TypedKinds.Contains(kind) && selectedSection?.Kind != kind;
+
         // The coffers count the collectables they hold as the duties do, then list everything they hold.
         var coffers = kind == CollectionKind.Coffers;
         // The sizing policy is named: the default one changes with ScrollX, which would reset the widths.
@@ -2020,7 +2074,7 @@ public sealed class MainWindow : Window
 
         // The hunting log always has its Location column, as its last one. The others have it before Where.
         var hasLocation = !huntingLog && kindsWithPlaces.Contains(kind);
-        var columns = 5 + (alliedSocieties ? 1 : 0) + (hasAllowance ? 1 : 0) + (hasSource ? 1 : 0) + (cards ? 2 : 0) + (duties ? 2 : 0) + (coffers ? 2 : 0) + (huntingLog ? 1 : 0) + (rolls ? 1 : 0) + (hasAvailability ? 1 : 0) + (hasTradeable ? 1 : 0) + (hasProgress ? 1 : 0) + (hasCurrency ? 1 : 0) + (hasLocation ? 1 : 0) + (hasVendors ? 1 : 0);
+        var columns = 5 + (alliedSocieties ? 1 : 0) + (hasAllowance ? 1 : 0) + (hasSource ? 1 : 0) + (cards ? 2 : 0) + (hasTypes ? 1 : 0) + (duties ? 2 : 0) + (coffers ? 2 : 0) + (huntingLog ? 1 : 0) + (rolls ? 1 : 0) + (hasAvailability ? 1 : 0) + (hasTradeable ? 1 : 0) + (hasProgress ? 1 : 0) + (hasCurrency ? 1 : 0) + (hasLocation ? 1 : 0) + (hasVendors ? 1 : 0);
 
         // One table per collection: they do not have the same columns.
         // When the window is too narrow for the columns, the table scrolls sideways rather than squeeze
@@ -2037,7 +2091,8 @@ public sealed class MainWindow : Window
             }
         }
 
-        if (!ImGui.BeginTable($"##items{kind}", columns, flags, Vector2.Zero, innerWidth))
+        // A whole collection with a Type column has one column more than its sections: a table of its own.
+        if (!ImGui.BeginTable($"##items{kind}{(hasTypes ? "Types" : string.Empty)}", columns, flags, Vector2.Zero, innerWidth))
             return;
 
         var iconSize = 28 * IconScale;
@@ -2077,11 +2132,10 @@ public sealed class MainWindow : Window
         if (coffers)
             ImGui.TableSetupColumn($"{Loc.ColumnContents}###contents", ImGuiTableColumnFlags.WidthFixed, Theme.Px(ContentsWidth), (uint)SortKey.Contents);
 
-        if (cards)
-        {
+        if (cards || hasTypes)
             ImGui.TableSetupColumn($"{Loc.ColumnCardType}###cardType", ImGuiTableColumnFlags.WidthFixed, 0f, (uint)SortKey.CardType);
+        if (cards)
             ImGui.TableSetupColumn($"{Loc.ColumnRarity}###rarity", ImGuiTableColumnFlags.WidthFixed, 0f, (uint)SortKey.CardStars);
-        }
 
         if (huntingLog)
             ImGui.TableSetupColumn($"{Loc.ColumnLogEntry}###logEntry", ImGuiTableColumnFlags.WidthFixed, 0f, (uint)SortKey.LogEntry);
@@ -2366,6 +2420,28 @@ public sealed class MainWindow : Window
                         ImGui.TextColored(left > 0 ? Theme.Good : Theme.TextMuted, $"{left} / {item.AllowanceGoal}");
                         if (ImGui.IsItemHovered())
                             ImGui.SetTooltip(alliedSocieties ? Loc.ColumnDailyQuestsHint : Loc.ColumnDeliveriesHint);
+                    }
+                }
+
+                if (hasTypes)
+                {
+                    // The icon of each section of the entry, as tall as the text, then its name.
+                    ImGui.TableNextColumn();
+                    var following = false;
+                    foreach (var type in item.AllSections)
+                    {
+                        if (following)
+                            ImGui.SameLine(0, ImGui.GetStyle().ItemSpacing.X);
+                        else
+                            CentredOnIcon(textOffset);
+                        following = true;
+                        if (type.IconId != 0)
+                        {
+                            Icon(type.IconId, ImGui.GetTextLineHeight(), Vector4.One);
+                            ImGui.SameLine(0, ImGui.GetStyle().ItemInnerSpacing.X);
+                        }
+
+                        ImGui.TextUnformatted(type.Name);
                     }
                 }
 

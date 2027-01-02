@@ -77,13 +77,16 @@ public static class CollectionGroups
 /// journal for the quests. The sidebar lists the sections of a collection under it.
 /// </summary>
 /// <param name="id">What tells the sections of a collection apart: for the quests, the JournalSection row.</param>
-public sealed class CollectionSection(CollectionKind kind, uint id, string name)
+/// <param name="iconId">The game icon of the section, 0 when it has none.</param>
+public sealed class CollectionSection(CollectionKind kind, uint id, string name, uint iconId = 0)
 {
     public CollectionKind Kind { get; } = kind;
 
     public uint Id { get; } = id;
 
     public string Name { get; } = name;
+
+    public uint IconId { get; internal set; } = iconId;
 }
 
 /// <summary>
@@ -308,6 +311,17 @@ public sealed class Collectable
 
     /// <summary>The section of its collection the entry is filed under, null in a collection without sections.</summary>
     public CollectionSection? Section { get; set; }
+
+    /// <summary>
+    /// The other sections the entry is filed under as well: the botanist, for an item of the
+    /// gathering log both classes gather. Empty for most.
+    /// </summary>
+    public IReadOnlyList<CollectionSection> OtherSections { get; set; } = [];
+
+    /// <summary>Every section the entry is filed under, <see cref="Section"/> first.</summary>
+    public IEnumerable<CollectionSection> AllSections => Section == null ? [] : OtherSections.Count == 0 ? [Section] : [Section, .. OtherSections];
+
+    public bool InSection(CollectionSection section) => Section == section || OtherSections.Contains(section);
 
     /// <summary>The quest <see cref="SourceDetail"/> names (Quest row), 0 when it names none.</summary>
     public uint SourceQuestId { get; set; }

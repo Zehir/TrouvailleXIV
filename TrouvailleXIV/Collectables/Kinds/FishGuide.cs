@@ -19,6 +19,10 @@ public sealed partial class CollectableCatalog
     ///
     /// The places of a fish are the fishing holes, or the spearfishing grounds, the sheets list it
     /// for: the one the guide gives first, then the others.
+    ///
+    /// The collection is cut in three sections, by how the fish is caught: with a rod, with a rod
+    /// on an ocean fishing voyage, with a spear. The first two share a tab of the game's window:
+    /// the fish of ocean fishing are those of the holes the IKDSpot sheet lists.
     /// </summary>
     private void LoadFishGuide()
     {
@@ -26,13 +30,24 @@ public sealed partial class CollectableCatalog
         var patches = CsvLoader.LoadResource<ItemPatch>(
             CsvLoader.ItemPatchResourceName, true, out _, out _, data.GameData, data.GameData.Options.DefaultExcelLanguage);
 
+        // The sections, in the order of the entries: the ocean fish are among the others in the sheet.
+        // Each has an icon of the game: the one of the fisher, the one ocean fishing has as a kind of
+        // content, and the one of spearfishing as a way of gathering, which the fishing log has too.
+        var oceanIcon = data.GetExcelSheet<ContentType>().GetRowOrDefault(OceanFishingContentType)?.Icon is > 0 and var content ? (uint)content : FisherIcon;
+        var spearIcon = data.GetExcelSheet<GatheringType>().GetRowOrDefault(SpearfishingGatheringType)?.IconMain is > 0 and var main ? (uint)main : FisherIcon;
+        var angled = new CollectionSection(CollectionKind.FishGuide, FishGuideSections.Fishing, Loc.FishGuideFishing, FisherIcon);
+        var ocean = new CollectionSection(CollectionKind.FishGuide, FishGuideSections.OceanFishing, Loc.FishGuideOceanFishing, oceanIcon);
+        var speared = new CollectionSection(CollectionKind.FishGuide, FishGuideSections.Spearfishing, Loc.FishGuideSpearfishing, spearIcon);
+        sections[CollectionKind.FishGuide] = [angled, ocean, speared];
+
         // The id is the row of the fish in its sheet. Spearfishing rows start at 20000, far above the
         // last fishing row, so the two sheets never give the same id.
-        void AddFish(uint id, uint itemId, bool spearfishing, int level, IEnumerable<Place> places, Func<ReadOnlySeString?> guideText, bool hours = false, bool weather = false)
+        void AddFish(uint id, uint itemId, CollectionSection section, int level, IEnumerable<Place> places, Func<ReadOnlySeString?> guideText, bool hours = false, bool weather = false)
         {
             if (items.GetRowOrDefault(itemId) is not { } item)
                 return;
 
+            var spearfishing = section == speared;
             var fish = spearfishing
                 ? Add(CollectionKind.FishGuide, id, item.Name.ExtractText(), item.Icon, _ => FishGuideState.IsSpearfishCaught(id))
                 : Add(CollectionKind.FishGuide, id, item.Name.ExtractText(), item.Icon, _ => FishGuideState.IsFishCaught(id));
@@ -42,6 +57,7 @@ public sealed partial class CollectableCatalog
             // What the guide says of the fish, or failing that what the item says.
             Describe(fish, guideText, () => item.Description);
             fish.GatheredItemId = itemId;
+            fish.Section = section;
             (fish.HoursRestricted, fish.WeatherRestricted) = (hours, weather);
             fish.SourceType = SourceType.Other;
             fish.SourceDetail = Loc.FishCaught(spearfishing, level);
@@ -64,6 +80,12 @@ public sealed partial class CollectableCatalog
             }
         }
 
+        // The holes of ocean fishing: the two of each stretch of sea a voyage sails, the second
+        // one for the spectral current.
+        var oceanHoles = data.GetExcelSheet<IKDSpot>().SelectMany(spot => new[] { spot.SpotMain.RowId, spot.SpotSub.RowId }).Where(hole => hole != 0).ToHashSet();
+        bool IsOceanFish(FishParameter fish)
+            => oceanHoles.Contains(fish.FishingSpot.RowId) || (holes.GetValueOrDefault(fish.Item.RowId)?.Any(hole => oceanHoles.Contains(hole.RowId)) ?? false);
+
         // A place per hole: its zone, then its name and the coordinates of its centre.
         IEnumerable<Place> HolePlaces(FishingSpot? first, uint itemId)
         {
@@ -83,7 +105,7 @@ public sealed partial class CollectableCatalog
         foreach (var row in data.GetExcelSheet<FishParameter>().Where(r => r.IsInLog && r.Item.RowId != 0))
         {
             AddFish(
-                row.RowId, row.Item.RowId, false, row.GatheringItemLevel.ValueNullable?.GatheringItemLevel ?? 0,
+                row.RowId, row.Item.RowId, IsOceanFish(row) ? ocean : angled, row.GatheringItemLevel.ValueNullable?.GatheringItemLevel ?? 0,
                 HolePlaces(row.FishingSpot.ValueNullable, row.Item.RowId), () => row.Text,
                 notes.GetRowOrDefault(row.RowId) is { TimeRestriction: 1 }, notes.GetRowOrDefault(row.RowId) is { WeatherRestriction: 1 });
         }
@@ -116,10 +138,18 @@ public sealed partial class CollectableCatalog
         foreach (var row in data.GetExcelSheet<SpearfishingItem>().Where(r => r.IsVisible && r.Item.RowId != 0))
         {
             AddFish(
-                row.RowId, row.Item.RowId, true, row.GatheringItemLevel.ValueNullable?.GatheringItemLevel ?? 0,
+                row.RowId, row.Item.RowId, speared, row.GatheringItemLevel.ValueNullable?.GatheringItemLevel ?? 0,
                 GroundPlaces(notebooks.GetRowOrDefault(row.TerritoryType.RowId), row.RowId), () => row.Description);
         }
     }
+}
+
+/// <summary>The sections of the fish guide, by their <see cref="CollectionSection.Id"/>: the order the Type column sorts in.</summary>
+internal static class FishGuideSections
+{
+    public const uint Fishing = 1;
+    public const uint OceanFishing = 2;
+    public const uint Spearfishing = 3;
 }
 
 /// <summary>

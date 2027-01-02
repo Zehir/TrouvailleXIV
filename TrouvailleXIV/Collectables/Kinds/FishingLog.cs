@@ -13,8 +13,14 @@ public sealed partial class CollectableCatalog
 {
     // Fishing holes have no icon of their own: they get the one of the fisher, and the spearfishing
     // grounds the one of their gathering type.
-    private const uint FisherIcon = 62018;
+    private const uint FisherIcon = ClassIcons + 18;
+
+    // The icon of a class, without a frame, is at its ClassJob row from this one on.
+    private const uint ClassIcons = 62000;
     private const uint SpearfishingGatheringType = 4;
+
+    // The ContentType row of ocean fishing, whose icon stands for it in the fish guide.
+    private const uint OceanFishingContentType = 31;
 
     // Both sheets number their rows from 0: this keeps the ids of the spearfishing grounds apart.
     private const uint SpearfishingIdOffset = 10000;

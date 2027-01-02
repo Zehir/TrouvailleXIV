@@ -32,6 +32,9 @@ public sealed partial class CollectableCatalog
     /// <summary>
     /// The items of the gathering log, miner then botanist, in the order of its pages. An item both
     /// classes can gather is one row of GatheringItem, with a single flag: it is one entry here.
+    ///
+    /// The collection is cut in two sections, by the class whose log lists the item: the miner,
+    /// the botanist. An item both list is in both.
     /// </summary>
     private void LoadGatheringLog()
     {
@@ -65,6 +68,12 @@ public sealed partial class CollectableCatalog
         }
 
         var classNames = data.GetExcelSheet<ClassJob>();
+
+        // A section per class, named as the game names the class, with its icon.
+        var classSections = new[] { Miner, Botanist }.ToDictionary(
+            c => c,
+            c => new CollectionSection(CollectionKind.GatheringLog, c, Loc.Capitalized(classNames.GetRowOrDefault(c)?.Name.ExtractText() ?? string.Empty), ClassIcons + c));
+        sections[CollectionKind.GatheringLog] = [.. classSections.Values];
         var points = data.GetSubrowExcelSheet<GatheringItemPoint>();
         var patches = CsvLoader.LoadResource<ItemPatch>(CsvLoader.ItemPatchResourceName, true, out _, out _, data.GameData, data.GameData.Options.DefaultExcelLanguage);
 
@@ -79,6 +88,9 @@ public sealed partial class CollectableCatalog
                 continue;
 
             Describe(entry, () => item.Description);
+            var listing = classes[row.RowId].Select(c => classSections[c]).ToList();
+            entry.Section = listing.FirstOrDefault();
+            entry.OtherSections = listing.Skip(1).ToList();
             var details = new List<string>();
 
             var listedBy = string.Join(", ", classes[row.RowId].Select(c => Loc.Capitalized(classNames.GetRowOrDefault(c)?.Name.ExtractText() ?? string.Empty)).Where(n => n.Length > 0));

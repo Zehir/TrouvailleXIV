@@ -106,6 +106,17 @@ public sealed partial class CollectableCatalog
             // The sheet gives the expansion of a quest, not its patch. ExVersion starts at 0 for A Realm Reborn (2.x).
             quest.ExpansionWithoutPatch = (int)row.Expansion.RowId + 2;
         }
+
+        // The journal gives its sections no icon. Each has the one written by hand for it, that of a
+        // kind of content, else the one most of its quests have.
+        var contentTypes = data.GetExcelSheet<ContentType>();
+        foreach (var section in SectionsOf(CollectionKind.Quests))
+        {
+            section.IconId = ManualData.JournalSectionContent.TryGetValue(section.Id, out var content) && contentTypes.GetRowOrDefault(content)?.Icon is > 0 and var icon
+                ? (uint)icon
+                : Of(CollectionKind.Quests).Where(q => q.Section == section && q.IconId != 0).GroupBy(q => q.IconId)
+                    .OrderByDescending(g => g.Count()).Select(g => g.Key).FirstOrDefault();
+        }
     }
 
     /// <summary>What stands for the section of the quests the journal does not file.</summary>

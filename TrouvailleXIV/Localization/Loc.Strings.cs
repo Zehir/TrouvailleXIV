@@ -218,6 +218,9 @@ public static partial class Loc
 
     public static string AllCardTypes => T("All Types", "Tous les types", "Alle Typen", "すべてのタイプ");
 
+    /// <summary>The type filter of a collection whose sections are types (the fish guide, the gathering log) when it keeps several of them.</summary>
+    public static string TypeCount(int count) => T($"Types ({count})", $"Types ({count})", $"Typen ({count})", $"タイプ ({count})");
+
     public static string AllRarities => T("All Rarities", "Toutes les raretés", "Alle Seltenheiten", "すべてのレアリティ");
 
     public static string Exclude => T("Exclude", "Exclure", "Ausschließen", "除外");

@@ -62,6 +62,18 @@ internal static class ManualData
     /// trials that are not fought where their normal trial is. The other extreme trials are paired
     /// with their normal trial by the place they share, in <c>LoadDuties</c>.
     /// </summary>
+    /// <summary>
+    /// For a section of the journal (JournalSection row) whose quests have the icon of any
+    /// sidequest, the kind of content (ContentType row) whose icon stands for the section.
+    /// </summary>
+    public static readonly Dictionary<uint, uint> JournalSectionContent = new()
+    {
+        [2] = 5,  // Chronicles of a New Era: Raids
+        [4] = 13, // Allied Society Quests (A Realm Reborn through Endwalker): Society Quests
+        [5] = 13, // Allied Society Quests (Dawntrail): Society Quests
+        [7] = 11, // Other Quests: Grand Company
+    };
+
     public static readonly Dictionary<uint, uint> DutyUnlockDuties = new()
     {
         [280] = 259, // The Unending Coil of Bahamut (Ultimate): Deltascape V4.0 (Savage)
